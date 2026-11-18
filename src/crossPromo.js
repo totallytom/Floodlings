@@ -27,6 +27,23 @@ export const CROSS_PROMO_GAMES = [
   },
 ];
 
+// Amulet Studios' shared social accounts (the same ones linked from every
+// studio app). Badges are official-colour renders of each brand's logo.
+export const SOCIAL_LINKS = [
+  {
+    id: 'instagram',
+    name: 'Instagram',
+    icon: require('../assets/img/social/instagram.png'),
+    url: 'https://www.instagram.com/theamuletstudios/',
+  },
+  {
+    id: 'tiktok',
+    name: 'TikTok',
+    icon: require('../assets/img/social/tiktok.png'),
+    url: 'https://www.tiktok.com/@amulet.studios2',
+  },
+];
+
 export function storeUrlFor(game) {
   return Platform.OS === 'android' ? game.androidUrl : game.iosUrl;
 }

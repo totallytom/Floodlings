@@ -5,8 +5,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { CROSS_PROMO_GAMES, storeUrlFor } from '../crossPromo';
-import { useReduceMotion } from '../hooks/useReduceMotion';
+import { CROSS_PROMO_GAMES, SOCIAL_LINKS, storeUrlFor } from '../crossPromo';
+import { useReduceMotion, useAppReduceMotion, useSystemReduceMotion, setAppReduceMotion } from '../hooks/useReduceMotion';
 import { usePopIn } from '../hooks/usePopIn';
 import { useTheme, useThemeMode } from '../hooks/useTheme';
 import { t, SUPPORTED_LANGUAGES, deviceLanguage } from '../i18n';
@@ -18,7 +18,7 @@ const KNOB_TRAVEL = 22;
 // caption all change with the setting, so the state reads at a glance. Fixed
 // saturated fills with white text (each clears WCAG AA), same as the Stats
 // tiles, so they look the same in both themes.
-function ToggleTile({ styles, label, value, onToggle, on, off, index, visible, reduceMotion }) {
+function ToggleTile({ styles, label, value, onToggle, on, off, index, visible, reduceMotion, hint, wide, disabled }) {
   const pop = usePopIn(visible, 120 + index * 90, reduceMotion);
   const knob = useRef(new Animated.Value(value ? 1 : 0)).current;
   const bounce = useRef(new Animated.Value(1)).current;
@@ -41,25 +41,28 @@ function ToggleTile({ styles, label, value, onToggle, on, off, index, visible, r
   const look = value ? on : off;
 
   const handlePress = () => {
+    if (disabled) return;
     Haptics.selectionAsync();
     onToggle();
   };
 
   return (
-    <Animated.View style={[styles.toggleTileWrap, pop]}>
+    <Animated.View style={[styles.toggleTileWrap, wide && styles.toggleTileWide, pop]}>
       <TouchableOpacity
         style={[styles.toggleTile, { backgroundColor: look.color, borderBottomColor: look.lip }]}
         onPress={handlePress}
-        activeOpacity={0.85}
+        activeOpacity={disabled ? 1 : 0.85}
         accessibilityRole="switch"
-        accessibilityState={{ checked: value }}
+        accessibilityState={{ checked: value, disabled: !!disabled }}
         accessibilityLabel={label}
+        accessibilityHint={hint}
       >
         <View style={styles.tileShine} pointerEvents="none" />
         <Animated.Text style={[styles.toggleIcon, { transform: [{ scale: bounce }] }]} allowFontScaling={false}>
           {look.icon}
         </Animated.Text>
         <Text style={styles.toggleLabel} maxFontSizeMultiplier={1.3}>{label}</Text>
+        {hint ? <Text style={styles.toggleHint} maxFontSizeMultiplier={1.3}>{hint}</Text> : null}
         <View style={styles.toggleFooter}>
           <Text style={styles.toggleState} maxFontSizeMultiplier={1.3}>{look.caption}</Text>
           <View style={[styles.switchTrack, value && styles.switchTrackOn]}>
@@ -181,11 +184,35 @@ function LanguagePicker({ styles, choice, onChange, visible, reduceMotion }) {
   );
 }
 
-export default function SettingsModal({ visible, onClose, soundEnabled, toggleSound, languageChoice, onChangeLanguage }) {
+// Instagram / TikTok badges for the studio's shared accounts.
+function SocialLinks({ styles, visible, reduceMotion }) {
+  const pop = usePopIn(visible, 300, reduceMotion);
+  return (
+    <Animated.View style={[styles.socialRow, pop]}>
+      {SOCIAL_LINKS.map(link => (
+        <TouchableOpacity
+          key={link.id}
+          style={styles.socialChip}
+          onPress={() => Linking.openURL(link.url)}
+          activeOpacity={0.75}
+          accessibilityRole="link"
+          accessibilityLabel={t('settings.followA11y', { name: link.name })}
+        >
+          <Image source={link.icon} style={styles.socialIcon} />
+          <Text style={styles.socialName} numberOfLines={1} maxFontSizeMultiplier={1.3}>{link.name}</Text>
+        </TouchableOpacity>
+      ))}
+    </Animated.View>
+  );
+}
+
+export default function SettingsModal({ visible, onClose, soundEnabled, toggleSound, languageChoice, onChangeLanguage, reminders }) {
   const theme = useTheme();
   const { mode, toggleTheme } = useThemeMode();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const reduceMotion = useReduceMotion();
+  const appReduceMotion = useAppReduceMotion();
+  const systemReduceMotion = useSystemReduceMotion();
   const legalPop = usePopIn(visible, 320, reduceMotion);
 
   return (
@@ -233,6 +260,37 @@ export default function SettingsModal({ visible, onClose, soundEnabled, toggleSo
               visible={visible}
               reduceMotion={reduceMotion}
             />
+            {reminders?.supported && (
+              <ToggleTile
+                styles={styles}
+                label={t('settings.reminders')}
+                hint={reminders.blocked ? t('settings.remindersBlocked') : t('settings.remindersHint')}
+                value={reminders.enabled}
+                onToggle={() => (reminders.enabled ? reminders.disable() : reminders.enable())}
+                on={{ icon: '🔔', caption: t('settings.on'), color: '#B45309', lip: '#7C3A06' }}
+                off={{ icon: '🔕', caption: t('settings.off'), color: '#4B5563', lip: '#30363F' }}
+                index={2}
+                wide
+                visible={visible}
+                reduceMotion={reduceMotion}
+              />
+            )}
+            {/* If the device's own Reduce Motion is on, motion is already off
+                and this can't turn it back on - shown locked ON, saying why. */}
+            <ToggleTile
+              styles={styles}
+              label={t('settings.reduceMotion')}
+              hint={systemReduceMotion ? t('settings.reduceMotionSystem') : t('settings.reduceMotionHint')}
+              value={appReduceMotion || systemReduceMotion}
+              onToggle={() => setAppReduceMotion(!appReduceMotion)}
+              disabled={systemReduceMotion}
+              on={{ icon: '🧘', caption: t('settings.on'), color: '#6D28D9', lip: '#4C1D95' }}
+              off={{ icon: '🐾', caption: t('settings.off'), color: '#4B5563', lip: '#30363F' }}
+              index={2}
+              wide
+              visible={visible}
+              reduceMotion={reduceMotion}
+            />
           </View>
 
           <View style={styles.section}>
@@ -244,6 +302,11 @@ export default function SettingsModal({ visible, onClose, soundEnabled, toggleSo
               visible={visible}
               reduceMotion={reduceMotion}
             />
+          </View>
+
+          <View style={styles.section}>
+            <Text accessibilityRole="header" style={styles.sectionLabel}>{t('settings.followUs')}</Text>
+            <SocialLinks styles={styles} visible={visible} reduceMotion={reduceMotion} />
           </View>
 
           <View style={styles.section}>
@@ -313,11 +376,16 @@ function createStyles(theme) {
 
   toggleGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    rowGap: 12,
     justifyContent: 'space-between',
     marginTop: 8,
   },
   toggleTileWrap: {
     width: '48.5%',
+  },
+  toggleTileWide: {
+    width: '100%',
   },
   toggleTile: {
     borderRadius: 22,
@@ -349,6 +417,12 @@ function createStyles(theme) {
     lineHeight: lineHeightFor(18),
     color: '#FFFFFF',
     letterSpacing: 2,
+  },
+  toggleHint: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 14,
+    lineHeight: lineHeightFor(14),
+    color: 'rgba(255, 255, 255, 0.85)',
   },
   toggleFooter: {
     flexDirection: 'row',
@@ -385,6 +459,34 @@ function createStyles(theme) {
     elevation: 2,
   },
 
+  socialRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  socialChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 18,
+    backgroundColor: theme.card,
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderBottomWidth: 4,
+  },
+  socialIcon: {
+    width: 40,
+    height: 40,
+  },
+  socialName: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 18,
+    lineHeight: lineHeightFor(18),
+    color: theme.textOnCard,
+  },
   languageGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

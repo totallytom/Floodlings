@@ -1,0 +1,119 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { track } from '../analytics';
+
+// Daily gift calendar + booster inventory.
+//
+// A 7-day cycle: claim once per calendar day (device local time). Missing ONE
+// day keeps the streak - missing two or more starts it over at Day 1. A harsh
+// reset makes people quit rather than come back. After Day 7 the cycle repeats.
+//
+// Boosters:
+//   shuffle - rearranges the board, doesn't cost a move (Levels / Rescue)
+//   moves   - +5 moves when out of moves, alongside the rewarded ad
+
+const KEY = 'cf_daily';
+
+export const BOOSTER_MOVES = 5;
+
+// One entry per day of the cycle.
+export const GIFTS = [
+  { shuffle: 1 },
+  { moves: 1 },
+  { shuffle: 2 },
+  { moves: 1 },
+  { shuffle: 2 },
+  { moves: 2 },
+  { shuffle: 3, moves: 3 },
+];
+
+const EMPTY = { day: 0, last: null, inv: { shuffle: 0, moves: 0 } };
+
+// Days since the epoch in LOCAL time, so the gift resets at the player's
+// midnight, not UTC's.
+export function dayNumber(date = new Date()) {
+  return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
+}
+
+// What the calendar should show today.
+//   available - a gift can be claimed now
+//   next      - the day (1-7) that's claimable, or that was claimed today
+//   claimedUpTo - how many boxes in the current cycle show as claimed
+//   reset     - the streak just started over because days were missed
+export function giftStatus(data, today = dayNumber()) {
+  if (data.last == null) return { available: true, next: 1, claimedUpTo: 0, reset: false };
+  const gap = today - data.last;
+  // Same day (or the clock moved backwards): already claimed.
+  if (gap <= 0) return { available: false, next: data.day, claimedUpTo: data.day, reset: false };
+  if (gap <= 2) {
+    const next = (data.day % 7) + 1;
+    return { available: true, next, claimedUpTo: next - 1, reset: false };
+  }
+  return { available: true, next: 1, claimedUpTo: 0, reset: data.day > 0 };
+}
+
+export function useRewards() {
+  const [data, setData] = useState(EMPTY);
+  const [loaded, setLoaded] = useState(false);
+  const [today, setToday] = useState(dayNumber);
+  const dataRef = useRef(EMPTY);
+
+  const save = useCallback((next) => {
+    dataRef.current = next;
+    setData(next);
+    AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    AsyncStorage.getItem(KEY).then(raw => {
+      try {
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && typeof parsed === 'object') {
+          const next = {
+            day: Number(parsed.day) || 0,
+            last: parsed.last ?? null,
+            inv: { shuffle: Number(parsed.inv?.shuffle) || 0, moves: Number(parsed.inv?.moves) || 0 },
+          };
+          dataRef.current = next;
+          setData(next);
+        }
+      } catch (e) {}
+      setLoaded(true);
+    }).catch(() => setLoaded(true));
+  }, []);
+
+  // A new day can start while the app sits in the background.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', s => {
+      if (s === 'active') setToday(dayNumber());
+    });
+    return () => sub.remove();
+  }, []);
+
+  const status = giftStatus(data, today);
+
+  // Returns the gift that was added, or null if nothing was claimable.
+  const claim = useCallback(() => {
+    const now = dayNumber();
+    const st = giftStatus(dataRef.current, now);
+    if (!st.available) return null;
+    const gift = GIFTS[st.next - 1];
+    const inv = { ...dataRef.current.inv };
+    for (const k of Object.keys(gift)) inv[k] = (inv[k] || 0) + gift[k];
+    save({ day: st.next, last: now, inv });
+    track.giftClaim(st.next);
+    setToday(now);
+    return gift;
+  }, [save]);
+
+  // Spends one booster; false if there's none left.
+  const spend = useCallback((kind) => {
+    const cur = dataRef.current;
+    if (!(cur.inv[kind] > 0)) return false;
+    save({ ...cur, inv: { ...cur.inv, [kind]: cur.inv[kind] - 1 } });
+    return true;
+  }, [save]);
+
+  return { loaded, status, inventory: data.inv, claim, spend, today };
+}

@@ -72,9 +72,10 @@ export function getZenModeConfig() {
 }
 
 // Species Rescue: same move-limited level structure as Levels, but the objective
-// is "rescue N of a specific animal" instead of a score target. targetType cycles
-// through that band's animal types by level number, so replaying the same level
-// always asks for the same species (rather than re-rolling on every attempt).
+// is "rescue N of a specific animal" instead of a score target. targetSlot cycles
+// through the level's animals by level number (useGame maps it onto that level's
+// palette), so replaying the same level always asks for the same species rather
+// than re-rolling on every attempt.
 const RESCUE_LEVEL_BANDS = [
   { minLevel: 1, maxLevel: 3, cols: 8, numTypes: 4, moves: 18, baseTarget: 12 },
   { minLevel: 4, maxLevel: 6, cols: 8, numTypes: 5, moves: 20, baseTarget: 16 },
@@ -94,8 +95,8 @@ export function getRescueLevelConfig(level) {
   const targetCount = Math.round(applyRhythm(level, rawTarget, RESCUE_RHYTHM_FROM));
   const cols = band.cols;
   const rows = Math.round(cols * ROW_STRETCH);
-  const targetType = (level - 1) % band.numTypes;
-  return { rows, cols, numTypes: band.numTypes, moves: band.moves, targetType, targetCount };
+  const targetSlot = (level - 1) % band.numTypes;
+  return { rows, cols, numTypes: band.numTypes, moves: band.moves, targetSlot, targetCount };
 }
 
 export function starsForScore(levelScore, targetScore) {

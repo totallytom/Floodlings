@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { View, Image, Animated, Easing, PanResponder, Dimensions, StyleSheet } from 'react-native';
+import { View, Text, Image, Animated, Easing, PanResponder, Dimensions, StyleSheet } from 'react-native';
 import { iconForType, colorForType } from '../animals';
 import { swapCells } from '../gameLogic';
 import { useReduceMotion } from '../hooks/useReduceMotion';
+import { useSway } from '../hooks/useSway';
 import MatchBurst, { MATCH_FX_LIFETIME_MS } from './MatchFX';
 import { t } from '../i18n';
 
@@ -28,7 +29,7 @@ function boardToTiles(board, enterRowMap) {
   return tiles;
 }
 
-function Tile({ id, type, row, col, tileSize, popping, shakeNonce, active, reduceMotion, enterFromRow, onSwipe, target, targetPulse }) {
+function Tile({ id, type, row, col, tileSize, popping, shakeNonce, active, reduceMotion, enterFromRow, onSwipe, target, targetPulse, sway, featured }) {
   const pos = useRef(new Animated.ValueXY({ x: col * (tileSize + GAP), y: (enterFromRow ?? row) * (tileSize + GAP) })).current;
   const scale = useRef(new Animated.Value(1)).current;
   // Two tiles swapping places move in a straight line directly toward each
@@ -171,13 +172,27 @@ function Tile({ id, type, row, col, tileSize, popping, shakeNonce, active, reduc
           pointerEvents="none"
           style={[styles.shine, { height: swatchSize * 0.42, borderRadius: swatchSize * 0.2 }]}
         />
-        <Image
+        {/* Only the animal tilts - the swatch stays square so the grid
+            reads cleanly. Phase follows the diagonal, so the sway ripples
+            across the board. */}
+        <Animated.Image
           source={iconForType(type)}
-          style={{ width: tileSize * 0.72, height: tileSize * 0.72 }}
+          style={{
+            width: tileSize * 0.72,
+            height: tileSize * 0.72,
+            transform: sway ? [{ rotate: sway[(row + col) % sway.length] }] : [],
+          }}
           resizeMode="contain"
           accessible={false}
         />
       </View>
+      {featured && (
+        <Text
+          pointerEvents="none"
+          allowFontScaling={false}
+          style={[styles.featuredStar, { fontSize: tileSize * 0.3, top: -tileSize * 0.06, right: -tileSize * 0.04 }]}
+        >⭐</Text>
+      )}
       {target && (
         <Animated.View
           pointerEvents="none"
@@ -191,11 +206,13 @@ function Tile({ id, type, row, col, tileSize, popping, shakeNonce, active, reduc
   );
 }
 
-export default function Board({ board, movesLeft, phase, paused, pendingResolution, onSwap, onResolutionDone, onCascadeStep, maxWidth, maxHeight, highlightType = null }) {
+export default function Board({ board, movesLeft, phase, paused, pendingResolution, onSwap, onResolutionDone, onCascadeStep, maxWidth, maxHeight, highlightType = null, featuredType = null }) {
   const reduceMotion = useReduceMotion();
   // One shared value drives every highlighted tile's ring (Species Rescue's
   // target animal), so a board full of targets is still a single animation.
   const targetPulse = useRef(new Animated.Value(1)).current;
+  // Idle sway for the animals - stilled while paused so the pause menu is calm.
+  const sway = useSway({ enabled: !paused, reduceMotion, phases: 6, degrees: 6, period: 2600 });
 
   useEffect(() => {
     if (highlightType == null || reduceMotion) {
@@ -338,6 +355,8 @@ export default function Board({ board, movesLeft, phase, paused, pendingResoluti
           active={active}
           target={t.type === highlightType}
           targetPulse={targetPulse}
+          sway={sway}
+          featured={t.type === featuredType}
           enterFromRow={t.enterFromRow}
           popping={poppingKeys.has(`${t.row},${t.col}`)}
           shakeNonce={
@@ -392,6 +411,12 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.9,
     shadowRadius: 5,
     shadowOffset: { width: 0, height: 0 },
+  },
+  featuredStar: {
+    position: 'absolute',
+    textShadowColor: 'rgba(0, 0, 0, 0.5)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
   shine: {
     position: 'absolute',

@@ -86,7 +86,13 @@ export function hasValidMove(board) {
   return false;
 }
 
-export function generateBoard(rows, cols, numTypes, attempt = 0) {
+// `types` is the list of animals (roster indices from animals.js) this board
+// draws from - see paletteFor.
+function randomType(types) {
+  return types[Math.floor(Math.random() * types.length)];
+}
+
+export function generateBoard(rows, cols, types, attempt = 0) {
   const board = Array.from({ length: rows }, () => new Array(cols).fill(null));
 
   for (let r = 0; r < rows; r++) {
@@ -95,11 +101,11 @@ export function generateBoard(rows, cols, numTypes, attempt = 0) {
       if (c >= 2 && board[r][c - 1].type === board[r][c - 2].type) bad.add(board[r][c - 1].type);
       if (r >= 2 && board[r - 1][c].type === board[r - 2][c].type) bad.add(board[r - 1][c].type);
 
-      let type = Math.floor(Math.random() * numTypes);
-      if (bad.size > 0 && bad.size < numTypes) {
+      let type = randomType(types);
+      if (bad.size > 0 && bad.size < types.length) {
         let tries = 0;
         while (bad.has(type) && tries < 10) {
-          type = Math.floor(Math.random() * numTypes);
+          type = randomType(types);
           tries++;
         }
       }
@@ -108,12 +114,37 @@ export function generateBoard(rows, cols, numTypes, attempt = 0) {
   }
 
   if (!hasValidMove(board) && attempt < 20) {
-    return generateBoard(rows, cols, numTypes, attempt + 1);
+    return generateBoard(rows, cols, types, attempt + 1);
   }
   return board;
 }
 
-export function applyGravityAndRefill(board, numTypes) {
+// Shuffle booster: rearranges the SAME cells (ids kept, so each tile visibly
+// slides to its new spot) into a layout with no ready-made matches and at least
+// one valid move. Falls back to a fresh board if the mix can't satisfy that
+// (e.g. a tiny board dominated by one animal).
+export function shuffleBoard(board, types) {
+  const rows = board.length;
+  const cols = board[0].length;
+  const cells = board.flat();
+  for (let attempt = 0; attempt < 60; attempt++) {
+    for (let i = cells.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [cells[i], cells[j]] = [cells[j], cells[i]];
+    }
+    const next = Array.from({ length: rows }, (_, r) => cells.slice(r * cols, (r + 1) * cols));
+    if (findMatches(next).matchedSet.size === 0 && hasValidMove(next)) return next;
+  }
+  // generateBoard avoids ready-made matches but can't fully guarantee it, so
+  // keep the first fresh board that's clean.
+  let fresh = generateBoard(rows, cols, types);
+  for (let i = 0; i < 20 && findMatches(fresh).matchedSet.size > 0; i++) {
+    fresh = generateBoard(rows, cols, types);
+  }
+  return fresh;
+}
+
+export function applyGravityAndRefill(board, types) {
   const rows = board.length;
   const cols = board[0].length;
   const newBoard = Array.from({ length: rows }, () => new Array(cols).fill(null));
@@ -137,7 +168,7 @@ export function applyGravityAndRefill(board, numTypes) {
 
     for (let i = 0; i < emptyCount; i++) {
       const toRow = i;
-      const cell = makeCell(Math.floor(Math.random() * numTypes));
+      const cell = makeCell(randomType(types));
       newBoard[toRow][c] = cell;
       fallMoves.push({ col: c, fromRow: i - emptyCount, toRow, isNew: true });
     }
@@ -160,7 +191,7 @@ function scoreForRuns(runs, cascadeIndex) {
   return Math.round(base * multiplier);
 }
 
-export function resolveBoard(board, numTypes) {
+export function resolveBoard(board, types) {
   let current = board;
   let cascadeIndex = 0;
   let totalScore = 0;
@@ -168,23 +199,25 @@ export function resolveBoard(board, numTypes) {
   // Per-type counts of cleared cells, summed across every cascade step - lets
   // Species Rescue tally progress toward its target animal without re-deriving
   // types from matchedCells (which only carries positions, not what was there).
-  const totalTypeCounts = new Array(numTypes).fill(0);
+  // Keyed by roster index, since a board's animals needn't be 0..n-1.
+  const totalTypeCounts = {};
 
   while (true) {
     const { matchedSet, runs } = findMatches(current);
     if (matchedSet.size === 0) break;
 
     const cleared = current.map(row => row.slice());
-    const typeCounts = new Array(numTypes).fill(0);
+    const typeCounts = {};
     for (const key of matchedSet) {
       const [r, c] = key.split(',').map(Number);
-      typeCounts[current[r][c].type]++;
+      const type = current[r][c].type;
+      typeCounts[type] = (typeCounts[type] || 0) + 1;
+      totalTypeCounts[type] = (totalTypeCounts[type] || 0) + 1;
       cleared[r][c] = null;
     }
-    for (let t = 0; t < numTypes; t++) totalTypeCounts[t] += typeCounts[t];
 
     const scoreGained = scoreForRuns(runs, cascadeIndex);
-    const { board: refilled, fallMoves } = applyGravityAndRefill(cleared, numTypes);
+    const { board: refilled, fallMoves } = applyGravityAndRefill(cleared, types);
 
     steps.push({
       matchedCells: [...matchedSet].map(k => k.split(',').map(Number)),
@@ -202,7 +235,7 @@ export function resolveBoard(board, numTypes) {
   }
 
   if (!hasValidMove(current)) {
-    current = generateBoard(current.length, current[0].length, numTypes);
+    current = generateBoard(current.length, current[0].length, types);
   }
 
   return { finalBoard: current, steps, totalScore, maxCascade: cascadeIndex, totalTypeCounts };

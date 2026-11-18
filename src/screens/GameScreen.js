@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useMemo, useState, useCallback } from 'react';
-import { View, Text, Image, StyleSheet, Animated, Easing, TouchableOpacity } from 'react-native';
+import { View, Text, Image, StyleSheet, Animated, Easing, TouchableOpacity, Platform, AccessibilityInfo } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Board from '../components/Board';
 import HUD from '../components/HUD';
@@ -8,12 +8,13 @@ import RescueObjectiveBar from '../components/RescueObjectiveBar';
 import FreeModeTimer from '../components/FreeModeTimer';
 import GameBackdrop from '../components/GameBackdrop';
 import { LOW_MOVES_THRESHOLD, FREE_MODE_SECONDS, FREE_MODE_URGENT_THRESHOLD, COMBO_CALLOUT_COLORS, ZEN_BLOOM_POINTS } from '../constants';
-import { iconForType, colorForType } from '../animals';
+import { ANIMALS, iconForType, colorForType } from '../animals';
 import { t } from '../i18n';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useTheme } from '../hooks/useTheme';
 import { modePalette, MODE_BACKDROPS, RESCUE_GOLD, ZEN_MIST, FREE_EMBER } from '../modeThemes';
 import ZenBloomBar from '../components/ZenBloomBar';
+import RescueCelebration from '../components/RescueCelebration';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 
 // Single source of truth for the boardFrame's padding/border - both the style
@@ -21,6 +22,43 @@ import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 // out of sync with each other.
 const FRAME_PADDING = 26;
 const FRAME_BORDER = 2;
+
+// Today's star animal: its portrait + "x2", and a "+N" that floats up each
+// time matching it earns bonus points.
+function FeaturedChip({ styles, type, bonus, reduceMotion }) {
+  const pop = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!bonus) return;
+    pop.setValue(0);
+    if (reduceMotion) {
+      pop.setValue(0.5);
+      const timer = setTimeout(() => pop.setValue(0), 900);
+      return () => clearTimeout(timer);
+    }
+    Animated.timing(pop, { toValue: 1, duration: 1100, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+  }, [bonus?.nonce]);
+
+  return (
+    <View style={styles.starChip} accessible accessibilityLabel={t('star.a11y', { type })}>
+      <View style={[styles.starChipPortrait, { backgroundColor: colorForType(type) }]}>
+        <Image source={iconForType(type)} style={styles.starChipIcon} resizeMode="contain" />
+      </View>
+      <Text style={styles.starChipText} maxFontSizeMultiplier={1.2}>⭐ ×2</Text>
+      {bonus && (
+        <Animated.Text
+          style={[
+            styles.starPop,
+            {
+              opacity: pop.interpolate({ inputRange: [0, 0.1, 0.7, 1], outputRange: [0, 1, 1, 0] }),
+              transform: [{ translateY: pop.interpolate({ inputRange: [0, 1], outputRange: [6, -18] }) }],
+            },
+          ]}
+          allowFontScaling={false}
+        >+{bonus.amount}</Animated.Text>
+      )}
+    </View>
+  );
+}
 
 function TopBar({ styles, mode, level, score, movesLeft, combo, streak, paused, onPause }) {
   return (
@@ -282,6 +320,113 @@ function Stars({ styles, count, reduceMotion }) {
 
 // Big "GREAT!"-style word that bursts over the board for each cascade step.
 // Keyed by nonce in the parent so each step remounts and replays it.
+// A bad swipe: the animal you tried to move pops up, shakes its head and
+// reacts in a speech bubble (plus "-1 move" where moves count). Most animals
+// pick a random taunt.N line; the capybara always says its own taunt.capybara.
+const TAUNT_LINES = 3;
+function TauntCallout({ styles, taunt, reduceMotion }) {
+  const anim = useRef(new Animated.Value(0)).current;
+  const shake = useRef(new Animated.Value(0)).current;
+  const line = useMemo(() => Math.floor(Math.random() * TAUNT_LINES), []);
+
+  useEffect(() => {
+    Animated.sequence([
+      reduceMotion
+        ? Animated.timing(anim, { toValue: 1, duration: 1, useNativeDriver: true })
+        : Animated.spring(anim, { toValue: 1, friction: 5, tension: 140, useNativeDriver: true }),
+      Animated.delay(900),
+      Animated.timing(anim, { toValue: 2, duration: 220, useNativeDriver: true }),
+    ]).start();
+    if (!reduceMotion) {
+      Animated.sequence([
+        Animated.delay(120),
+        Animated.loop(Animated.sequence([
+          Animated.timing(shake, { toValue: 1, duration: 70, useNativeDriver: true }),
+          Animated.timing(shake, { toValue: -1, duration: 140, useNativeDriver: true }),
+          Animated.timing(shake, { toValue: 0, duration: 70, useNativeDriver: true }),
+        ]), { iterations: 3 }),
+      ]).start();
+    }
+  }, []);
+
+  const text = t(ANIMALS[taunt.type].id === 'capybara' ? 'taunt.capybara' : `taunt.${line}`);
+  useEffect(() => { announceTaunt(text, taunt.costsMove); }, []);
+
+  const fade = anim.interpolate({ inputRange: [0, 0.2, 1, 2], outputRange: [0, 1, 1, 0] });
+
+  return (
+    <>
+    {/* Big thumbs-down slamming onto the board, two smaller ones tumbling. */}
+    <Animated.Text
+      pointerEvents="none"
+      allowFontScaling={false}
+      accessible={false}
+      style={[
+        styles.tauntThumb,
+        {
+          opacity: fade,
+          transform: [
+            { scale: anim.interpolate({ inputRange: [0, 1, 2], outputRange: [2.2, 1, reduceMotion ? 1 : 0.8] }) },
+            { rotate: shake.interpolate({ inputRange: [-1, 1], outputRange: ['-12deg', '12deg'] }) },
+          ],
+        },
+      ]}
+    >👎</Animated.Text>
+    {!reduceMotion && [-1, 1].map(side => (
+      <Animated.Text
+        key={side}
+        pointerEvents="none"
+        allowFontScaling={false}
+        accessible={false}
+        style={[
+          styles.tauntThumbSmall,
+          side < 0 ? { left: '14%' } : { right: '14%' },
+          {
+            opacity: fade,
+            transform: [
+              { translateY: anim.interpolate({ inputRange: [0, 1, 2], outputRange: [-60, 0, 90] }) },
+              { rotate: anim.interpolate({ inputRange: [0, 2], outputRange: ['0deg', `${side * 40}deg`] }) },
+            ],
+          },
+        ]}
+      >👎</Animated.Text>
+    ))}
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.tauntWrap,
+        {
+          opacity: anim.interpolate({ inputRange: [0, 0.2, 1, 2], outputRange: [0, 1, 1, 0] }),
+          transform: [
+            { translateY: anim.interpolate({ inputRange: [0, 1, 2], outputRange: [20, 0, -10] }) },
+            { scale: anim.interpolate({ inputRange: [0, 1, 2], outputRange: [0.5, 1, 0.95] }) },
+          ],
+        },
+      ]}
+    >
+      <Animated.View
+        style={[
+          styles.tauntPortrait,
+          { backgroundColor: colorForType(taunt.type) },
+          { transform: [{ rotate: shake.interpolate({ inputRange: [-1, 1], outputRange: ['-14deg', '14deg'] }) }] },
+        ]}
+      >
+        <Image source={iconForType(taunt.type)} style={styles.tauntIcon} resizeMode="contain" />
+      </Animated.View>
+      <View style={styles.tauntBubble}>
+        <View style={styles.tauntTail} />
+        <Text style={styles.tauntText} allowFontScaling={false}>{text}</Text>
+        {taunt.costsMove && <Text style={styles.tauntCost} allowFontScaling={false}>{t('taunt.cost')}</Text>}
+      </View>
+    </Animated.View>
+    </>
+  );
+}
+
+function announceTaunt(text, costsMove) {
+  if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(costsMove ? `${text} ${t('taunt.cost')}` : text);
+}
+
 function ComboCallout({ styles, tier, streak, reduceMotion }) {
   const anim = useRef(new Animated.Value(0)).current;
 
@@ -343,6 +488,9 @@ export default function GameScreen({
   startPlaying, attemptSwap, finishResolution,
   paused, togglePause, returnToMenu,
   levelStats,
+  celebration, zooRescued, onFinishCelebration,
+  shuffles = 0, onShuffle,
+  featuredType = null, featuredBonus = null, taunt = null,
 }) {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -541,9 +689,13 @@ export default function GameScreen({
                 onResolutionDone={finishResolution}
                 onCascadeStep={onCascadeStep}
                 highlightType={isRescue ? config.targetType : null}
+                featuredType={featuredType}
               />
               <Animated.View pointerEvents="none" style={[styles.boardFlash, { opacity: flash }]} />
             </Animated.View>
+          )}
+          {taunt && (
+            <TauntCallout key={`taunt-${taunt.nonce}`} styles={styles} taunt={taunt} reduceMotion={reduceMotion} />
           )}
           {callout && (
             <ComboCallout
@@ -555,6 +707,32 @@ export default function GameScreen({
             />
           )}
         </View>
+
+        {(mode === 'levels' || mode === 'rescue' || featuredType != null) && (
+          <View style={styles.boosterBar}>
+            {featuredType != null && (
+              <FeaturedChip styles={styles} type={featuredType} bonus={featuredBonus} reduceMotion={reduceMotion} />
+            )}
+            {(mode === 'levels' || mode === 'rescue') && (
+            <TouchableOpacity
+              style={[styles.shuffleBtn, shuffles <= 0 && styles.shuffleBtnEmpty]}
+              onPress={onShuffle}
+              disabled={shuffles <= 0 || phase !== 'playing' || paused}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={t('booster.shuffleA11y', { n: shuffles })}
+              accessibilityHint={shuffles > 0 ? t('booster.shuffleHint') : t('booster.emptyHint')}
+              accessibilityState={{ disabled: shuffles <= 0 || phase !== 'playing' || paused }}
+            >
+              <Text style={styles.shuffleIcon} allowFontScaling={false}>🔀</Text>
+              <Text style={styles.shuffleLabel} maxFontSizeMultiplier={1.2}>{t('booster.shuffleBtn')}</Text>
+              <View style={[styles.shuffleCount, shuffles <= 0 && styles.shuffleCountEmpty]}>
+                <Text style={styles.shuffleCountText} maxFontSizeMultiplier={1.2}>{shuffles > 0 ? shuffles : '🎁'}</Text>
+              </View>
+            </TouchableOpacity>
+            )}
+          </View>
+        )}
       </View>
 
       <Animated.View
@@ -599,6 +777,9 @@ export default function GameScreen({
           </View>
         </View>
       )}
+      {phase === 'celebrate' && celebration !== null && !paused && (
+        <RescueCelebration type={celebration} rescued={zooRescued} onDone={onFinishCelebration} />
+      )}
       {phase === 'failed' && !paused && (
         <View style={styles.overlay}>
           <View style={styles.modalCard}>
@@ -616,6 +797,178 @@ export default function GameScreen({
 
 function createStyles(theme) {
   return StyleSheet.create({
+    // Booster bar under the board (Levels / Rescue).
+    boosterBar: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      gap: 10,
+      alignItems: 'center',
+      paddingTop: 6,
+      paddingBottom: 8,
+    },
+    tauntWrap: {
+      position: 'absolute',
+      top: 10,
+      alignSelf: 'center',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      zIndex: 20,
+    },
+    tauntThumb: {
+      position: 'absolute',
+      top: '38%',
+      alignSelf: 'center',
+      fontSize: 110,
+      zIndex: 19,
+      textShadowColor: 'rgba(0, 0, 0, 0.45)',
+      textShadowOffset: { width: 0, height: 4 },
+      textShadowRadius: 8,
+    },
+    tauntThumbSmall: {
+      position: 'absolute',
+      top: '30%',
+      fontSize: 52,
+      zIndex: 19,
+    },
+    tauntPortrait: {
+      width: 58,
+      height: 58,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderBottomWidth: 4,
+      borderBottomColor: 'rgba(0, 0, 0, 0.25)',
+      shadowColor: '#000',
+      shadowOpacity: 0.35,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 3 },
+      elevation: 6,
+    },
+    tauntIcon: {
+      width: 44,
+      height: 44,
+    },
+    tauntBubble: {
+      maxWidth: 220,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 16,
+      backgroundColor: '#FFFFFF',
+      shadowColor: '#000',
+      shadowOpacity: 0.3,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 3 },
+      elevation: 6,
+    },
+    tauntTail: {
+      position: 'absolute',
+      left: -7,
+      top: '50%',
+      marginTop: -7,
+      width: 14,
+      height: 14,
+      backgroundColor: '#FFFFFF',
+      transform: [{ rotate: '45deg' }],
+    },
+    tauntText: {
+      fontFamily: DISPLAY_FONT,
+      fontSize: 20,
+      lineHeight: lineHeightFor(20),
+      color: '#1B1B2A',
+    },
+    tauntCost: {
+      fontFamily: DISPLAY_FONT,
+      fontSize: 14,
+      lineHeight: lineHeightFor(14),
+      color: '#E0243F',
+      letterSpacing: 1,
+    },
+    starChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingLeft: 5,
+      paddingRight: 12,
+      paddingVertical: 5,
+      borderRadius: 20,
+      backgroundColor: 'rgba(255, 214, 10, 0.16)',
+      borderWidth: 1.5,
+      borderColor: '#FFD60A',
+    },
+    starChipPortrait: {
+      width: 30,
+      height: 30,
+      borderRadius: 9,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    starChipIcon: {
+      width: 24,
+      height: 24,
+    },
+    starChipText: {
+      fontFamily: DISPLAY_FONT,
+      fontSize: 17,
+      lineHeight: lineHeightFor(17),
+      color: '#FFD60A',
+      letterSpacing: 1,
+    },
+    starPop: {
+      position: 'absolute',
+      top: -22,
+      right: 0,
+      fontFamily: DISPLAY_FONT,
+      fontSize: 18,
+      lineHeight: lineHeightFor(18),
+      color: '#FFD60A',
+      textShadowColor: 'rgba(0, 0, 0, 0.6)',
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 3,
+    },
+    shuffleBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingLeft: 14,
+      paddingRight: 8,
+      paddingVertical: 6,
+      borderRadius: 20,
+      backgroundColor: '#1F7A4D',
+      borderBottomWidth: 4,
+      borderBottomColor: '#145233',
+    },
+    shuffleBtnEmpty: {
+      opacity: 0.55,
+    },
+    shuffleIcon: {
+      fontSize: 20,
+    },
+    shuffleLabel: {
+      fontFamily: DISPLAY_FONT,
+      fontSize: 18,
+      lineHeight: lineHeightFor(18),
+      color: '#FFFFFF',
+      letterSpacing: 2,
+    },
+    shuffleCount: {
+      minWidth: 28,
+      height: 28,
+      paddingHorizontal: 6,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: '#FFD60A',
+    },
+    shuffleCountEmpty: {
+      backgroundColor: 'rgba(255, 255, 255, 0.25)',
+    },
+    shuffleCountText: {
+      fontFamily: DISPLAY_FONT,
+      fontSize: 16,
+      lineHeight: lineHeightFor(16),
+      color: '#2A2100',
+    },
   safe: {
     flex: 1,
     backgroundColor: theme.background,

@@ -1,11 +1,14 @@
 import React, { useRef, useEffect, useState, useMemo } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, AccessibilityInfo, findNodeHandle, ScrollView, Alert, Linking } from 'react-native';
+import { View, Text, Image, TouchableOpacity, StyleSheet, Animated, Easing, AccessibilityInfo, findNodeHandle, ScrollView, Alert, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import SettingsModal from '../components/SettingsModal';
 import StatsModal from '../components/StatsModal';
+import ZooModal from '../components/ZooModal';
+import DailyGiftModal from '../components/DailyGiftModal';
 import FloatingAnimals from '../components/FloatingAnimals';
 import LevelPath from '../components/LevelPath';
 import { useTheme } from '../hooks/useTheme';
+import { useReduceMotion } from '../hooks/useReduceMotion';
 import { featuredPromo, storeUrlFor } from '../crossPromo';
 import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
@@ -17,11 +20,47 @@ export default function HomeScreen({
   rescueBestScore, onPlayRescue, onRestartRescue, rescueBestLevel, rescueProgress, rescueStars,
   soundEnabled, toggleSound,
   settingsOpen, setSettingsOpen, languageChoice, onChangeLanguage,
+  zooRescued, zooTotal,
+  rewards, giftAutoShown, onGiftAutoShown,
+  reminders, featuredAnimal,
 }) {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const headingRef = useRef(null);
   const [statsVisible, setStatsVisible] = useState(false);
+  const [zooVisible, setZooVisible] = useState(false);
+  const [giftVisible, setGiftVisible] = useState(false);
+  const giftReady = !!rewards?.loaded && rewards.status.available;
+
+  // Open the daily gift by itself the first time Home shows with one waiting
+  // (once per app session). A short delay lets the screen settle first.
+  useEffect(() => {
+    if (!giftReady || giftAutoShown) return;
+    const timer = setTimeout(() => {
+      onGiftAutoShown?.();
+      setGiftVisible(true);
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [giftReady, giftAutoShown]);
+  const reduceMotion = useReduceMotion();
+
+  // Slow "breathing" on the zoo button so it reads as something to tap, not
+  // just a counter. Off with Reduce Motion.
+  const zooPulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduceMotion) {
+      zooPulse.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(zooPulse, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      Animated.timing(zooPulse, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      Animated.delay(1400),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [reduceMotion]);
+  const zooScale = zooPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] });
 
   useEffect(() => {
     const node = findNodeHandle(headingRef.current);
@@ -52,7 +91,35 @@ export default function HomeScreen({
           off-screen on short phones; on taller ones it stays centered. */}
       <ScrollView contentContainerStyle={styles.scrollContent} bounces={false}>
       <View style={styles.container}>
+        <View style={styles.topLeftCorner}>
+            {/* Shows the rescue count right on the button - the "x / y" is the
+                reason to open it and the goal to come back for. */}
+            <Animated.View style={{ transform: [{ scale: zooScale }] }}>
+            <TouchableOpacity
+              style={styles.zooBtn}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              onPress={() => setZooVisible(true)}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`${t('zoo.open')}. ${t('zoo.counterA11y', { n: zooRescued, total: zooTotal })}`}
+            >
+              <Text style={styles.zooIcon} allowFontScaling={false}>🐾</Text>
+              <Text style={styles.zooCount} maxFontSizeMultiplier={1.2}>{zooRescued}/{zooTotal}</Text>
+            </TouchableOpacity>
+            </Animated.View>
+        </View>
         <View style={styles.topRightRow}>
+          <TouchableOpacity
+            style={styles.iconBtn}
+            hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
+            onPress={() => setGiftVisible(true)}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={giftReady ? t('gift.openReadyA11y') : t('gift.open')}
+          >
+            <Text style={styles.statsIcon}>🎁</Text>
+            {giftReady && <View style={styles.giftDot} />}
+          </TouchableOpacity>
           <TouchableOpacity
             style={styles.iconBtn}
             hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
@@ -230,6 +297,24 @@ export default function HomeScreen({
         toggleSound={toggleSound}
         languageChoice={languageChoice}
         onChangeLanguage={onChangeLanguage}
+        reminders={reminders}
+      />
+      {rewards && (
+        <DailyGiftModal
+          visible={giftVisible}
+          onClose={() => setGiftVisible(false)}
+          status={rewards.status}
+          inventory={rewards.inventory}
+          onClaim={rewards.claim}
+          reminders={reminders}
+          featuredAnimal={featuredAnimal}
+        />
+      )}
+      <ZooModal
+        visible={zooVisible}
+        onClose={() => setZooVisible(false)}
+        rescued={zooRescued}
+        featured={featuredAnimal}
       />
       <StatsModal
         visible={statsVisible}
@@ -276,10 +361,57 @@ function createStyles(theme) {
     iconBtn: {
       padding: 8,
     },
+    // "A gift is waiting" dot on the 🎁 button.
+    giftDot: {
+      position: 'absolute',
+      top: 6,
+      right: 5,
+      width: 11,
+      height: 11,
+      borderRadius: 6,
+      backgroundColor: '#FF3B30',
+      borderWidth: 2,
+      borderColor: theme.background ?? '#000000',
+    },
     settingsIcon: {
       width: 26,
       height: 26,
       tintColor: theme.textSecondary,
+    },
+    // Top-left: the top-right row is already as wide as the title allows.
+    topLeftCorner: {
+      position: 'absolute',
+      top: 16,
+      left: 16,
+    },
+    // The zoo's jungle green + gold (same as the Zoo hero card), fixed in
+    // both themes so it stands out from the plain icon buttons.
+    zooBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 18,
+      backgroundColor: '#1F7A4D',
+      borderWidth: 2,
+      borderColor: '#FFD60A',
+      borderBottomWidth: 4,
+      borderBottomColor: '#C9A400',
+      shadowColor: '#FFD60A',
+      shadowOpacity: 0.45,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 0 },
+      elevation: 4,
+    },
+    zooIcon: {
+      fontSize: 18,
+    },
+    zooCount: {
+      fontFamily: DISPLAY_FONT,
+      fontSize: 17,
+      lineHeight: lineHeightFor(17),
+      color: '#FFD60A',
     },
     statsIcon: {
       fontSize: 22,

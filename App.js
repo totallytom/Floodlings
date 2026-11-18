@@ -6,7 +6,10 @@ import MobileAds, { AdsConsent } from 'react-native-google-mobile-ads';
 import { requestTrackingPermissionsAsync } from 'expo-tracking-transparency';
 import { useSettings } from './src/hooks/useSettings';
 import { useLanguage } from './src/hooks/useLanguage';
-import { ANIMALS } from './src/animals';
+import { useRewards } from './src/hooks/useRewards';
+import { useReminders } from './src/hooks/useReminders';
+import { ANIMALS, featuredAnimalFor } from './src/animals';
+import { applyAnalyticsConsent } from './src/analytics';
 import { ThemeProvider } from './src/hooks/useTheme';
 import useGame from './src/hooks/useGame';
 import HomeScreen from './src/screens/HomeScreen';
@@ -32,10 +35,21 @@ export default function App() {
       Image.prefetch(uri).catch(() => {});
     }
   }, []);
+  const rewards = useRewards();
+  // The daily gift opens by itself once per app session (not again after a
+  // language switch remounts the home screen).
+  const [giftAutoShown, setGiftAutoShown] = useState(false);
   const game = useGame({
     soundEnabled: settings.soundEnabled,
     adsReady,
+    rewards,
   });
+  const reminders = useReminders({
+    claimedToday: rewards.loaded && !rewards.status.available,
+    rescued: game.zoo.rescued,
+    language: language.active,
+  });
+  const featuredAnimal = featuredAnimalFor(rewards.today, game.zoo.rescued);
 
   useEffect(() => {
     // Wait until the app's window is actually visible before asking for ATT -
@@ -84,6 +98,12 @@ export default function App() {
       try {
         const consentInfo = await AdsConsent.gatherConsent();
         canRequestAds = consentInfo.canRequestAds;
+        // Analytics storage follows the same consent (see src/analytics.js).
+        let choices = null;
+        if (consentInfo.status !== 'NOT_REQUIRED') {
+          try { choices = await AdsConsent.getUserChoices(); } catch (e) {}
+        }
+        applyAnalyticsConsent(consentInfo, choices);
       } catch (e) {
         // Consent SDK unavailable (e.g. offline on first launch); default to requesting
         // ads rather than losing revenue for the vast majority of non-regulated users.
@@ -139,6 +159,13 @@ export default function App() {
             setSettingsOpen={setSettingsOpen}
             languageChoice={language.choice}
             onChangeLanguage={language.changeLanguage}
+            zooRescued={game.zoo.rescued}
+            zooTotal={ANIMALS.length}
+            rewards={rewards}
+            giftAutoShown={giftAutoShown}
+            onGiftAutoShown={() => setGiftAutoShown(true)}
+            reminders={reminders}
+            featuredAnimal={featuredAnimal}
           />
         )}
         {game.screen === 'game' && (
@@ -158,6 +185,14 @@ export default function App() {
             phase={game.phase}
             config={game.config}
             pendingResolution={game.pendingResolution}
+            celebration={game.celebration}
+            zooRescued={game.zoo.rescued}
+            onFinishCelebration={game.finishCelebration}
+            shuffles={rewards.inventory.shuffle}
+            onShuffle={game.applyShuffle}
+            featuredType={game.config.featured ?? null}
+            featuredBonus={game.featuredBonus}
+            taunt={game.taunt}
             levelStats={game.levelStats}
             startPlaying={game.startPlaying}
             attemptSwap={game.attemptSwap}
@@ -181,6 +216,8 @@ export default function App() {
             onHome={() => game.setScreen('home')}
             onContinue={game.onContinue}
             canContinue={(game.mode === 'levels' || game.mode === 'rescue') && game.canContinue && game.rewLoaded}
+            boosterMoves={(game.mode === 'levels' || game.mode === 'rescue') ? rewards.inventory.moves : 0}
+            onUseBoosterMoves={game.continueWithBooster}
           />
         )}
         </Fragment>

@@ -3,9 +3,10 @@ import { View, Text, TouchableOpacity, StyleSheet, AccessibilityInfo, Platform, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { t } from '../i18n';
 import { CONTINUE_EXTRA_MOVES } from '../constants';
+import { BOOSTER_MOVES } from '../hooks/useRewards';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 
-export default function GameOverScreen({ mode = 'levels', score, highScore, level, onPlayAgain, onHome, onContinue, canContinue }) {
+export default function GameOverScreen({ mode = 'levels', score, highScore, level, onPlayAgain, onHome, onContinue, canContinue, boosterMoves = 0, onUseBoosterMoves }) {
   const styles = useMemo(createStyles, []);
   const isNewRecord = score > 0 && score >= highScore;
   // Levels/Rescue keep a checkpoint, so "again" means this level, not level 1.
@@ -72,6 +73,19 @@ export default function GameOverScreen({ mode = 'levels', score, highScore, leve
           >
             <Text style={styles.restoreText}>{t('over.continue')}</Text>
             <Text style={styles.restoreSubtext}>{t('over.continueSub', { n: CONTINUE_EXTRA_MOVES })}</Text>
+          </TouchableOpacity>
+        )}
+
+        {boosterMoves > 0 && (
+          <TouchableOpacity
+            style={styles.boosterBtn}
+            onPress={onUseBoosterMoves}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={t('over.useMovesA11y', { n: BOOSTER_MOVES, count: boosterMoves })}
+          >
+            <Text style={styles.boosterText}>👣 {t('over.useMoves', { n: BOOSTER_MOVES })}</Text>
+            <Text style={styles.boosterSubtext}>{t('over.useMovesSub', { count: boosterMoves })}</Text>
           </TouchableOpacity>
         )}
 
@@ -199,6 +213,31 @@ function createStyles() {
     fontSize: 12,
     lineHeight: lineHeightFor(12),
     color: '#886600',
+    letterSpacing: 1,
+  },
+  boosterBtn: {
+    backgroundColor: '#143A2B',
+    paddingHorizontal: 40,
+    paddingVertical: 14,
+    borderRadius: 16,
+    width: '100%',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#30D158',
+    gap: 4,
+  },
+  boosterText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 20,
+    lineHeight: lineHeightFor(20),
+    color: '#30D158',
+    letterSpacing: 3,
+  },
+  boosterSubtext: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 13,
+    lineHeight: lineHeightFor(13),
+    color: '#BFE5C9',
     letterSpacing: 1,
   },
   playAgainBtn: {
