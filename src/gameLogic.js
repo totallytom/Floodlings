@@ -191,7 +191,21 @@ function scoreForRuns(runs, cascadeIndex) {
   return Math.round(base * multiplier);
 }
 
-export function resolveBoard(board, types) {
+// Special tiles: a straight match of 4+ leaves one tile of that animal behind
+// with a power (cell.special). The power fires when that tile is cleared in a
+// later match - unless it is underwater (flooded tiles stay matchable but their
+// powers are dead, so players can still recover). `powerOf(type)` picks the power:
+//   'row'    clears the tile's whole row
+//   'blast'  clears the 3x3 around it
+//   'freeze' freezes the water for a while   (effect, no extra tiles)
+//   'float'  a one-time float that saves you  (effect, no extra tiles)
+//
+// opts: { swap: {a, b} (the swapped cells, to place the new special where the
+//         player moved), waterRows (whole rows underwater), powerOf }
+export function resolveBoard(board, types, opts = {}) {
+  const { swap = null, waterRows = 0, powerOf = () => 'blast' } = opts;
+  const rows = board.length;
+  const cols = board[0].length;
   let current = board;
   let cascadeIndex = 0;
   let totalScore = 0;
@@ -206,27 +220,85 @@ export function resolveBoard(board, types) {
     const { matchedSet, runs } = findMatches(current);
     if (matchedSet.size === 0) break;
 
+    // Which tile of each 4+ run survives as a new special.
+    const survivors = new Map(); // "r,c" -> special kind
+    for (const run of runs) {
+      if (run.length < 4) continue;
+      let pick = null;
+      if (cascadeIndex === 0 && swap) {
+        pick = run.cells.find(([r, c]) =>
+          (r === swap.a.row && c === swap.a.col) || (r === swap.b.row && c === swap.b.col));
+      }
+      if (!pick) pick = run.cells[Math.floor(run.cells.length / 2)];
+      const key = `${pick[0]},${pick[1]}`;
+      const cell = current[pick[0]][pick[1]];
+      if (cell.special || survivors.has(key)) continue;
+      survivors.set(key, powerOf(cell.type));
+    }
+
+    // Everything cleared this step, plus whatever fired specials add.
+    const toClear = new Set([...matchedSet].filter(k => !survivors.has(k)));
+    const fired = [];
+    const effects = [];
+    const queue = [...toClear];
+    const seen = new Set();
+    const addCell = (r, c) => {
+      const key = `${r},${c}`;
+      if (r < 0 || r >= rows || c < 0 || c >= cols || survivors.has(key) || toClear.has(key)) return;
+      toClear.add(key);
+      queue.push(key);
+    };
+    while (queue.length) {
+      const key = queue.pop();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const [r, c] = key.split(',').map(Number);
+      const cell = current[r][c];
+      if (!cell.special) continue;
+      if (r >= rows - waterRows) continue; // flooded: matchable, but no power
+      fired.push({ row: r, col: c, kind: cell.special, type: cell.type });
+      if (cell.special === 'row') {
+        for (let cc = 0; cc < cols; cc++) addCell(r, cc);
+      } else if (cell.special === 'blast') {
+        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) addCell(r + dr, c + dc);
+      } else {
+        effects.push(cell.special);
+      }
+    }
+
     const cleared = current.map(row => row.slice());
     const typeCounts = {};
-    for (const key of matchedSet) {
+    for (const key of toClear) {
       const [r, c] = key.split(',').map(Number);
       const type = current[r][c].type;
       typeCounts[type] = (typeCounts[type] || 0) + 1;
       totalTypeCounts[type] = (totalTypeCounts[type] || 0) + 1;
       cleared[r][c] = null;
     }
+    const spawned = [];
+    for (const [key, special] of survivors) {
+      const [r, c] = key.split(',').map(Number);
+      cleared[r][c] = { ...current[r][c], special };
+      spawned.push({ row: r, col: c, special });
+    }
 
-    const scoreGained = scoreForRuns(runs, cascadeIndex);
+    // Tiles a power cleared beyond the runs themselves still score.
+    const extra = toClear.size - [...matchedSet].filter(k => !survivors.has(k)).length;
+    const scoreGained = scoreForRuns(runs, cascadeIndex)
+      + Math.round(extra * POINTS_PER_CELL * CASCADE_MULTIPLIERS[Math.min(cascadeIndex, CASCADE_MULTIPLIERS.length - 1)]);
     const { board: refilled, fallMoves } = applyGravityAndRefill(cleared, types);
 
     steps.push({
-      matchedCells: [...matchedSet].map(k => k.split(',').map(Number)),
+      matchedCells: [...toClear].map(k => k.split(',').map(Number)),
       runs,
       fallMoves,
       scoreGained,
       cascadeIndex,
       boardAfter: refilled,
       typeCounts,
+      spawned,
+      fired,
+      effects,
     });
 
     totalScore += scoreGained;
@@ -239,4 +311,17 @@ export function resolveBoard(board, types) {
   }
 
   return { finalBoard: current, steps, totalScore, maxCascade: cascadeIndex, totalTypeCounts };
+}
+
+// ---- Rising Flood ----
+// The board's row 0 is the TOP; the water fills from the bottom, so with
+// `waterRows` flooded, row r is underwater when r >= rows - waterRows.
+export function isFlooded(row, waterRows, boardRows) {
+  return row >= boardRows - waterRows;
+}
+
+// Tiles cleared across a resolved move (swap match + every cascade) - what
+// fills the bucket meter.
+export function tilesCleared(steps) {
+  return steps.reduce((n, step) => n + step.matchedCells.length, 0);
 }

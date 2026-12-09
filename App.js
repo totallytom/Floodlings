@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { AppState, Image } from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -11,10 +11,23 @@ import { useReminders } from './src/hooks/useReminders';
 import { ANIMALS, featuredAnimalFor } from './src/animals';
 import { applyAnalyticsConsent } from './src/analytics';
 import { ThemeProvider } from './src/hooks/useTheme';
+import { useBackgroundMusic } from './src/hooks/useBackgroundMusic';
+import { usePurchases } from './src/hooks/usePurchases';
+import { applyRemoteConfig, FLAGS } from './src/remoteConfig';
+import { track } from './src/analytics';
+import ShopModal from './src/components/ShopModal';
 import useGame from './src/hooks/useGame';
 import HomeScreen from './src/screens/HomeScreen';
+import LevelMapScreen, { MAP_IMAGES } from './src/screens/LevelMapScreen';
 import GameScreen from './src/screens/GameScreen';
 import GameOverScreen from './src/screens/GameOverScreen';
+
+const DEV_PRODUCTS = {
+  remove_ads_v2: { priceString: '$3.99' },
+  buckets_small: { priceString: '$0.99' },
+  buckets_large: { priceString: '$2.99' },
+  starter_pack_v2: { priceString: '$1.99' },
+};
 
 export default function App() {
   const settings = useSettings();
@@ -24,6 +37,7 @@ export default function App() {
   // Lives here rather than in HomeScreen so the Settings sheet stays open when
   // a language switch remounts the screens.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
 
   // Warm the image cache with the animal art at launch, so the first board and
   // the Rescue mission portrait don't wait on it. Matters most in dev builds,
@@ -34,16 +48,45 @@ export default function App() {
       const { uri } = Image.resolveAssetSource(animal.icon);
       Image.prefetch(uri).catch(() => {});
     }
+    // Map habitat art too, so opening the level map doesn't load it piece by piece.
+    for (const src of MAP_IMAGES) {
+      Image.prefetch(Image.resolveAssetSource(src).uri).catch(() => {});
+    }
   }, []);
   const rewards = useRewards();
+  const purchases = usePurchases({ grant: rewards.grant });
+  const [shopOpen, setShopOpen] = useState(false);
+  // Remote Config: apply last session's fetched values once at launch, and read
+  // the shop flag (shipped OFF; switched on from the console after store approval).
+  const [shopFlag, setShopFlag] = useState(false);
+  useEffect(() => {
+    applyRemoteConfig().then(() => setShopFlag(FLAGS.shopEnabled));
+  }, []);
+  // In debug builds the shop shows with made-up prices so its layout can be
+  // checked before the store products exist; real builds need the flag + products.
+  const shopVisible = (shopFlag && purchases.available) || __DEV__;
+  const shopProducts = purchases.available ? purchases.products : (__DEV__ ? DEV_PRODUCTS : {});
+  // Opened mid-level, the game pauses so the water doesn't rise while shopping.
+  const pausedByShop = useRef(false);
+  const openShop = (from) => {
+    track.shopOpen(from);
+    if (from === 'game' && !game.paused) { pausedByShop.current = true; game.togglePause(); }
+    setShopOpen(true);
+  };
+  const closeShop = () => {
+    setShopOpen(false);
+    if (pausedByShop.current) { pausedByShop.current = false; game.togglePause(); }
+  };
   // The daily gift opens by itself once per app session (not again after a
   // language switch remounts the home screen).
   const [giftAutoShown, setGiftAutoShown] = useState(false);
   const game = useGame({
     soundEnabled: settings.soundEnabled,
     adsReady,
+    adsRemoved: purchases.adsRemoved,
     rewards,
   });
+  useBackgroundMusic({ soundEnabled: settings.soundEnabled, screen: game.screen, mode: game.mode });
   const reminders = useReminders({
     claimedToday: rewards.loaded && !rewards.status.available,
     rescued: game.zoo.rescued,
@@ -130,13 +173,37 @@ export default function App() {
           later, so the game screen's board area shrinks after its first
           layout and every tile visibly slides into its final row. */}
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+        <ShopModal
+          visible={shopOpen}
+          onClose={closeShop}
+          products={shopProducts}
+          adsRemoved={purchases.adsRemoved}
+          starterBought={purchases.starterBought}
+          busy={purchases.busy}
+          onBuy={purchases.buy}
+          onRestore={purchases.restore}
+        />
         <StatusBar style="light" />
         {/* Keyed on the language so switching it remounts every screen with
             fresh text and fonts; game state lives in useGame above, so it's
             unaffected. */}
         <Fragment key={language.active}>
-        {game.screen === 'home' && (
+        {game.screen === 'home' && mapOpen && (
+          <LevelMapScreen
+            progress={game.levelsProgress}
+            stars={game.levelsStars}
+            onBack={() => setMapOpen(false)}
+            onPlayCurrent={() => { setMapOpen(false); game.startGame(); }}
+            onPlayLevel={game.startLevelAt ? (n) => { setMapOpen(false); game.startLevelAt(n); } : undefined}
+            buckets={rewards.inventory.moves}
+            shuffles={rewards.inventory.shuffle}
+            onOpenShop={shopVisible ? () => openShop('map') : null}
+          />
+        )}
+        {game.screen === 'home' && !mapOpen && (
           <HomeScreen
+            onOpenMap={() => setMapOpen(true)}
+            onOpenShop={shopVisible ? () => openShop('home') : null}
             highScore={game.highScore}
             bestLevel={game.bestLevel}
             onPlay={game.startGame}
@@ -174,7 +241,7 @@ export default function App() {
             level={game.level}
             score={game.score}
             board={game.board}
-            movesLeft={game.movesLeft}
+            flood={game.flood}
             levelScore={game.levelScore}
             rescueCount={game.rescueCount}
             freeTimeLeft={game.freeTimeLeft}
@@ -190,6 +257,16 @@ export default function App() {
             onFinishCelebration={game.finishCelebration}
             shuffles={rewards.inventory.shuffle}
             onShuffle={game.applyShuffle}
+            buckets={game.buckets}
+            bucketMeter={game.bucketMeter}
+            giftBuckets={rewards.inventory.moves}
+            onBucket={game.pourBucket}
+            onOpenShop={shopVisible ? () => openShop('game') : null}
+            revivePrompt={game.revivePrompt}
+            canWatchAd={game.canContinue && game.rewLoaded}
+            onRevive={game.onContinue}
+            onReviveBooster={game.continueWithBooster}
+            onDeclineRevive={game.declineRevive}
             featuredType={game.config.featured ?? null}
             featuredBonus={game.featuredBonus}
             taunt={game.taunt}

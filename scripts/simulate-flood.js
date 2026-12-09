@@ -1,0 +1,197 @@
+// Balancing sim for the time-based Rising Flood. Plays many games per level with
+// simple bots and prints win rates, so FLOOD (constants.js) and the level
+// targets can be tuned without hours of playtesting.
+//
+//   node scripts/simulate-flood.js                 # Levels + Rescue, levels 1-30
+//   node scripts/simulate-flood.js 200 40 levels   # 200 games/level, levels 1-40
+//   FLOOD='{"risePerSecond":0.09}' node scripts/simulate-flood.js 60 20
+//   node scripts/simulate-flood.js 100 30 all --check   # exit 1 if a normal level is out of band
+//
+// --check: the "aware" bot's win rate on every NORMAL level from CHECK_FROM (default
+// 10; the early levels are meant to be easy) must be inside [MIN, MAX] (default
+// 25-90 %). Hard levels (every 5th from level 15) are skipped. Override with env:
+// CHECK_FROM, MIN, MAX. Use 100+ games per level, or noise will trip it.
+//
+// Think times are assumptions until there is real data. level_end events carry
+// `seconds` and `moves`, so a measured think time is roughly seconds / moves minus
+// ANIM; feed it in with THINK='{"casual":5,"aware":3.4,"good":2}'.
+//
+// Specials: POWERS=mixed (default) gives animals the lion/penguin/capybara/blast
+// powers cyclically, POWERS=blast makes every match-4 a 3x3 blast (what early
+// players have), POWERS=off disables special tiles.
+//
+// Model: each move costs the bot `think` seconds (the water rises meanwhile) plus
+// ANIM seconds of cascade animation (the water is paused, like the real clock).
+// Bots: casual = random valid swap, slow; aware = prefers bigger matches, medium;
+// good = best real outcome (peeks at refills), fast. Each also fumbles a no-match
+// swipe 8% of the time. Buckets are poured when the water gets within 2.5 rows.
+// Aim for ~70-85% wins on "aware". Think times are assumptions - playtest them.
+import { generateBoard, swapCells, findMatches, resolveBoard, tilesCleared } from '../src/gameLogic.js';
+import { FLOOD, getLevelConfig, getRescueLevelConfig } from '../src/constants.js';
+
+if (process.env.FLOOD) Object.assign(FLOOD, JSON.parse(process.env.FLOOD));
+
+const GAMES = Number(process.argv[2]) || 100;
+const MAX_LEVEL = Number(process.argv[3]) || 30;
+const FUMBLE = 0.08;
+const ANIM = 1.4;
+const BOTS = { casual: 4.5, aware: 3.0, good: 2.0, ...(process.env.THINK ? JSON.parse(process.env.THINK) : {}) };
+const CHECK = process.argv.includes('--check');
+const CHECK_FROM = Number(process.env.CHECK_FROM) || 10;
+const MIN_WIN = Number(process.env.MIN) || 25;
+const MAX_WIN = Number(process.env.MAX) || 90;
+const POWERS = process.env.POWERS || 'mixed';
+const MIXED = ['blast', 'row', 'freeze', 'float'];
+const powerOf = POWERS === 'off' ? () => null : POWERS === 'blast' ? () => 'blast' : (type) => MIXED[type % MIXED.length];
+const MAX_SECONDS = 600;
+
+function validSwaps(board) {
+  const out = [];
+  const R = board.length, C = board[0].length;
+  for (let r = 0; r < R; r++) {
+    for (let c = 0; c < C; c++) {
+      for (const [dr, dc] of [[0, 1], [1, 0]]) {
+        const b = { row: r + dr, col: c + dc };
+        if (b.row >= R || b.col >= C) continue;
+        const a = { row: r, col: c };
+        if (findMatches(swapCells(board, a, b)).matchedSet.size > 0) out.push([a, b]);
+      }
+    }
+  }
+  return out;
+}
+
+function resolveWith(board, a, b, types, water) {
+  const opts = { swap: { a, b }, waterRows: Math.floor(water), powerOf };
+  return resolveBoard(swapCells(board, a, b), types, opts);
+}
+
+function pickMove(bot, board, types, objective, water) {
+  const swaps = validSwaps(board);
+  if (bot === 'casual') {
+    const [a, b] = swaps[Math.floor(Math.random() * swaps.length)];
+    return resolveWith(board, a, b, types, water);
+  }
+  if (bot === 'aware') {
+    // Visible size of the first match only, ties random.
+    let best = -1, choices = [];
+    for (const [a, b] of swaps) {
+      const { matchedSet } = findMatches(swapCells(board, a, b));
+      if (matchedSet.size > best) { best = matchedSet.size; choices = [[a, b]]; }
+      else if (matchedSet.size === best) choices.push([a, b]);
+    }
+    const [a, b] = choices[Math.floor(Math.random() * choices.length)];
+    return resolveWith(board, a, b, types, water);
+  }
+  let best = null;
+  for (const [a, b] of swaps) {
+    const res = resolveWith(board, a, b, types, water);
+    const gain = objective.gain(res);
+    if (!best || gain > best.gain) best = { gain, res };
+  }
+  return best.res;
+}
+
+function playGame(cfg, types, objective, bot) {
+  const think = BOTS[bot];
+  let board = generateBoard(cfg.rows, cfg.cols, types);
+  let water = FLOOD.startRows, lastChance = false, lcLeft = 0, frozen = 0, floatSave = false;
+  let buckets = FLOOD.startBuckets, meter = 0, progress = 0, t = 0;
+  const rate = FLOOD.risePerSecond * cfg.riseScale;
+  const trigger = FLOOD.animalRow - 1;
+
+  // Advances the clock by `sec` of player time. Returns true if the animal drowned.
+  const floats = () => {
+    if (!floatSave) return false;
+    floatSave = false; lastChance = false;
+    water = Math.max(FLOOD.floorRows, trigger - FLOOD.floatDrainRows);
+    return true;
+  };
+  const elapse = (sec) => {
+    t += sec;
+    if (frozen > 0) { frozen = Math.max(0, frozen - sec); return false; }
+    if (lastChance) { lcLeft -= sec; return lcLeft <= 0 && !floats(); }
+    water += rate * sec;
+    if (water >= trigger) { water = trigger; lastChance = true; lcLeft = FLOOD.lastChanceSeconds; }
+    return false;
+  };
+  const pour = () => {
+    if (buckets > 0) {
+      buckets--;
+      water = Math.max(FLOOD.floorRows, water - FLOOD.bucketDrainRows);
+      lastChance = false;
+    }
+  };
+
+  while (t < MAX_SECONDS) {
+    if (buckets > 0 && (lastChance || FLOOD.animalRow - water <= 2.5)) pour();
+    if (elapse(think)) return false;
+    if (Math.random() < FUMBLE) {
+      if (lastChance) { if (floats()) { t += 1; continue; } return false; }
+      water += FLOOD.badSwipeRows;
+      if (water >= trigger) { water = trigger; lastChance = true; lcLeft = FLOOD.lastChanceSeconds; }
+      t += 1;
+      continue;
+    }
+    const res = pickMove(bot, board, types, objective, water);
+    board = res.finalBoard;
+    progress += objective.gain(res);
+    t += ANIM;
+    for (const st of res.steps) {
+      if (st.effects.includes('freeze')) frozen = FLOOD.freezeSeconds;
+      if (st.effects.includes('float')) floatSave = true;
+    }
+    if (progress >= objective.target) return true;
+    meter += tilesCleared(res.steps);
+    while (meter >= FLOOD.bucketTiles) {
+      meter -= FLOOD.bucketTiles;
+      if (buckets < FLOOD.maxBuckets) buckets++;
+    }
+  }
+  return false;
+}
+
+const violations = [];
+
+function run(label, cfgFor, objectiveFor) {
+  console.log(`\n${label}  (${GAMES} games/level, ${FLOOD.cols}x${FLOOD.rows}, water ${FLOOD.startRows}->${FLOOD.animalRow}, ${FLOOD.risePerSecond} rows/s)`);
+  console.log('level  target  casual   aware    good');
+  for (let lvl = 1; lvl <= MAX_LEVEL; lvl++) {
+    const cfg = cfgFor(lvl);
+    const types = Array.from({ length: cfg.numTypes }, (_, i) => i);
+    const objective = objectiveFor(cfg, types);
+    const row = Object.keys(BOTS).map(bot => {
+      let wins = 0;
+      for (let g = 0; g < GAMES; g++) if (playGame(cfg, types, objective, bot)) wins++;
+      const pct = Math.round((wins / GAMES) * 100);
+      const hard = lvl >= 15 && lvl % 5 === 0;
+      if (CHECK && bot === 'aware' && lvl >= CHECK_FROM && !hard && (pct < MIN_WIN || pct > MAX_WIN)) {
+        violations.push(`${label} level ${lvl}: aware wins ${pct}% (allowed ${MIN_WIN}-${MAX_WIN}%)`);
+      }
+      return `${pct}%`.padStart(6);
+    });
+    console.log(`${String(lvl).padStart(5)}  ${String(objective.target).padStart(6)}  ${row.join('  ')}`);
+  }
+}
+
+const only = process.argv[4] === 'all' ? undefined : process.argv[4];
+if (!only || only === 'levels') {
+  run('LEVELS', getLevelConfig, cfg => ({ target: cfg.targetScore, gain: res => res.totalScore }));
+}
+if (!only || only === 'rescue') {
+  run('RESCUE', getRescueLevelConfig, (cfg, types) => {
+    const targetType = types[cfg.targetSlot];
+    return { target: cfg.targetCount, gain: res => res.totalTypeCounts[targetType] || 0 };
+  });
+}
+
+if (CHECK) {
+  if (violations.length) {
+    console.log(`
+FAIL - ${violations.length} normal level(s) out of band:`);
+    violations.forEach(v => console.log('  ' + v));
+    process.exit(1);
+  }
+  console.log(`
+OK - every normal level from ${CHECK_FROM} is inside ${MIN_WIN}-${MAX_WIN}% for the aware bot.`);
+}

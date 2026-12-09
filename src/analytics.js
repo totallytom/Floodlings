@@ -55,6 +55,9 @@ export const track = {
   animalRescued: (animal, total) => log('animal_rescued', { animal, total }),
   giftClaim: (day) => log('daily_gift_claim', { day }),
   boosterUse: (booster, mode, level) => log('booster_use', { booster, mode, level: level || 0 }),
+  lastChance: (mode, level, extra = {}) => log('last_chance', { level_name: levelName(mode, level), mode, level: level || 0, ...extra }),
+  shopOpen: (from) => log('shop_open', { from }),
+  purchase: (product) => log('shop_purchase', { product }),
   reviveAd: (mode, level) => log('revive_ad', { mode, level: level || 0 }),
   reminders: (enabled) => log('reminders_toggle', { enabled: enabled ? 1 : 0 }),
 };

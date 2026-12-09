@@ -14,6 +14,11 @@ const POP_MS = 180;
 const FALL_SETTLE_MS = 260;
 const INVALID_REVERT_MS = 160;
 
+const WATER_MOVE_MS = 450;
+// Badge drawn on a special tile (see resolveBoard in gameLogic.js).
+const SPECIAL_BADGE = { row: '⚡', blast: '💥', freeze: '❄️', float: '🫧' };
+const WATER_TICK_MS = 260; // a hair over the 250 ms clock tick, so the rise never stalls
+
 function wait(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -23,13 +28,13 @@ function boardToTiles(board, enterRowMap) {
   for (let r = 0; r < board.length; r++) {
     for (let c = 0; c < board[r].length; c++) {
       const cell = board[r][c];
-      if (cell) tiles.push({ id: cell.id, type: cell.type, row: r, col: c, enterFromRow: enterRowMap?.get(cell.id) });
+      if (cell) tiles.push({ id: cell.id, type: cell.type, special: cell.special, row: r, col: c, enterFromRow: enterRowMap?.get(cell.id) });
     }
   }
   return tiles;
 }
 
-function Tile({ id, type, row, col, tileSize, popping, shakeNonce, active, reduceMotion, enterFromRow, onSwipe, target, targetPulse, sway, featured }) {
+function Tile({ id, type, special, row, col, tileSize, slowMo = 1, popping, shakeNonce, active, reduceMotion, enterFromRow, onSwipe, target, targetPulse, sway, featured }) {
   const pos = useRef(new Animated.ValueXY({ x: col * (tileSize + GAP), y: (enterFromRow ?? row) * (tileSize + GAP) })).current;
   const scale = useRef(new Animated.Value(1)).current;
   // Two tiles swapping places move in a straight line directly toward each
@@ -75,7 +80,7 @@ function Tile({ id, type, row, col, tileSize, popping, shakeNonce, active, reduc
       mountedRef.current = true;
       if (enterFromRow == null) return;
     }
-    const duration = reduceMotion ? 1 : SWAP_SETTLE_MS;
+    const duration = reduceMotion ? 1 : SWAP_SETTLE_MS * slowMo;
     Animated.parallel([
       Animated.timing(pos, {
         toValue: { x: col * (tileSize + GAP), y: row * (tileSize + GAP) },
@@ -97,8 +102,8 @@ function Tile({ id, type, row, col, tileSize, popping, shakeNonce, active, reduc
       return;
     }
     Animated.parallel([
-      Animated.timing(scale, { toValue: 0, duration: reduceMotion ? 1 : POP_MS, useNativeDriver: true }),
-      Animated.timing(opacity, { toValue: 0, duration: reduceMotion ? 1 : POP_MS, useNativeDriver: true }),
+      Animated.timing(scale, { toValue: 0, duration: reduceMotion ? 1 : POP_MS * slowMo, useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 0, duration: reduceMotion ? 1 : POP_MS * slowMo, useNativeDriver: true }),
     ]).start();
   }, [popping]);
 
@@ -186,6 +191,22 @@ function Tile({ id, type, row, col, tileSize, popping, shakeNonce, active, reduc
           accessible={false}
         />
       </View>
+      {special && (
+        <>
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.targetRing,
+              { width: tileSize, height: tileSize, borderRadius: tileSize * 0.26, borderColor: '#FFFFFF', shadowColor: '#FFFFFF', opacity: targetPulse },
+            ]}
+          />
+          <Text
+            pointerEvents="none"
+            allowFontScaling={false}
+            style={[styles.featuredStar, { fontSize: tileSize * 0.34, bottom: -tileSize * 0.04, right: -tileSize * 0.04 }]}
+          >{SPECIAL_BADGE[special] ?? '✨'}</Text>
+        </>
+      )}
       {featured && (
         <Text
           pointerEvents="none"
@@ -206,8 +227,74 @@ function Tile({ id, type, row, col, tileSize, popping, shakeNonce, active, reduc
   );
 }
 
-export default function Board({ board, movesLeft, phase, paused, pendingResolution, onSwap, onResolutionDone, onCascadeStep, maxWidth, maxHeight, highlightType = null, featuredType = null }) {
+// Rising Flood overlay: translucent water over the bottom `waterRows` rows
+// (tiles stay visible and swipeable - pointerEvents none), a bobbing surface
+// line, and a dashed danger line with the trapped animal's marker at
+// `animalRow` (counted from the bottom). Step 2 turns that marker into the
+// trapped baby animal.
+function FloodLayer({ frozen, waterRows, animalRow, numRows, tileSize, width, slowMo, reduceMotion, paused }) {
+  const pitch = tileSize + GAP;
+  const height = useRef(new Animated.Value(waterRows * pitch)).current;
+  const bob = useRef(new Animated.Value(0)).current;
+
+  // The water creeps up a little every clock tick (linear, so it reads as a
+  // steady rise) but a drain or a bad-swipe jump is a bigger move and gets a
+  // proper eased splash.
+  const prevRows = useRef(waterRows);
+  useEffect(() => {
+    const jump = Math.abs(waterRows - prevRows.current);
+    prevRows.current = waterRows;
+    const steady = jump < 0.3;
+    Animated.timing(height, {
+      toValue: waterRows * pitch,
+      duration: reduceMotion ? 1 : steady ? WATER_TICK_MS : WATER_MOVE_MS,
+      easing: steady ? Easing.linear : Easing.inOut(Easing.quad),
+      useNativeDriver: false,
+    }).start();
+  }, [waterRows, pitch, reduceMotion]);
+
+  useEffect(() => {
+    if (reduceMotion || paused) {
+      bob.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(bob, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      Animated.timing(bob, { toValue: 0, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [reduceMotion, paused]);
+
+  // The animal's row sits (numRows - animalRow) rows from the top; the line
+  // marks that row's bottom edge - the water touching it is game over.
+  const dangerTop = (numRows - animalRow + 1) * pitch - GAP / 2;
+  const danger = numRows - animalRow >= 0;
+
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.floodClip]}>
+      {danger && (
+        <View style={[styles.dangerLine, { top: dangerTop - 1, width }]}>
+          <Text allowFontScaling={false} style={[styles.dangerMarker, { fontSize: tileSize * 0.36 }]}>🆘</Text>
+        </View>
+      )}
+      <Animated.View style={[styles.water, { height, width }, frozen && styles.waterFrozen]}>
+        <Animated.View
+          style={[
+            styles.waterSurface,
+            { transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [-2, 2] }) }] },
+          ]}
+        />
+      </Animated.View>
+    </View>
+  );
+}
+
+export default function Board({ board, waterRows = null, frozen = false, animalRow = 0, slowMo = 1, phase, paused, pendingResolution, onSwap, onResolutionDone, onCascadeStep, maxWidth, maxHeight, highlightType = null, featuredType = null }) {
   const reduceMotion = useReduceMotion();
+  // During the flood's last chance every board animation runs slower, so the
+  // final move plays out dramatically.
+  const pace = (ms) => (reduceMotion ? 1 : ms * slowMo);
   // One shared value drives every highlighted tile's ring (Species Rescue's
   // target animal), so a board full of targets is still a single animation.
   const targetPulse = useRef(new Animated.Value(1)).current;
@@ -284,7 +371,7 @@ export default function Board({ board, movesLeft, phase, paused, pendingResoluti
     (async () => {
       enterRowMapRef.current = null;
       setOptimisticBoard(pendingResolution.swappedBoard);
-      await wait(reduceMotion ? 1 : SWAP_SETTLE_MS);
+      await wait(pace(SWAP_SETTLE_MS));
 
       let before = pendingResolution.swappedBoard;
       for (const step of pendingResolution.steps) {
@@ -305,7 +392,7 @@ export default function Board({ board, movesLeft, phase, paused, pendingResoluti
         onCascadeStep?.(step);
         before = step.boardAfter;
 
-        await wait(reduceMotion ? 1 : POP_MS);
+        await wait(pace(POP_MS));
         if (cancelled) return;
 
         const enterMap = new Map();
@@ -318,7 +405,7 @@ export default function Board({ board, movesLeft, phase, paused, pendingResoluti
         enterRowMapRef.current = enterMap;
         setOptimisticBoard(step.boardAfter);
         setPoppingKeys(new Set());
-        await wait(reduceMotion ? 1 : FALL_SETTLE_MS);
+        await wait(pace(FALL_SETTLE_MS));
       }
 
       if (cancelled) return;
@@ -340,7 +427,7 @@ export default function Board({ board, movesLeft, phase, paused, pendingResoluti
     <View
       style={[styles.grid, { width: boardPixelWidth, height: boardPixelHeight }]}
       accessible={true}
-      accessibilityLabel={t('board.a11y', { n: movesLeft })}
+      accessibilityLabel={waterRows == null ? t('board.a11yNoFlood') : t('board.a11y', { n: Math.max(0, Math.ceil(animalRow - waterRows)) })}
       accessibilityRole="image"
     >
       {tiles.map(t => (
@@ -351,12 +438,14 @@ export default function Board({ board, movesLeft, phase, paused, pendingResoluti
           row={t.row}
           col={t.col}
           tileSize={tileSize}
+          slowMo={slowMo}
           reduceMotion={reduceMotion}
           active={active}
           target={t.type === highlightType}
           targetPulse={targetPulse}
           sway={sway}
           featured={t.type === featuredType}
+          special={t.special}
           enterFromRow={t.enterFromRow}
           popping={poppingKeys.has(`${t.row},${t.col}`)}
           shakeNonce={
@@ -368,6 +457,19 @@ export default function Board({ board, movesLeft, phase, paused, pendingResoluti
           onSwipe={trySwap}
         />
       ))}
+      {waterRows != null && (
+        <FloodLayer
+          frozen={frozen}
+          waterRows={waterRows}
+          animalRow={animalRow}
+          numRows={numRows}
+          tileSize={tileSize}
+          width={boardPixelWidth}
+          slowMo={slowMo}
+          reduceMotion={reduceMotion}
+          paused={paused}
+        />
+      )}
       {fx.map(f => (
         <MatchBurst
           key={f.key}
@@ -417,6 +519,42 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(0, 0, 0, 0.5)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 2,
+  },
+  floodClip: {
+    overflow: 'hidden',
+  },
+  water: {
+    position: 'absolute',
+    left: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(30, 144, 255, 0.38)',
+    borderTopLeftRadius: 6,
+    borderTopRightRadius: 6,
+  },
+  waterFrozen: {
+    backgroundColor: 'rgba(190, 235, 255, 0.5)',
+  },
+  waterSurface: {
+    position: 'absolute',
+    top: -3,
+    left: 0,
+    right: 0,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(170, 225, 255, 0.85)',
+  },
+  dangerLine: {
+    position: 'absolute',
+    left: 0,
+    height: 0,
+    borderTopWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 69, 58, 0.9)',
+  },
+  dangerMarker: {
+    position: 'absolute',
+    right: -2,
+    top: -14,
   },
   shine: {
     position: 'absolute',

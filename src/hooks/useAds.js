@@ -32,7 +32,10 @@ const REWARDED_INTERSTITIAL_ID = Platform.OS === 'ios'
 const ROUNDS_PER_AD = 4;
 const AD_RETRY_DELAY_MS = 15000;
 
-export function useAds({ adsReady = false } = {}) {
+export function useAds({ adsReady = false, adsRemoved = false } = {}) {
+  // Remove-ads purchasers get no interstitials; rewarded ads (their choice) stay.
+  const adsRemovedRef = useRef(adsRemoved);
+  adsRemovedRef.current = adsRemoved;
   // Interstitial
   const { isLoaded: intLoaded, isClosed: intClosed, error: intError, load: loadInt, show: showInt } = useInterstitialAd(INTERSTITIAL_ID);
   const intLoadedRef = useRef(false);
@@ -61,6 +64,7 @@ export function useAds({ adsReady = false } = {}) {
   // Calls onDone once the interstitial has been shown and closed (every ROUNDS_PER_AD-th
   // clear), or immediately if no ad is due this round.
   function trackLevelClear(onDone) {
+    if (adsRemovedRef.current) { onDone(); return; }
     clearCountRef.current += 1;
     if (clearCountRef.current >= ROUNDS_PER_AD && intLoadedRef.current) {
       clearCountRef.current = 0;
@@ -77,7 +81,7 @@ export function useAds({ adsReady = false } = {}) {
   // "every 4th" counter as quick level clears would make free-mode ads much
   // rarer than intended - each session end gets its own ad instead.
   function showInterstitial(onDone) {
-    if (intLoadedRef.current) {
+    if (!adsRemovedRef.current && intLoadedRef.current) {
       onIntClosedRef.current = onDone;
       showInt();
     } else {

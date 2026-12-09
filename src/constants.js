@@ -1,16 +1,50 @@
-export const LOW_MOVES_THRESHOLD = 5;
+// Rising Flood: water rises from the bottom of the board over time and the level
+// is lost when it reaches the trapped animal. Matches never lower it - only
+// buckets do. Every playtest knob lives here. Rows are counted FROM THE BOTTOM,
+// 1-based: startRows 2 = the bottom two rows begin flooded, and the water
+// reaching animalRow (8 of 9) = lost. Water is fractional while it rises.
+export const FLOOD = {
+  rows: 9,                // board height
+  cols: 7,                // board width - fewer columns = bigger tiles
+  startRows: 2,           // flooded rows at level start
+  animalRow: 8,           // water reaching this row = level lost
+  floorRows: 0,           // the water never drops below this
+  dangerRows: 2,          // urgent UI + warning sound once rows to the animal <= this
+  risePerSecond: 0.12,    // rows the water climbs per second on level 1 (~8s a row)
+  riseRampPerLevel: 0.015, // +1.5% rise speed per level...
+  maxRiseScale: 1.5,      // ...capped at 1.5x speed
+  badSwipeRows: 0.6,      // extra rows the water jumps after a swipe with no match
+  // LAST CHANCE: when the water gets within one row of the animal it slows to a
+  // crawl for this long. The player can bucket it away; at 0 the level is lost.
+  lastChanceSeconds: 6,
+  lastChanceSlowMo: 2.5,  // board animation slow-down while the last chance runs
+  // Buckets drain the water. They fill from clearing tiles; a bucket also comes
+  // from the daily gift and from the rewarded-ad revive.
+  bucketTiles: 40,        // tiles cleared to earn one bucket
+  bucketDrainRows: 2,     // rows one bucket lowers the water
+  maxBuckets: 3,          // earned buckets you can hold at once
+  startBuckets: 1,        // buckets in hand when a level starts
+  // Animal powers (left behind by a match of 4+, see resolveBoard / powerFor).
+  freezeSeconds: 6,       // penguin: how long the water stops rising
+  floatDrainRows: 3,      // capybara: rows drained when its float saves you (once)
+  // Quiet help after losing the same level repeatedly: the next attempt gets a
+  // slower water and an extra starting bucket. Resets on a clear.
+  assist: { afterLosses: 3, riseScale: 0.85, extraBuckets: 1 },
+  reviveDrainRows: 3,     // rewarded-ad Continue / gift booster drains this much
+};
 
-// Moves granted by the rewarded-ad Continue after running out of moves.
-export const CONTINUE_EXTRA_MOVES = 5;
+// Global tuning knobs Remote Config can change (see src/remoteConfig.js).
+export const TUNING = { targetScale: 1 };
 
-// Tile size on a phone is governed almost entirely by COLUMN count - the screen
-// is much taller than it is wide, so width is the binding constraint on tile
-// size regardless of how many rows there are. Keep cols low enough that each
-// tile is comfortably legible/tappable; ROW_STRETCH then adds extra rows to use
-// the leftover vertical space without shrinking the tiles (rows only starts
-// shrinking tile size once it's stretched enough to make height the binding
-// constraint instead of width).
-const ROW_STRETCH = 1.75;
+// Rows of water left before it reaches the animal.
+export function floodHeadroom(waterRows) {
+  return FLOOD.animalRow - waterRows;
+}
+
+// Harder levels flood faster, up to FLOOD.maxRiseScale.
+export function floodRiseScale(level) {
+  return Math.min(FLOOD.maxRiseScale, 1 + Math.max(0, level - 1) * FLOOD.riseRampPerLevel);
+}
 
 // maxTarget caps each band's target. Without it, targets kept rising forever while
 // the board, moves and scoring stop changing after level 13, so levels became
@@ -18,11 +52,11 @@ const ROW_STRETCH = 1.75;
 // level 40). The caps keep the long tail hard but beatable. Tuned by simulation:
 // run many games per level and aim for roughly 70-85% wins on normal levels.
 const LEVEL_BANDS = [
-  { minLevel: 1, maxLevel: 3, cols: 8, numTypes: 4, moves: 20, baseTarget: 1500 },
-  { minLevel: 4, maxLevel: 6, cols: 8, numTypes: 5, moves: 22, baseTarget: 2500 },
-  { minLevel: 7, maxLevel: 9, cols: 8, numTypes: 5, moves: 24, baseTarget: 3500 },
-  { minLevel: 10, maxLevel: 12, cols: 8, numTypes: 6, moves: 26, baseTarget: 4500 },
-  { minLevel: 13, maxLevel: 999, cols: 8, numTypes: 6, moves: 28, baseTarget: 5500, maxTarget: 10000 },
+  { minLevel: 1, maxLevel: 3, numTypes: 4, baseTarget: 1500 },
+  { minLevel: 4, maxLevel: 6, numTypes: 5, baseTarget: 2500 },
+  { minLevel: 7, maxLevel: 9, numTypes: 5, baseTarget: 3500 },
+  { minLevel: 10, maxLevel: 12, numTypes: 6, baseTarget: 6600 },
+  { minLevel: 13, maxLevel: 999, numTypes: 6, baseTarget: 6800, maxTarget: 9000 },
 ];
 const LEVELS_RHYTHM_FROM = 16;
 
@@ -48,10 +82,8 @@ export function getLevelConfig(level) {
     ?? LEVEL_BANDS[LEVEL_BANDS.length - 1];
   const stepsIntoBand = level - band.minLevel;
   const rawTarget = Math.min(band.baseTarget * (1 + stepsIntoBand * 0.15), band.maxTarget ?? Infinity);
-  const targetScore = Math.round(applyRhythm(level, rawTarget, LEVELS_RHYTHM_FROM));
-  const cols = band.cols;
-  const rows = Math.round(cols * ROW_STRETCH);
-  return { rows, cols, numTypes: band.numTypes, moves: band.moves, targetScore };
+  const targetScore = Math.round(applyRhythm(level, rawTarget, LEVELS_RHYTHM_FROM) * TUNING.targetScale);
+  return { rows: FLOOD.rows, cols: FLOOD.cols, numTypes: band.numTypes, targetScore, riseScale: floodRiseScale(level) };
 }
 
 // Free Mode: a fixed timed session instead of move-limited objective levels.
@@ -59,16 +91,14 @@ export const FREE_MODE_SECONDS = 210; // 3:30
 export const FREE_MODE_URGENT_THRESHOLD = 15;
 
 export function getFreeModeConfig() {
-  const cols = 8; // same column count Levels uses - Board.js's width-bound sizing applies identically
-  return { cols, rows: Math.round(cols * ROW_STRETCH), numTypes: 6 };
+  return { cols: FLOOD.cols, rows: FLOOD.rows, numTypes: 6 }; // same board as Levels
 }
 
 // Zen Mode: same board shape as Free Mode, but no clock and no fail state - kept
 // as its own function (rather than reusing getFreeModeConfig directly) so the two
 // can diverge later without one silently dragging the other along.
 export function getZenModeConfig() {
-  const cols = 8;
-  return { cols, rows: Math.round(cols * ROW_STRETCH), numTypes: 6 };
+  return { cols: FLOOD.cols, rows: FLOOD.rows, numTypes: 6 };
 }
 
 // Species Rescue: same move-limited level structure as Levels, but the objective
@@ -77,13 +107,13 @@ export function getZenModeConfig() {
 // palette), so replaying the same level always asks for the same species rather
 // than re-rolling on every attempt.
 const RESCUE_LEVEL_BANDS = [
-  { minLevel: 1, maxLevel: 3, cols: 8, numTypes: 4, moves: 18, baseTarget: 12 },
-  { minLevel: 4, maxLevel: 6, cols: 8, numTypes: 5, moves: 20, baseTarget: 16 },
-  { minLevel: 7, maxLevel: 9, cols: 8, numTypes: 5, moves: 22, baseTarget: 20 },
+  { minLevel: 1, maxLevel: 3, numTypes: 4, baseTarget: 12 },
+  { minLevel: 4, maxLevel: 6, numTypes: 5, baseTarget: 16 },
+  { minLevel: 7, maxLevel: 9, numTypes: 5, baseTarget: 20 },
   // Capped for the same reason as LEVEL_BANDS: uncapped, a simulated player won
   // ~19% of level 12 and 0% from level 16 on.
-  { minLevel: 10, maxLevel: 12, cols: 8, numTypes: 6, moves: 24, baseTarget: 24, maxTarget: 23 },
-  { minLevel: 13, maxLevel: 999, cols: 8, numTypes: 6, moves: 26, baseTarget: 28, maxTarget: 26 },
+  { minLevel: 10, maxLevel: 12, numTypes: 6, baseTarget: 17, maxTarget: 18 },
+  { minLevel: 13, maxLevel: 999, numTypes: 6, baseTarget: 18, maxTarget: 20 },
 ];
 const RESCUE_RHYTHM_FROM = 15;
 
@@ -92,11 +122,9 @@ export function getRescueLevelConfig(level) {
     ?? RESCUE_LEVEL_BANDS[RESCUE_LEVEL_BANDS.length - 1];
   const stepsIntoBand = level - band.minLevel;
   const rawTarget = Math.min(band.baseTarget * (1 + stepsIntoBand * 0.2), band.maxTarget ?? Infinity);
-  const targetCount = Math.round(applyRhythm(level, rawTarget, RESCUE_RHYTHM_FROM));
-  const cols = band.cols;
-  const rows = Math.round(cols * ROW_STRETCH);
+  const targetCount = Math.max(1, Math.round(applyRhythm(level, rawTarget, RESCUE_RHYTHM_FROM) * TUNING.targetScale));
   const targetSlot = (level - 1) % band.numTypes;
-  return { rows, cols, numTypes: band.numTypes, moves: band.moves, targetSlot, targetCount };
+  return { rows: FLOOD.rows, cols: FLOOD.cols, numTypes: band.numTypes, targetSlot, targetCount, riseScale: floodRiseScale(level) };
 }
 
 export function starsForScore(levelScore, targetScore) {

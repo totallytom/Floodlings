@@ -1,20 +1,46 @@
 import React, { useRef, useEffect, useState, useMemo } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, Animated, Easing, AccessibilityInfo, findNodeHandle, ScrollView, Alert, Linking } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, Text, Image, TouchableOpacity, StyleSheet, Animated, Easing, AccessibilityInfo, findNodeHandle, ScrollView, Alert, Linking, Modal } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import SettingsModal from '../components/SettingsModal';
 import StatsModal from '../components/StatsModal';
 import ZooModal from '../components/ZooModal';
 import DailyGiftModal from '../components/DailyGiftModal';
 import FloatingAnimals from '../components/FloatingAnimals';
-import LevelPath from '../components/LevelPath';
 import { useTheme } from '../hooks/useTheme';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { featuredPromo, storeUrlFor } from '../crossPromo';
+import { iconForType } from '../animals';
 import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 
+// What changed in this build. Shown only in debug builds (see DEV NOTES button).
+const DEV_NOTES = [
+  { title: 'Rising Flood', items: [
+    'Water rises over time; a bad swipe makes it jump. Matches never lower it.',
+    'Buckets drain 2 rows: earn one per 40 cleared tiles, from daily gifts, or from the shop.',
+    'Last chance: the final row crawls for 6 s; a bucket or capybara can save you.',
+    'Match 4+ makes a special tile: penguin freezes, lion clears a row, capybara floats, others blast 3x3.',
+    'Game Over offers a rewarded ad to revive. Loss-streak assist after 3 losses on one level.',
+    'Free mode is unchanged and says NO WATER; Zen has no water.',
+  ] },
+  { title: 'Home and map', items: [
+    'Home has two buttons: Play Level (opens the map) and Other Modes (Free, Zen, Species Rescue).',
+    'Level map: habitat backgrounds (meadow, arctic), wooden title sign, items box, red back button, Shop button, next-world teaser.',
+    'Background music + calm water ambience; music loop restart fix.',
+  ] },
+  { title: 'Shop (needs a new native build)', items: [
+    'RevenueCat: remove_ads_v2, buckets_small, buckets_large, starter_pack_v2 (non-consumable).',
+    'Hidden in release builds until Remote Config shop_enabled is true and products load; debug builds show it with fake prices.',
+    'Remote Config tunes water speed, bucket size and level targets (clamped to safe ranges).',
+  ] },
+  { title: 'Still to do', items: [
+    'Create store products, set RevenueCat keys, bump build, test with sandbox accounts.',
+    'More habitat art: savanna, forest, jungle, shore.',
+  ] },
+];
+
 export default function HomeScreen({
-  highScore, onPlay, onRestart, bestLevel, levelsProgress, levelsStars,
+  onOpenShop, highScore, onPlay, onOpenMap, onRestart, bestLevel, levelsProgress, levelsStars,
   freeBestScore, onPlayFree,
   zenBestScore, onPlayZen,
   rescueBestScore, onPlayRescue, onRestartRescue, rescueBestLevel, rescueProgress, rescueStars,
@@ -60,12 +86,32 @@ export default function HomeScreen({
     loop.start();
     return () => loop.stop();
   }, [reduceMotion]);
+  // The Play button breathes gently too (a touch slower than the zoo's).
+  const playPulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduceMotion) {
+      playPulse.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(playPulse, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      Animated.timing(playPulse, { toValue: 0, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [reduceMotion]);
+  const playScale = playPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.035] });
   const zooScale = zooPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] });
 
   useEffect(() => {
     const node = findNodeHandle(headingRef.current);
     if (node) AccessibilityInfo.setAccessibilityFocus(node);
   }, []);
+
+  const [modesOpen, setModesOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const insets = useSafeAreaInsets();
+  const pickMode = (fn) => { setModesOpen(false); fn?.(); };
 
   const hasLevelsProgress = levelsProgress.level > 1 || levelsProgress.score > 0;
   const hasRescueProgress = rescueProgress.level > 1 || rescueProgress.score > 0;
@@ -109,6 +155,18 @@ export default function HomeScreen({
             </Animated.View>
         </View>
         <View style={styles.topRightRow}>
+          {onOpenShop && (
+            <TouchableOpacity
+              style={styles.iconBtn}
+              hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
+              onPress={onOpenShop}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={t('home.shopA11y')}
+            >
+              <Text style={styles.statsIcon}>🛒</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             style={styles.iconBtn}
             hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
@@ -170,104 +228,45 @@ export default function HomeScreen({
           </View>
         )}
 
-        {hasLevelsProgress && <LevelPath currentLevel={levelsProgress.level} stars={levelsStars} />}
-
         <View style={styles.playGroup}>
-          <TouchableOpacity
-            style={styles.playBtn}
-            onPress={onPlay}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel={hasLevelsProgress ? t('home.continueA11y', { n: levelsProgress.level }) : t('home.playA11y')}
-            accessibilityHint={hasLevelsProgress ? t('home.continueHint') : t('home.playHint')}
-          >
-            <Text style={styles.playText}>{hasLevelsProgress ? t('home.continue') : t('home.play')}</Text>
-            {hasLevelsProgress && (
-              <Text style={styles.playSubtext}>{t('common.levelN', { n: levelsProgress.level })}</Text>
-            )}
-          </TouchableOpacity>
-          {(hasLevelsProgress || hasRescueProgress) && (
+          <Animated.View style={[styles.playShadow, { transform: [{ scale: playScale }] }]}>
             <TouchableOpacity
-              onPress={confirmStartOver}
-              activeOpacity={0.7}
+              style={styles.playBtn}
+              onPress={onOpenMap || onPlay}
+              activeOpacity={0.85}
               accessibilityRole="button"
-              accessibilityLabel={t('home.startOverA11y')}
-              accessibilityHint={t('home.startOverHint')}
-              hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
+              accessibilityLabel={hasLevelsProgress ? t('home.continueA11y', { n: levelsProgress.level }) : t('home.playA11y')}
+              accessibilityHint={hasLevelsProgress ? t('home.continueHint') : t('home.playHint')}
             >
-              <Text style={styles.startOverText}>{t('home.startOver')}</Text>
+              <View pointerEvents="none" style={styles.btnGloss} />
+              <View style={styles.playIconCircle}>
+                <Text style={styles.playIcon} allowFontScaling={false}>▶</Text>
+              </View>
+              <View style={styles.playLabels}>
+                <Text style={styles.playText} maxFontSizeMultiplier={1.2}>{t('home.playLevel')}</Text>
+                <Text style={styles.playSubtext} maxFontSizeMultiplier={1.2}>⭐ {t('common.levelN', { n: levelsProgress.level })}</Text>
+              </View>
             </TouchableOpacity>
-          )}
+          </Animated.View>
         </View>
 
         <View style={styles.modeGroup}>
           <TouchableOpacity
-            style={styles.freeModeBtn}
-            onPress={onPlayFree}
-            activeOpacity={0.8}
+            style={styles.otherModesBtn}
+            onPress={() => setModesOpen(true)}
+            activeOpacity={0.85}
             accessibilityRole="button"
-            accessibilityLabel={t('home.freeA11y')}
-            accessibilityHint={t('home.freeHint')}
+            accessibilityLabel={t('home.otherModesA11y')}
+            accessibilityHint={t('home.otherModesHint')}
           >
-            <Text style={styles.freeModeText}>{t('home.free')}</Text>
+            <View pointerEvents="none" style={styles.btnGloss} />
+            <Text style={styles.otherModesEmoji} allowFontScaling={false}>🐾</Text>
+            <Text style={styles.otherModesText} maxFontSizeMultiplier={1.2}>{t('home.otherModes')}</Text>
+            <Text style={styles.otherModesChevron} allowFontScaling={false}>›</Text>
           </TouchableOpacity>
-          {freeBestScore > 0 && (
-            <Text
-              style={styles.freeModeBest}
-              accessible={true}
-              accessibilityLabel={t('home.freeBestA11y', { score: freeBestScore.toLocaleString() })}
-            >
-              {t('home.bestLine', { score: freeBestScore.toLocaleString() })}
-            </Text>
-          )}
-
-          {/* Zen and Species Rescue reuse Free Mode's exact button treatment -
-              these three are equal-tier mode choices differentiated by label and
-              order, not by color, so no new color-contrast pairing needs vetting
-              (accentOrange here is already the one checked against this screen's
-              background). */}
-          <TouchableOpacity
-            style={[styles.freeModeBtn, styles.secondaryModeBtn]}
-            onPress={onPlayZen}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel={t('home.zenA11y')}
-            accessibilityHint={t('home.zenHint')}
-          >
-            <Text style={styles.freeModeText}>{t('home.zen')}</Text>
-          </TouchableOpacity>
-          {zenBestScore > 0 && (
-            <Text
-              style={styles.freeModeBest}
-              accessible={true}
-              accessibilityLabel={t('home.zenBestA11y', { score: zenBestScore.toLocaleString() })}
-            >
-              {t('home.bestLine', { score: zenBestScore.toLocaleString() })}
-            </Text>
-          )}
-
-          <TouchableOpacity
-            style={[styles.freeModeBtn, styles.secondaryModeBtn]}
-            onPress={onPlayRescue}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel={hasRescueProgress ? t('home.rescueContinueA11y', { n: rescueProgress.level }) : t('home.rescueA11y')}
-            accessibilityHint={t('home.rescueHint')}
-          >
-            <Text style={styles.freeModeText}>{t('home.rescue')}</Text>
-          </TouchableOpacity>
-          {(rescueBestScore > 0 || hasRescueProgress) && (
-            <Text
-              style={styles.freeModeBest}
-              accessible={true}
-              accessibilityLabel={t('home.rescueInfoA11y', { n: rescueProgress.level, score: rescueBestScore.toLocaleString() })}
-            >
-              {t('home.rescueInfo', { n: rescueProgress.level, score: rescueBestScore.toLocaleString() })}
-            </Text>
-          )}
         </View>
 
-        {isNewPlayer || !promo ? (
+        {(isNewPlayer && !__DEV__) || !promo ? (
           <Text style={styles.hint}>{t('home.hint')}</Text>
         ) : (
           <TouchableOpacity
@@ -289,6 +288,122 @@ export default function HomeScreen({
         )}
       </View>
       </ScrollView>
+
+      {__DEV__ && (
+        <>
+          <TouchableOpacity style={[styles.devNoteBtn, { right: insets.right + 20, bottom: insets.bottom + 28 }]} onPress={() => setNotesOpen(true)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Developer notes">
+            <Text style={styles.devNoteBtnText} allowFontScaling={false}>DEV NOTES</Text>
+          </TouchableOpacity>
+          <Modal visible={notesOpen} transparent animationType="fade" onRequestClose={() => setNotesOpen(false)}>
+            <View style={styles.modesBackdrop}>
+              <View style={[styles.modesSheet, { maxHeight: '85%' }]}>
+                <Text style={styles.modesTitle} accessibilityRole="header">DEVELOPER NOTES</Text>
+                <ScrollView>
+                  {DEV_NOTES.map(group => (
+                    <View key={group.title} style={{ marginBottom: 10 }}>
+                      <Text style={styles.devNoteHead}>{group.title}</Text>
+                      {group.items.map(item => <Text key={item} style={styles.devNoteItem}>• {item}</Text>)}
+                    </View>
+                  ))}
+                </ScrollView>
+                <TouchableOpacity onPress={() => setNotesOpen(false)} accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 16, right: 16 }}>
+                  <Text style={styles.modesClose}>CLOSE</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </Modal>
+        </>
+      )}
+
+      <Modal visible={modesOpen} transparent animationType="fade" onRequestClose={() => setModesOpen(false)}>
+        <View style={styles.modesBackdrop}>
+          <View style={styles.modesSheet}>
+            <Text style={styles.modesTitle} accessibilityRole="header">{t('home.otherModes')}</Text>
+
+            <TouchableOpacity
+              style={[styles.modeCard, { backgroundColor: '#3A2108', borderColor: '#FF9F0A' }]}
+              onPress={() => pickMode(onPlayFree)}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={t('home.freeA11y')}
+              accessibilityHint={t('home.freeHint')}
+            >
+              <View style={[styles.modeCardArt, { backgroundColor: '#FF9F0A' }]}>
+                <Text style={styles.modeCardEmoji} allowFontScaling={false}>⏱️</Text>
+              </View>
+              <View style={styles.modeCardBody}>
+                <Text style={[styles.modeCardName, { color: '#FFB84D' }]} maxFontSizeMultiplier={1.2}>{t('home.free')}</Text>
+                <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('modes.freeDesc')}</Text>
+                {freeBestScore > 0 && (
+                  <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('home.bestLine', { score: freeBestScore.toLocaleString() })}</Text>
+                )}
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.modeCard, { backgroundColor: '#0E2F2A', borderColor: '#5EEAD4' }]}
+              onPress={() => pickMode(onPlayZen)}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={t('home.zenA11y')}
+              accessibilityHint={t('home.zenHint')}
+            >
+              <View style={[styles.modeCardArt, { backgroundColor: '#2DB8A6' }]}>
+                <Text style={styles.modeCardEmoji} allowFontScaling={false}>🌸</Text>
+              </View>
+              <View style={styles.modeCardBody}>
+                <Text style={[styles.modeCardName, { color: '#5EEAD4' }]} maxFontSizeMultiplier={1.2}>{t('home.zen')}</Text>
+                <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('modes.zenDesc')}</Text>
+                {zenBestScore > 0 && (
+                  <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('home.bestLine', { score: zenBestScore.toLocaleString() })}</Text>
+                )}
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.modeCard, { backgroundColor: '#33290A', borderColor: '#FFD60A' }]}
+              onPress={() => pickMode(onPlayRescue)}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={hasRescueProgress ? t('home.rescueContinueA11y', { n: rescueProgress.level }) : t('home.rescueA11y')}
+              accessibilityHint={t('home.rescueHint')}
+            >
+              <View style={[styles.modeCardArt, { backgroundColor: '#E5B400' }]}>
+                <Image source={iconForType(0)} style={styles.modeCardImage} resizeMode="contain" />
+              </View>
+              <View style={styles.modeCardBody}>
+                <Text style={[styles.modeCardName, { color: '#FFD60A' }]} maxFontSizeMultiplier={1.2}>{t('home.rescue')}</Text>
+                <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('modes.rescueDesc')}</Text>
+                {(rescueBestScore > 0 || hasRescueProgress) && (
+                  <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('home.rescueInfo', { n: rescueProgress.level, score: rescueBestScore.toLocaleString() })}</Text>
+                )}
+              </View>
+            </TouchableOpacity>
+
+            {(hasLevelsProgress || hasRescueProgress) && (
+              <TouchableOpacity
+                onPress={() => { setModesOpen(false); confirmStartOver(); }}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={t('home.startOverA11y')}
+                accessibilityHint={t('home.startOverHint')}
+                hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
+              >
+                <Text style={styles.startOverText}>{t('home.startOver')}</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              onPress={() => setModesOpen(false)}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={t('modes.closeA11y')}
+              hitSlop={{ top: 8, bottom: 8, left: 20, right: 20 }}
+            >
+              <Text style={styles.modesClose}>{t('modes.close')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       <SettingsModal
         visible={settingsOpen}
@@ -426,11 +541,11 @@ function createStyles(theme) {
     },
     title: {
       fontFamily: DISPLAY_FONT,
-      fontSize: 46,
+      fontSize: 56,
       // Ratio-based (see fonts.js) rather than a fixed px value, and RN scales
       // lineHeight with Dynamic Type - so unlike the old fixed 66px line box,
       // this can't clip the glyphs at larger text sizes.
-      lineHeight: lineHeightFor(46),
+      lineHeight: lineHeightFor(56),
       color: theme.textPrimary,
       letterSpacing: 8,
     },
@@ -468,20 +583,58 @@ function createStyles(theme) {
       fontSize: 30,
       lineHeight: lineHeightFor(30),
     },
-    playBtn: {
-      backgroundColor: theme.purple,
-      // Was 72 - Patrick Hand sets "CONTINUE" ~28% wider than the old display
-      // font, which at 72 left the button wider than small phones' content area.
-      paddingHorizontal: 48,
-      minWidth: 240,
-      paddingVertical: 14,
-      borderRadius: 18,
-      alignItems: 'center',
+    // Chunky "candy" buttons: a darker lip underneath, a bright rim, and a soft
+    // gloss strip across the top. The shadow sits on a wrapper because
+    // overflow: hidden (which clips the gloss) would cut a shadow off on iOS.
+    playShadow: {
+      borderRadius: 28,
       shadowColor: theme.purple,
-      shadowOpacity: 0.75,
-      shadowRadius: 20,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 10,
+      shadowOpacity: 0.8,
+      shadowRadius: 22,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 12,
+    },
+    playBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      backgroundColor: theme.purple,
+      minWidth: 270,
+      paddingLeft: 16,
+      paddingRight: 30,
+      paddingVertical: 12,
+      borderRadius: 28,
+      borderWidth: 2.5,
+      borderColor: 'rgba(255, 255, 255, 0.4)',
+      borderBottomWidth: 7,
+      borderBottomColor: 'rgba(0, 0, 0, 0.32)',
+      overflow: 'hidden',
+    },
+    btnGloss: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      height: '48%',
+      backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    },
+    playIconCircle: {
+      width: 52,
+      height: 52,
+      borderRadius: 26,
+      backgroundColor: '#FFFFFF',
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderBottomWidth: 3,
+      borderBottomColor: 'rgba(0, 0, 0, 0.2)',
+    },
+    playIcon: {
+      fontSize: 24,
+      color: theme.purple,
+      marginLeft: 4,
+    },
+    playLabels: {
+      alignItems: 'flex-start',
     },
     playText: {
       fontFamily: DISPLAY_FONT,
@@ -500,8 +653,7 @@ function createStyles(theme) {
       lineHeight: lineHeightFor(16),
       color: '#FFFFFF',
       letterSpacing: 3,
-      textAlign: 'center',
-      opacity: 0.9,
+      opacity: 0.95,
     },
     startOverText: {
       fontFamily: DISPLAY_FONT,
@@ -514,7 +666,7 @@ function createStyles(theme) {
     modeGroup: {
       alignItems: 'center',
       gap: 4,
-      marginTop: -12,
+      marginTop: 16,
     },
     freeModeBtn: {
       backgroundColor: 'transparent',
@@ -547,6 +699,7 @@ function createStyles(theme) {
       alignItems: 'center',
       gap: 12,
       alignSelf: 'stretch',
+      marginTop: 26,
       paddingVertical: 8,
       paddingHorizontal: 10,
       borderRadius: 18,
@@ -593,6 +746,116 @@ function createStyles(theme) {
       color: '#0A2E14',
       letterSpacing: 2,
     },
+    otherModesBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 10,
+      minWidth: 270,
+      paddingHorizontal: 24,
+      paddingVertical: 13,
+      borderRadius: 26,
+      backgroundColor: '#FF9F0A',
+      borderWidth: 2.5,
+      borderColor: 'rgba(255, 255, 255, 0.45)',
+      borderBottomWidth: 6,
+      borderBottomColor: '#B86A00',
+      overflow: 'hidden',
+    },
+    otherModesEmoji: {
+      fontSize: 24,
+    },
+    otherModesText: {
+      fontFamily: DISPLAY_FONT,
+      fontSize: 22,
+      lineHeight: lineHeightFor(22),
+      color: '#3A2100',
+      letterSpacing: 3,
+    },
+    otherModesChevron: {
+      fontSize: 30,
+      lineHeight: 32,
+      color: '#3A2100',
+      marginTop: -3,
+    },
+    modesBackdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(0, 0, 0, 0.72)',
+      justifyContent: 'center',
+      padding: 20,
+    },
+    modesSheet: {
+      backgroundColor: theme.background,
+      borderRadius: 24,
+      padding: 18,
+      gap: 12,
+    },
+    modesTitle: {
+      fontFamily: DISPLAY_FONT,
+      color: theme.textPrimary,
+      fontSize: 26,
+      lineHeight: lineHeightFor(26),
+      textAlign: 'center',
+      letterSpacing: 3,
+    },
+    modeCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      padding: 12,
+      borderRadius: 20,
+      borderWidth: 2.5,
+    },
+    modeCardArt: {
+      width: 76,
+      height: 76,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modeCardEmoji: {
+      fontSize: 40,
+    },
+    modeCardImage: {
+      width: 60,
+      height: 60,
+    },
+    modeCardBody: {
+      flex: 1,
+      gap: 2,
+    },
+    modeCardName: {
+      fontFamily: DISPLAY_FONT,
+      fontSize: 22,
+      lineHeight: lineHeightFor(22),
+      letterSpacing: 2,
+    },
+    modeCardDesc: {
+      fontFamily: DISPLAY_FONT,
+      color: 'rgba(255, 255, 255, 0.85)',
+      fontSize: 15,
+      lineHeight: lineHeightFor(15),
+    },
+    modeCardBest: {
+      fontFamily: DISPLAY_FONT,
+      color: 'rgba(255, 255, 255, 0.6)',
+      fontSize: 13,
+      lineHeight: lineHeightFor(13),
+      marginTop: 2,
+    },
+    modesClose: {
+      fontFamily: DISPLAY_FONT,
+      color: theme.textSecondary,
+      fontSize: 16,
+      lineHeight: lineHeightFor(16),
+      textAlign: 'center',
+      letterSpacing: 2,
+      marginTop: 2,
+    },
+    devNoteBtn: { position: 'absolute', right: 10, bottom: 10, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.55)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
+    devNoteBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11, lineHeight: lineHeightFor(11), color: '#FFD60A', letterSpacing: 2 },
+    devNoteHead: { fontFamily: DISPLAY_FONT, fontSize: 17, lineHeight: lineHeightFor(17), color: '#FFD60A', letterSpacing: 1, marginBottom: 2 },
+    devNoteItem: { fontFamily: DISPLAY_FONT, fontSize: 14, lineHeight: lineHeightFor(14) + 2, color: theme.textPrimary },
     hint: {
       fontFamily: DISPLAY_FONT,
       color: theme.textSecondary,

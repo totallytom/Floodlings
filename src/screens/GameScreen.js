@@ -7,7 +7,7 @@ import ObjectiveBar from '../components/ObjectiveBar';
 import RescueObjectiveBar from '../components/RescueObjectiveBar';
 import FreeModeTimer from '../components/FreeModeTimer';
 import GameBackdrop from '../components/GameBackdrop';
-import { LOW_MOVES_THRESHOLD, FREE_MODE_SECONDS, FREE_MODE_URGENT_THRESHOLD, COMBO_CALLOUT_COLORS, ZEN_BLOOM_POINTS } from '../constants';
+import { FLOOD, floodHeadroom, FREE_MODE_SECONDS, FREE_MODE_URGENT_THRESHOLD, COMBO_CALLOUT_COLORS, ZEN_BLOOM_POINTS } from '../constants';
 import { ANIMALS, iconForType, colorForType } from '../animals';
 import { t } from '../i18n';
 import { useReduceMotion } from '../hooks/useReduceMotion';
@@ -60,14 +60,14 @@ function FeaturedChip({ styles, type, bonus, reduceMotion }) {
   );
 }
 
-function TopBar({ styles, mode, level, score, movesLeft, combo, streak, paused, onPause }) {
+function TopBar({ styles, mode, level, score, flood, combo, streak, paused, onPause }) {
   return (
     <View style={styles.topBar}>
       <HUD
         mode={mode}
         level={level}
         score={score}
-        movesLeft={movesLeft}
+        flood={flood}
         combo={combo}
         streak={streak}
         paused={paused}
@@ -192,7 +192,7 @@ function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore
   }
 
   if (mode === 'rescue') {
-    const goal = { n: level, count: config.targetCount, type: config.targetType, moves: config.moves };
+    const goal = { n: level, count: config.targetCount, type: config.targetType, rows: floodHeadroom(FLOOD.startRows) };
     return (
       <ModeIntroCard
         styles={styles}
@@ -206,7 +206,7 @@ function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore
         )}
         chips={[
           { key: 'target', value: `🎯 ${config.targetCount}`, label: t('rescue.toRescue') },
-          { key: 'moves', value: `👣 ${config.moves}`, label: t('common.moves') },
+          { key: 'water', value: `🌊 ${floodHeadroom(FLOOD.startRows)}`, label: t('intro.water') },
         ]}
         chipsLabel={t('rescue.goalA11y', goal)}
         hint={t('rescue.hint', goal)}
@@ -230,6 +230,7 @@ function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore
         chips={[
           { key: 'time', value: timeLabel, label: t('free.onTheClock') },
           { key: 'best', value: freeBestScore.toLocaleString(), label: t('common.best') },
+          { key: 'water', value: '🚫🌊', label: t('free.noWater') },
         ]}
         chipsLabel={t('free.chipsA11y', { time: timeLabel, score: freeBestScore.toLocaleString() })}
         hint={t('free.hint')}
@@ -248,15 +249,15 @@ function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore
         <View
           style={styles.introStatsRow}
           accessible
-          accessibilityLabel={t('intro.levelsA11y', { score: config.targetScore.toLocaleString(), moves: config.moves })}
+          accessibilityLabel={t('intro.levelsA11y', { score: config.targetScore.toLocaleString(), rows: floodHeadroom(FLOOD.startRows) })}
         >
           <View style={styles.introStat}>
             <Text accessible={false} style={styles.introStatLabel}>{t('intro.target')}</Text>
             <Text accessible={false} style={styles.introStatValue}>{config.targetScore.toLocaleString()}</Text>
           </View>
           <View style={styles.introStat}>
-            <Text accessible={false} style={styles.introStatLabel}>{t('common.moves')}</Text>
-            <Text accessible={false} style={styles.introStatValue}>{config.moves}</Text>
+            <Text accessible={false} style={styles.introStatLabel}>{t('intro.water')}</Text>
+            <Text accessible={false} style={styles.introStatValue}>🌊 {floodHeadroom(FLOOD.startRows)}</Text>
           </View>
         </View>
         <TouchableOpacity
@@ -265,7 +266,7 @@ function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore
           activeOpacity={0.8}
           accessibilityRole="button"
           accessibilityLabel={t('intro.startLevel')}
-          accessibilityHint={t('intro.startLevelHint', { n: level, score: config.targetScore.toLocaleString(), moves: config.moves })}
+          accessibilityHint={t('intro.startLevelHint', { n: level, score: config.targetScore.toLocaleString(), rows: floodHeadroom(FLOOD.startRows) })}
         >
           <Text style={styles.resumeText}>{t('common.start')}</Text>
         </TouchableOpacity>
@@ -321,7 +322,7 @@ function Stars({ styles, count, reduceMotion }) {
 // Big "GREAT!"-style word that bursts over the board for each cascade step.
 // Keyed by nonce in the parent so each step remounts and replays it.
 // A bad swipe: the animal you tried to move pops up, shakes its head and
-// reacts in a speech bubble (plus "-1 move" where moves count). Most animals
+// reacts in a speech bubble (plus a "🌊 +2" tag where the flood rises). Most animals
 // pick a random taunt.N line; the capybara always says its own taunt.capybara.
 const TAUNT_LINES = 3;
 function TauntCallout({ styles, taunt, reduceMotion }) {
@@ -350,7 +351,7 @@ function TauntCallout({ styles, taunt, reduceMotion }) {
   }, []);
 
   const text = t(ANIMALS[taunt.type].id === 'capybara' ? 'taunt.capybara' : `taunt.${line}`);
-  useEffect(() => { announceTaunt(text, taunt.costsMove); }, []);
+  useEffect(() => { announceTaunt(text, taunt.waterUp); }, []);
 
   const fade = anim.interpolate({ inputRange: [0, 0.2, 1, 2], outputRange: [0, 1, 1, 0] });
 
@@ -416,18 +417,18 @@ function TauntCallout({ styles, taunt, reduceMotion }) {
       <View style={styles.tauntBubble}>
         <View style={styles.tauntTail} />
         <Text style={styles.tauntText} allowFontScaling={false}>{text}</Text>
-        {taunt.costsMove && <Text style={styles.tauntCost} allowFontScaling={false}>{t('taunt.cost')}</Text>}
+        {taunt.waterUp > 0 && <Text style={styles.tauntCost} allowFontScaling={false}>{t('taunt.waterUp', { n: taunt.waterUp })}</Text>}
       </View>
     </Animated.View>
     </>
   );
 }
 
-function announceTaunt(text, costsMove) {
-  if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(costsMove ? `${text} ${t('taunt.cost')}` : text);
+function announceTaunt(text, waterUp) {
+  if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(waterUp > 0 ? `${text} ${t('taunt.waterUpA11y', { n: waterUp })}` : text);
 }
 
-function ComboCallout({ styles, tier, streak, reduceMotion }) {
+function ComboCallout({ styles, tier, streak, reduceMotion, word: customWord = null, color: customColor = null }) {
   const anim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -440,8 +441,8 @@ function ComboCallout({ styles, tier, streak, reduceMotion }) {
     ]).start();
   }, []);
 
-  const word = t(`combo.callout.${Math.min(tier, COMBO_CALLOUT_COLORS.length - 1)}`);
-  const color = COMBO_CALLOUT_COLORS[Math.min(tier, COMBO_CALLOUT_COLORS.length - 1)];
+  const word = customWord ?? t(`combo.callout.${Math.min(tier, COMBO_CALLOUT_COLORS.length - 1)}`);
+  const color = customColor ?? COMBO_CALLOUT_COLORS[Math.min(tier, COMBO_CALLOUT_COLORS.length - 1)];
   // Alternate the tilt so back-to-back callouts don't look identical.
   const tilt = tier % 2 === 0 ? '-6deg' : '5deg';
 
@@ -466,7 +467,7 @@ function ComboCallout({ styles, tier, streak, reduceMotion }) {
       >
         {word}
       </Text>
-      {streak >= 2 && (
+      {streak >= 2 && !customWord && (
         <Text style={styles.calloutStreak} allowFontScaling={false}>🔥 {t('common.streak', { n: streak })}</Text>
       )}
     </Animated.View>
@@ -482,7 +483,7 @@ function streakGlowColor(streak) {
 }
 
 export default function GameScreen({
-  mode, level, score, board, movesLeft, levelScore, rescueCount,
+  mode, level, score, board, flood = null, levelScore, rescueCount,
   freeTimeLeft, freeBestScore, zenBestScore,
   combo, streak, phase, config, pendingResolution,
   startPlaying, attemptSwap, finishResolution,
@@ -490,6 +491,8 @@ export default function GameScreen({
   levelStats,
   celebration, zooRescued, onFinishCelebration,
   shuffles = 0, onShuffle,
+  buckets = 0, bucketMeter = 0, giftBuckets = 0, onBucket, onOpenShop,
+  revivePrompt = false, canWatchAd = false, onRevive, onReviveBooster, onDeclineRevive,
   featuredType = null, featuredBonus = null, taunt = null,
 }) {
   const theme = useTheme();
@@ -511,6 +514,18 @@ export default function GameScreen({
   const flash = useRef(new Animated.Value(0)).current;
   const streakGlow = useRef(new Animated.Value(0)).current;
   const zenBreath = useRef(new Animated.Value(0.25)).current;
+  // Rising Flood (Levels / Rescue): rows of water left below the animal.
+  const headroom = flood ? floodHeadroom(flood.rows) : null;
+  const floodDanger = headroom != null && headroom <= FLOOD.dangerRows;
+  const lastChance = flood?.lastChance === 'active';
+
+  // The water just reached the animal for the first time: big LAST CHANCE!
+  // callout (the board also slows down - see Board's slowMo).
+  useEffect(() => {
+    if (!lastChance) return;
+    calloutNonce.current += 1;
+    setCallout({ nonce: calloutNonce.current, tier: 5, word: t('flood.lastChance'), color: '#FF453A' });
+  }, [lastChance]);
 
   // Zen's board frame slowly "breathes" - a 4-second glow in and out, about the
   // pace of a calm breath. Reduce Motion holds it at a steady soft glow.
@@ -586,14 +601,11 @@ export default function GameScreen({
       loopRef.current = null;
     }
 
-    // Zen has no moves/time budget to ever run low on - movesLeft just sits at
-    // whatever it was left at by a previous session, so without this explicit
-    // false it could misread as "urgent" and pulse the vignette for no reason.
+    // Free: low time. Levels/Rescue: the water close to the animal. Zen has no
+    // budget to ever run low on.
     const isUrgent = mode === 'free'
       ? freeTimeLeft <= FREE_MODE_URGENT_THRESHOLD
-      : mode === 'zen'
-        ? false
-        : movesLeft <= LOW_MOVES_THRESHOLD;
+      : floodDanger;
     const urgentAndPlaying = isUrgent && phase === 'playing' && !paused;
 
     if (urgentAndPlaying && !reduceMotion) {
@@ -610,7 +622,7 @@ export default function GameScreen({
       // low-moves/low-time cue still shows without the rhythmic flashing.
       Animated.timing(vignetteOpacity, { toValue: urgentAndPlaying ? 0.28 : 0, duration: 300, useNativeDriver: true }).start();
     }
-  }, [mode, movesLeft <= LOW_MOVES_THRESHOLD, freeTimeLeft <= FREE_MODE_URGENT_THRESHOLD, phase, paused, reduceMotion]);
+  }, [mode, floodDanger, freeTimeLeft <= FREE_MODE_URGENT_THRESHOLD, phase, paused, reduceMotion]);
 
   const isDisabled = phase !== 'playing' || paused;
   const isRescue = mode === 'rescue';
@@ -639,7 +651,7 @@ export default function GameScreen({
           mode={mode}
           level={level}
           score={score}
-          movesLeft={movesLeft}
+          flood={flood}
           combo={combo}
           streak={streak}
           paused={paused}
@@ -655,10 +667,10 @@ export default function GameScreen({
             rescueCount={rescueCount}
             targetCount={config.targetCount}
             targetType={config.targetType}
-            movesLeft={movesLeft}
+            urgent={floodDanger}
           />
         ) : (
-          <ObjectiveBar levelScore={levelScore} targetScore={config.targetScore} movesLeft={movesLeft} />
+          <ObjectiveBar levelScore={levelScore} targetScore={config.targetScore} urgent={floodDanger} />
         )}
 
         <View style={styles.boardContainer} onLayout={onBoardContainerLayout}>
@@ -681,7 +693,10 @@ export default function GameScreen({
                 board={board}
                 maxWidth={boardMaxWidth}
                 maxHeight={boardMaxHeight}
-                movesLeft={movesLeft}
+                waterRows={flood ? flood.rows : null}
+                frozen={!!flood && flood.frozenLeft > 0}
+                animalRow={FLOOD.animalRow}
+                slowMo={lastChance ? FLOOD.lastChanceSlowMo : 1}
                 phase={phase}
                 paused={paused}
                 pendingResolution={pendingResolution}
@@ -703,6 +718,8 @@ export default function GameScreen({
               styles={styles}
               tier={callout.tier}
               streak={streak}
+              word={callout.word}
+              color={callout.color}
               reduceMotion={reduceMotion}
             />
           )}
@@ -712,6 +729,29 @@ export default function GameScreen({
           <View style={styles.boosterBar}>
             {featuredType != null && (
               <FeaturedChip styles={styles} type={featuredType} bonus={featuredBonus} reduceMotion={reduceMotion} />
+            )}
+            {flood && (
+              <TouchableOpacity
+                style={[styles.bucketBtn, buckets + giftBuckets <= 0 && styles.shuffleBtnEmpty, floodDanger && buckets + giftBuckets > 0 && styles.bucketBtnUrgent]}
+                onPress={buckets + giftBuckets <= 0 && onOpenShop ? onOpenShop : onBucket}
+                disabled={(buckets + giftBuckets <= 0 && !onOpenShop) || phase !== 'playing' || paused}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={t('bucket.a11y', { n: buckets + giftBuckets, rows: FLOOD.bucketDrainRows })}
+                accessibilityHint={t('bucket.hint', { rows: FLOOD.bucketDrainRows, tiles: FLOOD.bucketTiles })}
+                accessibilityState={{ disabled: (buckets + giftBuckets <= 0 && !onOpenShop) || phase !== 'playing' || paused }}
+              >
+                <Text style={styles.shuffleIcon} allowFontScaling={false}>🪣</Text>
+                <View>
+                  <Text style={styles.shuffleLabel} maxFontSizeMultiplier={1.2}>{t('bucket.label')}</Text>
+                  <View style={styles.bucketMeterTrack}>
+                    <View style={[styles.bucketMeterFill, { width: `${Math.round(bucketMeter * 100)}%` }]} />
+                  </View>
+                </View>
+                <View style={[styles.shuffleCount, buckets + giftBuckets <= 0 && styles.shuffleCountEmpty]}>
+                  <Text style={styles.shuffleCountText} maxFontSizeMultiplier={1.2}>{buckets + giftBuckets}</Text>
+                </View>
+              </TouchableOpacity>
             )}
             {(mode === 'levels' || mode === 'rescue') && (
             <TouchableOpacity
@@ -786,8 +826,39 @@ export default function GameScreen({
             <Text
               style={[styles.overlayText, styles.failText]}
               accessibilityLiveRegion="assertive"
-              accessibilityLabel={mode === 'free' ? t('end.timesUpA11y') : t('end.outOfMovesA11y')}
-            >{mode === 'free' ? t('end.timesUp') : t('end.outOfMoves')}</Text>
+              accessibilityLabel={mode === 'free' ? t('end.timesUpA11y') : t('end.floodedA11y')}
+            >{mode === 'free' ? t('end.timesUp') : t('end.flooded')}</Text>
+            {revivePrompt && (
+              <View style={styles.reviveBox}>
+                <Text style={styles.reviveTitle} accessibilityLiveRegion="polite">{t('revive.title')}</Text>
+                {canWatchAd && (
+                  <TouchableOpacity
+                    style={styles.reviveAdBtn}
+                    onPress={onRevive}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('over.continueA11y', { n: FLOOD.reviveDrainRows })}
+                  >
+                    <Text style={styles.reviveAdText}>📺 {t('over.continue')}</Text>
+                    <Text style={styles.reviveAdSub}>{t('over.continueSub', { n: FLOOD.reviveDrainRows })}</Text>
+                  </TouchableOpacity>
+                )}
+                {giftBuckets > 0 && (
+                  <TouchableOpacity
+                    style={styles.reviveBucketBtn}
+                    onPress={onReviveBooster}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('over.useMovesA11y', { n: FLOOD.reviveDrainRows, count: giftBuckets })}
+                  >
+                    <Text style={styles.reviveBucketText}>🪣 {t('over.useMoves', { n: FLOOD.reviveDrainRows })}</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity onPress={onDeclineRevive} accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 16, right: 16 }}>
+                  <Text style={styles.reviveNo}>{t('revive.no')}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
         </View>
       )}
@@ -801,10 +872,10 @@ function createStyles(theme) {
     boosterBar: {
       flexDirection: 'row',
       justifyContent: 'center',
-      gap: 10,
+      gap: 6,
       alignItems: 'center',
-      paddingTop: 6,
-      paddingBottom: 8,
+      paddingTop: 4,
+      paddingBottom: 6,
     },
     tauntWrap: {
       position: 'absolute',
@@ -887,30 +958,30 @@ function createStyles(theme) {
     starChip: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
-      paddingLeft: 5,
-      paddingRight: 12,
-      paddingVertical: 5,
-      borderRadius: 20,
+      gap: 4,
+      paddingLeft: 3,
+      paddingRight: 8,
+      paddingVertical: 3,
+      borderRadius: 14,
       backgroundColor: 'rgba(255, 214, 10, 0.16)',
       borderWidth: 1.5,
       borderColor: '#FFD60A',
     },
     starChipPortrait: {
-      width: 30,
-      height: 30,
-      borderRadius: 9,
+      width: 22,
+      height: 22,
+      borderRadius: 7,
       alignItems: 'center',
       justifyContent: 'center',
     },
     starChipIcon: {
-      width: 24,
-      height: 24,
+      width: 18,
+      height: 18,
     },
     starChipText: {
       fontFamily: DISPLAY_FONT,
-      fontSize: 17,
-      lineHeight: lineHeightFor(17),
+      fontSize: 13,
+      lineHeight: lineHeightFor(13),
       color: '#FFD60A',
       letterSpacing: 1,
     },
@@ -929,33 +1000,121 @@ function createStyles(theme) {
     shuffleBtn: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
-      paddingLeft: 14,
-      paddingRight: 8,
-      paddingVertical: 6,
-      borderRadius: 20,
+      gap: 5,
+      paddingLeft: 10,
+      paddingRight: 5,
+      paddingVertical: 3,
+      borderRadius: 15,
       backgroundColor: '#1F7A4D',
-      borderBottomWidth: 4,
+      borderBottomWidth: 3,
       borderBottomColor: '#145233',
+    },
+    bucketBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingLeft: 10,
+      paddingRight: 5,
+      paddingVertical: 3,
+      borderRadius: 15,
+      backgroundColor: '#1B6FB8',
+      borderBottomWidth: 3,
+      borderBottomColor: '#124B7D',
+    },
+    bucketBtnUrgent: {
+      backgroundColor: '#D63A2F',
+      borderBottomColor: '#8E221B',
+    },
+    bucketMeterTrack: {
+      height: 4,
+      borderRadius: 2,
+      marginTop: 1,
+      backgroundColor: 'rgba(255, 255, 255, 0.3)',
+      overflow: 'hidden',
+    },
+    bucketMeterFill: {
+      height: 4,
+      backgroundColor: '#FFD60A',
+    },
+    reviveBox: {
+      marginTop: 16,
+      gap: 10,
+      alignItems: 'stretch',
+      alignSelf: 'stretch',
+    },
+    reviveTitle: {
+      fontFamily: DISPLAY_FONT,
+      fontSize: 20,
+      lineHeight: lineHeightFor(20),
+      color: '#FFFFFF',
+      textAlign: 'center',
+      letterSpacing: 2,
+    },
+    reviveAdBtn: {
+      backgroundColor: '#1C1C2E',
+      borderRadius: 16,
+      borderWidth: 2,
+      borderColor: '#FF9F0A',
+      paddingVertical: 12,
+      paddingHorizontal: 20,
+      alignItems: 'center',
+      gap: 2,
+    },
+    reviveAdText: {
+      fontFamily: DISPLAY_FONT,
+      fontSize: 20,
+      lineHeight: lineHeightFor(20),
+      color: '#FF9F0A',
+      letterSpacing: 4,
+    },
+    reviveAdSub: {
+      fontFamily: DISPLAY_FONT,
+      fontSize: 13,
+      lineHeight: lineHeightFor(13),
+      color: '#FFD9A0',
+      letterSpacing: 1,
+    },
+    reviveBucketBtn: {
+      backgroundColor: '#143A2B',
+      borderRadius: 16,
+      borderWidth: 2,
+      borderColor: '#30D158',
+      paddingVertical: 10,
+      alignItems: 'center',
+    },
+    reviveBucketText: {
+      fontFamily: DISPLAY_FONT,
+      fontSize: 18,
+      lineHeight: lineHeightFor(18),
+      color: '#30D158',
+      letterSpacing: 3,
+    },
+    reviveNo: {
+      fontFamily: DISPLAY_FONT,
+      fontSize: 15,
+      lineHeight: lineHeightFor(15),
+      color: 'rgba(255, 255, 255, 0.6)',
+      textAlign: 'center',
+      letterSpacing: 2,
     },
     shuffleBtnEmpty: {
       opacity: 0.55,
     },
     shuffleIcon: {
-      fontSize: 20,
+      fontSize: 15,
     },
     shuffleLabel: {
       fontFamily: DISPLAY_FONT,
-      fontSize: 18,
-      lineHeight: lineHeightFor(18),
+      fontSize: 13,
+      lineHeight: lineHeightFor(13),
       color: '#FFFFFF',
-      letterSpacing: 2,
+      letterSpacing: 1.5,
     },
     shuffleCount: {
-      minWidth: 28,
-      height: 28,
-      paddingHorizontal: 6,
-      borderRadius: 14,
+      minWidth: 22,
+      height: 22,
+      paddingHorizontal: 5,
+      borderRadius: 11,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: '#FFD60A',
@@ -965,8 +1124,8 @@ function createStyles(theme) {
     },
     shuffleCountText: {
       fontFamily: DISPLAY_FONT,
-      fontSize: 16,
-      lineHeight: lineHeightFor(16),
+      fontSize: 13,
+      lineHeight: lineHeightFor(13),
       color: '#2A2100',
     },
   safe: {

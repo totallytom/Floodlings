@@ -1,6 +1,6 @@
 import React, { useMemo, useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Animated, Easing } from 'react-native';
-import { LOW_MOVES_THRESHOLD } from '../constants';
+import { FLOOD, floodHeadroom } from '../constants';
 import { t } from '../i18n';
 import { useTheme } from '../hooks/useTheme';
 import { useReduceMotion } from '../hooks/useReduceMotion';
@@ -109,10 +109,12 @@ function StreakBadge({ streak, styles }) {
   );
 }
 
-export default function HUD({ mode = 'levels', level, score, movesLeft, combo, streak = 0, paused, onPause }) {
+export default function HUD({ mode = 'levels', level, score, flood = null, combo, streak = 0, paused, onPause }) {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const lowMoves = movesLeft <= LOW_MOVES_THRESHOLD;
+  // Rows of water left below the trapped animal (Levels / Rescue).
+  const headroom = flood ? Math.max(0, Math.ceil(floodHeadroom(flood.rows))) : null;
+  const danger = headroom != null && headroom <= FLOOD.dangerRows;
   // Levels and Rescue are both move-limited, numbered progressions; Free and Zen
   // are both un-numbered sessions (timed vs untimed) - same split the moves row
   // below uses.
@@ -163,14 +165,14 @@ export default function HUD({ mode = 'levels', level, score, movesLeft, combo, s
         </View>
       </View>
 
-      {isLevelBased && (
+      {isLevelBased && headroom != null && (
         <View style={styles.movesRow}>
           <Text
-            style={[styles.movesText, lowMoves && styles.movesOver]}
-            accessibilityLabel={t('hud.movesLeft', { n: movesLeft })}
+            style={[styles.movesText, danger && styles.movesOver]}
+            accessibilityLabel={t('hud.waterLeftA11y', { n: headroom })}
             maxFontSizeMultiplier={1.5}
           >
-            {t('hud.movesLeft', { n: movesLeft })}
+            🌊 {t('hud.waterLeft', { n: headroom })}{flood?.frozenLeft > 0 ? ' ❄️' : ''}{flood?.floatSave ? ' 🫧' : ''}
           </Text>
         </View>
       )}

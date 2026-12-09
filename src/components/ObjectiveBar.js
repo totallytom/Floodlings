@@ -1,6 +1,5 @@
 import React, { useRef, useEffect, useMemo } from 'react';
 import { View, Text, Animated, Easing, StyleSheet, Dimensions } from 'react-native';
-import { LOW_MOVES_THRESHOLD } from '../constants';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useTheme } from '../hooks/useTheme';
 import { t } from '../i18n';
@@ -11,7 +10,7 @@ const URGENT_HEIGHT = 12;
 const CALM_OPACITY = 0.55;
 const TRACK_WIDTH = Dimensions.get('window').width - 32;
 
-export default function ObjectiveBar({ levelScore, targetScore, movesLeft }) {
+export default function ObjectiveBar({ levelScore, targetScore, urgent = false }) {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const reduceMotion = useReduceMotion();
@@ -20,7 +19,7 @@ export default function ObjectiveBar({ levelScore, targetScore, movesLeft }) {
   const opacity = useRef(new Animated.Value(CALM_OPACITY)).current;
   const pulseLoopRef = useRef(null);
 
-  const isUrgent = movesLeft <= LOW_MOVES_THRESHOLD;
+  const isUrgent = urgent;
   const fraction = Math.min(1, levelScore / targetScore);
 
   useEffect(() => {

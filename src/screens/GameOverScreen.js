@@ -2,8 +2,8 @@ import React, { useRef, useEffect, useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, AccessibilityInfo, Platform, findNodeHandle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { t } from '../i18n';
-import { CONTINUE_EXTRA_MOVES } from '../constants';
-import { BOOSTER_MOVES } from '../hooks/useRewards';
+import { FLOOD } from '../constants';
+import { BOOSTER_DRAIN_ROWS } from '../hooks/useRewards';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 
 export default function GameOverScreen({ mode = 'levels', score, highScore, level, onPlayAgain, onHome, onContinue, canContinue, boosterMoves = 0, onUseBoosterMoves }) {
@@ -68,11 +68,11 @@ export default function GameOverScreen({ mode = 'levels', score, highScore, leve
             onPress={onContinue}
             activeOpacity={0.8}
             accessibilityRole="button"
-            accessibilityLabel={t('over.continueA11y', { n: CONTINUE_EXTRA_MOVES })}
-            accessibilityHint={t('over.continueHint', { n: CONTINUE_EXTRA_MOVES })}
+            accessibilityLabel={t('over.continueA11y', { n: FLOOD.reviveDrainRows })}
+            accessibilityHint={t('over.continueHint', { n: FLOOD.reviveDrainRows })}
           >
             <Text style={styles.restoreText}>{t('over.continue')}</Text>
-            <Text style={styles.restoreSubtext}>{t('over.continueSub', { n: CONTINUE_EXTRA_MOVES })}</Text>
+            <Text style={styles.restoreSubtext}>{t('over.continueSub', { n: FLOOD.reviveDrainRows })}</Text>
           </TouchableOpacity>
         )}
 
@@ -82,9 +82,9 @@ export default function GameOverScreen({ mode = 'levels', score, highScore, leve
             onPress={onUseBoosterMoves}
             activeOpacity={0.8}
             accessibilityRole="button"
-            accessibilityLabel={t('over.useMovesA11y', { n: BOOSTER_MOVES, count: boosterMoves })}
+            accessibilityLabel={t('over.useMovesA11y', { n: BOOSTER_DRAIN_ROWS, count: boosterMoves })}
           >
-            <Text style={styles.boosterText}>👣 {t('over.useMoves', { n: BOOSTER_MOVES })}</Text>
+            <Text style={styles.boosterText}>🪣 {t('over.useMoves', { n: BOOSTER_DRAIN_ROWS })}</Text>
             <Text style={styles.boosterSubtext}>{t('over.useMovesSub', { count: boosterMoves })}</Text>
           </TouchableOpacity>
         )}

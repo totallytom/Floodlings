@@ -10,12 +10,17 @@ import { track } from '../analytics';
 // reset makes people quit rather than come back. After Day 7 the cycle repeats.
 //
 // Boosters:
-//   shuffle - rearranges the board, doesn't cost a move (Levels / Rescue)
-//   moves   - +5 moves when out of moves, alongside the rewarded ad
+//   shuffle - rearranges the board, doesn't raise the water (Levels / Rescue)
+//   moves   - drains the flood after it reaches the animal, alongside the
+//             rewarded ad. Still keyed 'moves' (it used to give +5 moves) so
+//             saved inventories carry over.
 
 const KEY = 'cf_daily';
 
-export const BOOSTER_MOVES = 5;
+import { FLOOD } from '../constants';
+
+// Rows of water the drain booster removes - same as the rewarded-ad Continue.
+export const BOOSTER_DRAIN_ROWS = FLOOD.reviveDrainRows;
 
 // One entry per day of the cycle.
 export const GIFTS = [
@@ -115,5 +120,14 @@ export function useRewards() {
     return true;
   }, [save]);
 
-  return { loaded, status, inventory: data.inv, claim, spend, today };
+  // Adds purchased items, e.g. grant({ moves: 5 }) (buckets). Same inventory the
+  // daily gift fills, so everything that spends boosters works with them.
+  const grant = useCallback((items) => {
+    const cur = dataRef.current;
+    const inv = { ...cur.inv };
+    for (const k of Object.keys(items)) inv[k] = (inv[k] || 0) + items[k];
+    save({ ...cur, inv });
+  }, [save]);
+
+  return { loaded, status, inventory: data.inv, claim, spend, grant, today };
 }

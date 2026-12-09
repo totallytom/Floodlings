@@ -6,15 +6,25 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_RC_IOS_KEY": "appl_fXKJYxjsCgFIFUgUnPTxsoYPhCB",
+        "EXPO_PUBLIC_RC_ANDROID_KEY": "goog_jSPAlyPyOMfXhGKiJPmmuOUNQcV"
+      }
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_RC_IOS_KEY": "appl_fXKJYxjsCgFIFUgUnPTxsoYPhCB",
+        "EXPO_PUBLIC_RC_ANDROID_KEY": "goog_jSPAlyPyOMfXhGKiJPmmuOUNQcV"
+      }
     },
     "adtest": {
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_FORCE_TEST_ADS": "true"
+        "EXPO_PUBLIC_FORCE_TEST_ADS": "true",
+        "EXPO_PUBLIC_RC_IOS_KEY": "appl_fXKJYxjsCgFIFUgUnPTxsoYPhCB",
+        "EXPO_PUBLIC_RC_ANDROID_KEY": "goog_jSPAlyPyOMfXhGKiJPmmuOUNQcV"
       }
     },
     "internal": {
@@ -22,14 +32,22 @@
       "android": {
         "buildType": "app-bundle"
       },
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_RC_IOS_KEY": "appl_fXKJYxjsCgFIFUgUnPTxsoYPhCB",
+        "EXPO_PUBLIC_RC_ANDROID_KEY": "goog_jSPAlyPyOMfXhGKiJPmmuOUNQcV"
+      }
     },
     "production": {
       "distribution": "store",
       "android": {
         "buildType": "app-bundle"
       },
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_RC_IOS_KEY": "appl_fXKJYxjsCgFIFUgUnPTxsoYPhCB",
+        "EXPO_PUBLIC_RC_ANDROID_KEY": "goog_jSPAlyPyOMfXhGKiJPmmuOUNQcV"
+      }
     }
   },
   "submit": {

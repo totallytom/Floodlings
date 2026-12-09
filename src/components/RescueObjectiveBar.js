@@ -1,6 +1,5 @@
 import React, { useRef, useEffect, useMemo, useState } from 'react';
 import { View, Text, Image, Animated, Easing, StyleSheet } from 'react-native';
-import { LOW_MOVES_THRESHOLD } from '../constants';
 import { iconForType, colorForType } from '../animals';
 import { t } from '../i18n';
 import { useReduceMotion } from '../hooks/useReduceMotion';
@@ -14,7 +13,7 @@ const PORTRAIT = 42;
 // how many have been rescued, and a vine-style progress bar. Kept to roughly
 // the same height as the plain ObjectiveBar - the board is height-bound on
 // phones, so a taller panel here would shrink every tile.
-export default function RescueObjectiveBar({ rescueCount, targetCount, targetType, movesLeft }) {
+export default function RescueObjectiveBar({ rescueCount, targetCount, targetType, urgent = false }) {
   const theme = useTheme();
   const palette = rescuePalette(theme);
   const styles = useMemo(() => createStyles(palette), [palette]);
@@ -26,7 +25,7 @@ export default function RescueObjectiveBar({ rescueCount, targetCount, targetTyp
   const [gain, setGain] = useState(0);
   const prevCountRef = useRef(rescueCount);
 
-  const isUrgent = movesLeft <= LOW_MOVES_THRESHOLD;
+  const isUrgent = urgent;
   const fraction = Math.min(1, rescueCount / targetCount);
   const complete = rescueCount >= targetCount;
 

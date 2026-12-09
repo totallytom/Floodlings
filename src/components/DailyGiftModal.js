@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, View, Text, Image, TouchableOpacity, StyleSheet, Animated, Easing, ScrollView } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useReduceMotion } from '../hooks/useReduceMotion';
-import { GIFTS, BOOSTER_MOVES } from '../hooks/useRewards';
+import { GIFTS, BOOSTER_DRAIN_ROWS } from '../hooks/useRewards';
 import { colorForType, iconForType } from '../animals';
 import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
@@ -24,7 +24,7 @@ const C = {
   btnText: '#2A2100',
 };
 
-export const BOOSTER_ICON = { shuffle: '🔀', moves: '👣' };
+export const BOOSTER_ICON = { shuffle: '🔀', moves: '🪣' };
 
 function itemsText(gift) {
   return Object.keys(gift).map(k => `${BOOSTER_ICON[k]}×${gift[k]}`).join('  ');
@@ -32,7 +32,7 @@ function itemsText(gift) {
 
 function itemsA11y(gift) {
   return Object.keys(gift)
-    .map(k => t('gift.itemA11y', { n: gift[k], name: t(k === 'shuffle' ? 'booster.shuffle' : 'booster.moves', { n: BOOSTER_MOVES }) }))
+    .map(k => t('gift.itemA11y', { n: gift[k], name: t(k === 'shuffle' ? 'booster.shuffle' : 'booster.moves', { n: BOOSTER_DRAIN_ROWS }) }))
     .join(', ');
 }
 
@@ -200,8 +200,8 @@ export default function DailyGiftModal({ visible, onClose, status, inventory, on
               <View style={styles.invRow}>
                 <Text style={styles.invIcon} allowFontScaling={false}>{BOOSTER_ICON.moves}</Text>
                 <View style={styles.invBody}>
-                  <Text style={styles.invName} maxFontSizeMultiplier={1.3}>{t('booster.moves', { n: BOOSTER_MOVES })} ×{inventory.moves}</Text>
-                  <Text style={styles.invHint} maxFontSizeMultiplier={1.3}>{t('booster.movesHint', { n: BOOSTER_MOVES })}</Text>
+                  <Text style={styles.invName} maxFontSizeMultiplier={1.3}>{t('booster.moves', { n: BOOSTER_DRAIN_ROWS })} ×{inventory.moves}</Text>
+                  <Text style={styles.invHint} maxFontSizeMultiplier={1.3}>{t('booster.movesHint', { n: BOOSTER_DRAIN_ROWS })}</Text>
                 </View>
               </View>
             </View>
