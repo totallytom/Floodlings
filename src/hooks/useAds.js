@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
+import { TUNING } from '../constants';
 import { TestIds, useInterstitialAd, useRewardedAd, useRewardedInterstitialAd } from 'react-native-google-mobile-ads';
 
 // __DEV__ is false in any real build, including TestFlight/ad-hoc ones - so without
@@ -29,7 +30,6 @@ const REWARDED_INTERSTITIAL_ID = Platform.OS === 'ios'
   ? (FORCE_TEST_ADS ? TestIds.REWARDED_INTERSTITIAL : 'ca-app-pub-3981993675235210/9209597568')
   : null;
 
-const ROUNDS_PER_AD = 4;
 const AD_RETRY_DELAY_MS = 15000;
 
 export function useAds({ adsReady = false, adsRemoved = false } = {}) {
@@ -41,6 +41,8 @@ export function useAds({ adsReady = false, adsRemoved = false } = {}) {
   const intLoadedRef = useRef(false);
   const clearCountRef = useRef(0);
   const onIntClosedRef = useRef(null);
+  // Interstitials shown this session; drives the Remove Ads offer.
+  const [interstitialsShown, setInterstitialsShown] = useState(0);
 
   useEffect(() => { intLoadedRef.current = intLoaded; }, [intLoaded]);
   // Don't request an ad until the Mobile Ads SDK has actually finished initializing
@@ -61,14 +63,15 @@ export function useAds({ adsReady = false, adsRemoved = false } = {}) {
     }
   }, [intClosed]);
 
-  // Calls onDone once the interstitial has been shown and closed (every ROUNDS_PER_AD-th
+  // Calls onDone once the interstitial has been shown and closed (every TUNING.interstitialEvery-th
   // clear), or immediately if no ad is due this round.
   function trackLevelClear(onDone) {
     if (adsRemovedRef.current) { onDone(); return; }
     clearCountRef.current += 1;
-    if (clearCountRef.current >= ROUNDS_PER_AD && intLoadedRef.current) {
+    if (clearCountRef.current >= TUNING.interstitialEvery && intLoadedRef.current) {
       clearCountRef.current = 0;
       onIntClosedRef.current = onDone;
+      setInterstitialsShown(n => n + 1);
       showInt();
     } else {
       onDone();
@@ -83,6 +86,7 @@ export function useAds({ adsReady = false, adsRemoved = false } = {}) {
   function showInterstitial(onDone) {
     if (!adsRemovedRef.current && intLoadedRef.current) {
       onIntClosedRef.current = onDone;
+      setInterstitialsShown(n => n + 1);
       showInt();
     } else {
       onDone();
@@ -122,5 +126,5 @@ export function useAds({ adsReady = false, adsRemoved = false } = {}) {
     }
   }
 
-  return { trackLevelClear, showInterstitial, showRewarded, rewLoaded };
+  return { trackLevelClear, showInterstitial, showRewarded, rewLoaded, interstitialsShown };
 }

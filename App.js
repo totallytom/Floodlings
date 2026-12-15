@@ -14,9 +14,10 @@ import { ThemeProvider } from './src/hooks/useTheme';
 import { useBackgroundMusic } from './src/hooks/useBackgroundMusic';
 import { usePurchases } from './src/hooks/usePurchases';
 import { applyRemoteConfig, FLAGS } from './src/remoteConfig';
+import { FLOOD } from './src/constants';
 import { track } from './src/analytics';
-import ShopModal from './src/components/ShopModal';
-import useGame from './src/hooks/useGame';
+import ShopModal from './src/components/ShopModal';import useGame from './src/hooks/useGame';
+import { useAdCaps } from './src/hooks/useAdCaps';
 import HomeScreen from './src/screens/HomeScreen';
 import LevelMapScreen, { MAP_IMAGES } from './src/screens/LevelMapScreen';
 import GameScreen from './src/screens/GameScreen';
@@ -56,21 +57,25 @@ export default function App() {
   const rewards = useRewards();
   const purchases = usePurchases({ grant: rewards.grant });
   const [shopOpen, setShopOpen] = useState(false);
-  // Remote Config: apply last session's fetched values once at launch, and read
-  // the shop flag (shipped OFF; switched on from the console after store approval).
-  const [shopFlag, setShopFlag] = useState(false);
+  // Remote Config: apply last session's fetched values once at launch. The shop
+  // flag defaults ON (App Review has to find the purchases on a first launch);
+  // shop_enabled=false in the console is only an emergency off switch.
+  const [shopFlag, setShopFlag] = useState(FLAGS.shopEnabled);
   useEffect(() => {
     applyRemoteConfig().then(() => setShopFlag(FLAGS.shopEnabled));
   }, []);
-  // In debug builds the shop shows with made-up prices so its layout can be
-  // checked before the store products exist; real builds need the flag + products.
-  const shopVisible = (shopFlag && purchases.available) || __DEV__;
-  const shopProducts = purchases.available ? purchases.products : (__DEV__ ? DEV_PRODUCTS : {});
+  // The shop shows whenever this build can sell (RevenueCat configured), even
+  // before the products have loaded: the shop itself retries and says when the
+  // store is unreachable. Debug builds without RevenueCat show made-up prices so
+  // the layout can still be checked.
+  const shopVisible = (shopFlag && purchases.configured) || __DEV__;
+  const shopProducts = purchases.configured ? purchases.products : (__DEV__ ? DEV_PRODUCTS : {});
   // Opened mid-level, the game pauses so the water doesn't rise while shopping.
   const pausedByShop = useRef(false);
   const openShop = (from) => {
     track.shopOpen(from);
     if (from === 'game' && !game.paused) { pausedByShop.current = true; game.togglePause(); }
+    if (purchases.configured && !purchases.available) purchases.reload();
     setShopOpen(true);
   };
   const closeShop = () => {
@@ -86,13 +91,41 @@ export default function App() {
     adsRemoved: purchases.adsRemoved,
     rewards,
   });
-  useBackgroundMusic({ soundEnabled: settings.soundEnabled, screen: game.screen, mode: game.mode });
+  useBackgroundMusic({ soundEnabled: settings.soundEnabled, screen: game.screen, mode: game.mode, panic: game.panic });
   const reminders = useReminders({
     claimedToday: rewards.loaded && !rewards.status.available,
     rescued: game.zoo.rescued,
     language: language.active,
   });
   const featuredAnimal = featuredAnimalFor(rewards.today, game.zoo.rescued);
+
+  // Game Over offers (never both, never to someone who already owns it): the
+  // Starter Pack after losing the same level as many times as the quiet assist
+  // needs, else Remove Ads once 3 interstitials have shown this session.
+  const gameOverOffer = !shopVisible || game.screen !== 'gameover' ? null
+    : (!purchases.starterBought && !purchases.adsRemoved && game.lossCount() >= FLOOD.assist.afterLosses) ? 'starter'
+    : (!purchases.adsRemoved && game.interstitialsShown >= 3) ? 'noads'
+    : null;
+
+  // Optional rewarded offers, each capped per day (see useAdCaps). They only
+  // appear when an ad is actually loaded, so offline players never see a dead button.
+  const caps = useAdCaps();
+  const adBoost = {
+    canDoubleGift: game.rewLoaded && caps.canUse('giftDouble'),
+    doubleGift: (gift, done) => game.watchAd(() => {
+      caps.markUsed('giftDouble');
+      track.bonusAd('gift_double');
+      rewards.grant(gift);
+      done();
+    }),
+    canStartBucket: game.rewLoaded && caps.canUse('startBucket'),
+    startBucket: (done) => game.watchAd(() => {
+      caps.markUsed('startBucket');
+      track.bonusAd('start_bucket');
+      game.addStartBucket();
+      done();
+    }),
+  };
 
   useEffect(() => {
     // Wait until the app's window is actually visible before asking for ATT -
@@ -180,11 +213,12 @@ export default function App() {
           adsRemoved={purchases.adsRemoved}
           starterBought={purchases.starterBought}
           busy={purchases.busy}
+          loading={purchases.loading}
+          onRetry={purchases.configured ? purchases.reload : null}
           onBuy={purchases.buy}
           onRestore={purchases.restore}
         />
-        <StatusBar style="light" />
-        {/* Keyed on the language so switching it remounts every screen with
+        <StatusBar style="light" />        {/* Keyed on the language so switching it remounts every screen with
             fresh text and fonts; game state lives in useGame above, so it's
             unaffected. */}
         <Fragment key={language.active}>
@@ -203,6 +237,9 @@ export default function App() {
         {game.screen === 'home' && !mapOpen && (
           <HomeScreen
             onOpenMap={() => setMapOpen(true)}
+            onPlayEndless={game.startEndlessGame}
+            onRemoveAds={shopVisible && !purchases.adsRemoved ? () => openShop('remove_ads') : null}
+            endlessBest={game.endlessBest}
             onOpenShop={shopVisible ? () => openShop('home') : null}
             highScore={game.highScore}
             bestLevel={game.bestLevel}
@@ -229,6 +266,7 @@ export default function App() {
             zooRescued={game.zoo.rescued}
             zooTotal={ANIMALS.length}
             rewards={rewards}
+            adBoost={adBoost}
             giftAutoShown={giftAutoShown}
             onGiftAutoShown={() => setGiftAutoShown(true)}
             reminders={reminders}
@@ -261,6 +299,10 @@ export default function App() {
             bucketMeter={game.bucketMeter}
             giftBuckets={rewards.inventory.moves}
             onBucket={game.pourBucket}
+            onBucketAd={game.mode === 'endless' && game.rewLoaded ? game.drainByAd : null}
+            rushEvent={game.rushEvent}
+            rushMult={game.rushMult}
+            endlessBest={game.endlessBest}
             onOpenShop={shopVisible ? () => openShop('game') : null}
             revivePrompt={game.revivePrompt}
             canWatchAd={game.canContinue && game.rewLoaded}
@@ -272,6 +314,7 @@ export default function App() {
             taunt={game.taunt}
             levelStats={game.levelStats}
             startPlaying={game.startPlaying}
+            adBoost={adBoost}
             attemptSwap={game.attemptSwap}
             finishResolution={game.finishResolution}
             paused={game.paused}
@@ -284,17 +327,21 @@ export default function App() {
             mode={game.mode}
             score={game.score}
             highScore={
+              game.mode === 'endless' ? game.endlessBest.score :
               game.mode === 'free' ? game.freeBestScore :
               game.mode === 'rescue' ? game.rescueBestScore :
               game.highScore
             }
             level={game.level}
-            onPlayAgain={game.mode === 'free' ? game.startFreeGame : game.mode === 'rescue' ? game.startRescueGame : game.startGame}
+            onPlayAgain={game.mode === 'endless' ? game.startEndlessGame : game.mode === 'free' ? game.startFreeGame : game.mode === 'rescue' ? game.startRescueGame : game.startGame}
             onHome={() => game.setScreen('home')}
             onContinue={game.onContinue}
-            canContinue={(game.mode === 'levels' || game.mode === 'rescue') && game.canContinue && game.rewLoaded}
-            boosterMoves={(game.mode === 'levels' || game.mode === 'rescue') ? rewards.inventory.moves : 0}
+            canContinue={(game.mode === 'levels' || game.mode === 'rescue' || game.mode === 'endless') && game.canContinue && game.rewLoaded}
+            runSeconds={game.runSeconds}
+            boosterMoves={(game.mode === 'levels' || game.mode === 'rescue' || game.mode === 'endless') ? rewards.inventory.moves : 0}
             onUseBoosterMoves={game.continueWithBooster}
+            offer={gameOverOffer}
+            onOffer={gameOverOffer ? () => openShop(gameOverOffer === 'starter' ? 'starter_offer' : 'remove_ads_offer') : null}
           />
         )}
         </Fragment>

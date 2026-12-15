@@ -34,7 +34,7 @@ export const FLOOD = {
 };
 
 // Global tuning knobs Remote Config can change (see src/remoteConfig.js).
-export const TUNING = { targetScale: 1 };
+export const TUNING = { targetScale: 1, interstitialEvery: 4 };
 
 // Rows of water left before it reaches the animal.
 export function floodHeadroom(waterRows) {
@@ -150,3 +150,39 @@ export function isGreatMove(steps) {
 // Zen Mode: every ZEN_BLOOM_POINTS scored grows one flower in the Zen panel - a
 // gentle, open-ended goal for a mode that otherwise has none.
 export const ZEN_BLOOM_POINTS = 3000;
+
+// "Tetris intensity" rules layered on the flood. Early levels stay gentle; each
+// pressure switches on from its own level. Endless Flood uses time instead.
+export const RUSH = {
+  // The water speeds up by `step` every `everySeconds` of play, up to `max` times.
+  speed: { fromLevel: 6, everySeconds: 30, step: 0.06, max: 4 },
+  // Matches made within `windowSeconds` of thinking time chain: each link adds
+  // `step` to how fast tiles fill the bucket meter.
+  combo: { windowSeconds: 5, step: 0.15, maxMultiplier: 1.6 },
+  // A warned wave: the water jumps `rows` unless a great move lands in time.
+  surge: { fromLevel: 10, everySeconds: 45, warnSeconds: 5, rows: 0.6 },
+  // Logs that pin a tile (can't be swiped) until something next to it is matched.
+  driftwood: { fromLevel: 14, everySeconds: 18, max: 4 },
+  endless: { numTypes: 5, everySeconds: 20, step: 0.1, max: 30, surgeAfter: 45, driftwoodAfter: 90 },
+};
+
+// How many speed-ups have happened, and the resulting rise multiplier.
+export function rushSpeed(mode, level, seconds) {
+  let n = 0;
+  let step = RUSH.speed.step;
+  if (mode === 'endless') {
+    n = Math.min(RUSH.endless.max, Math.floor(seconds / RUSH.endless.everySeconds));
+    step = RUSH.endless.step;
+  } else if (level >= RUSH.speed.fromLevel) {
+    n = Math.min(RUSH.speed.max, Math.floor(seconds / RUSH.speed.everySeconds));
+  }
+  return { steps: n, mult: 1 + step * n };
+}
+
+export function surgesOn(mode, level, seconds) {
+  return mode === 'endless' ? seconds >= RUSH.endless.surgeAfter : level >= RUSH.surge.fromLevel;
+}
+
+export function driftwoodOn(mode, level, seconds) {
+  return mode === 'endless' ? seconds >= RUSH.endless.driftwoodAfter : level >= RUSH.driftwood.fromLevel;
+}

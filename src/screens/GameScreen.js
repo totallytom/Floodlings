@@ -168,7 +168,59 @@ function ModeIntroCard({ styles, look, badge, title, hero, chips, chipsLabel, hi
   );
 }
 
-function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore, onStart }) {
+const clockText = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+// Endless Flood's strip in place of an objective: time survived and current speed.
+function EndlessBar({ seconds, speed }) {
+  return (
+    <View style={rushStyles.endlessBar} accessible accessibilityLabel={`${t('endless.survived')} ${clockText(seconds)}`}>
+      <Text style={rushStyles.endlessText} allowFontScaling={false}>⏱ {clockText(seconds)}</Text>
+      <Text style={rushStyles.endlessText} allowFontScaling={false}>{t('endless.speed', { n: speed + 1 })}</Text>
+    </View>
+  );
+}
+
+// "Watch an ad: start with +1 bucket" on the Levels / Rescue intro. Shown once
+// per intro; gone after use, and when the daily cap is reached.
+function BonusBucketButton({ styles, adBoost }) {
+  const [used, setUsed] = useState(false);
+  if (!adBoost?.canStartBucket && !used) return null;
+  if (used) return <Text style={styles.introStatLabel} accessibilityLiveRegion="polite">🪣 {t('ad.bucketAdded')}</Text>;
+  return (
+    <TouchableOpacity
+      style={styles.resumeBtn}
+      onPress={() => adBoost.startBucket(() => setUsed(true))}
+      activeOpacity={0.8}
+      accessibilityRole="button"
+      accessibilityLabel={t('ad.startBucket')}
+    >
+      <Text style={styles.resumeText}>🎬 {t('ad.startBucket')}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore, endlessBest, onStart, adBoost = null }) {
+  if (mode === 'endless') {
+    return (
+      <ModeIntroCard
+        styles={styles}
+        look={INTRO_LOOKS.free}
+        badge={`🌊 ${t('endless.badge')}`}
+        title={t('endless.title')}
+        hero={<Text style={styles.briefingHeroEmoji} allowFontScaling={false}>🌊</Text>}
+        chips={[
+          { key: 'score', value: (endlessBest?.score ?? 0).toLocaleString(), label: t('common.best') },
+          { key: 'time', value: clockText(endlessBest?.seconds ?? 0), label: t('endless.survived') },
+        ]}
+        chipsLabel={t('endless.hint')}
+        hint={t('endless.hint')}
+        buttonText={t('common.start')}
+        buttonLabel={t('common.start')}
+        buttonHint={t('endless.hint')}
+        onStart={onStart}
+      />
+    );
+  }
   if (mode === 'zen') {
     return (
       <ModeIntroCard
@@ -270,6 +322,7 @@ function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore
         >
           <Text style={styles.resumeText}>{t('common.start')}</Text>
         </TouchableOpacity>
+        <BonusBucketButton styles={styles} adBoost={adBoost} />
       </View>
     </View>
   );
@@ -486,14 +539,15 @@ export default function GameScreen({
   mode, level, score, board, flood = null, levelScore, rescueCount,
   freeTimeLeft, freeBestScore, zenBestScore,
   combo, streak, phase, config, pendingResolution,
-  startPlaying, attemptSwap, finishResolution,
+  startPlaying, attemptSwap, finishResolution, adBoost = null,
   paused, togglePause, returnToMenu,
   levelStats,
   celebration, zooRescued, onFinishCelebration,
   shuffles = 0, onShuffle,
-  buckets = 0, bucketMeter = 0, giftBuckets = 0, onBucket, onOpenShop,
+  buckets = 0, bucketMeter = 0, giftBuckets = 0, onBucket, onOpenShop, onBucketAd = null,
   revivePrompt = false, canWatchAd = false, onRevive, onReviveBooster, onDeclineRevive,
   featuredType = null, featuredBonus = null, taunt = null,
+  rushEvent = null, rushMult = 1, endlessBest = null,
 }) {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -526,6 +580,19 @@ export default function GameScreen({
     calloutNonce.current += 1;
     setCallout({ nonce: calloutNonce.current, tier: 5, word: t('flood.lastChance'), color: '#FF453A' });
   }, [lastChance]);
+
+  // Flash the rush events: speed-up, wave blocked, driftwood arriving.
+  useEffect(() => {
+    if (!rushEvent) return;
+    const look = {
+      faster: { word: t('rush.faster'), color: '#FF9F0A' },
+      blocked: { word: t('rush.blocked'), color: '#30D158' },
+      driftwood: { word: t('rush.driftwood'), color: '#E0B070' },
+    }[rushEvent.kind];
+    if (!look) return;
+    calloutNonce.current += 1;
+    setCallout({ nonce: calloutNonce.current, tier: 3, ...look });
+  }, [rushEvent?.nonce]);
 
   // Zen's board frame slowly "breathes" - a 4-second glow in and out, about the
   // pace of a calm breath. Reduce Motion holds it at a steady soft glow.
@@ -658,7 +725,9 @@ export default function GameScreen({
           onPause={togglePause}
         />
 
-        {mode === 'free' ? (
+        {mode === 'endless' ? (
+          <EndlessBar seconds={flood?.seconds ?? 0} speed={flood?.speed ?? 0} />
+        ) : mode === 'free' ? (
           <FreeModeTimer freeTimeLeft={freeTimeLeft} />
         ) : mode === 'zen' ? (
           <ZenBloomBar score={score} />
@@ -709,6 +778,12 @@ export default function GameScreen({
               <Animated.View pointerEvents="none" style={[styles.boardFlash, { opacity: flash }]} />
             </Animated.View>
           )}
+          {flood?.surgeWarn > 0 && !lastChance && phase === 'playing' && (
+            <View pointerEvents="none" style={rushStyles.wave} accessibilityLiveRegion="polite">
+              <Text style={rushStyles.waveTitle} allowFontScaling={false}>🌊 {t('rush.wave')} {Math.ceil(flood.surgeWarn)}</Text>
+              <Text style={rushStyles.waveHint} allowFontScaling={false}>{t('rush.waveHint')}</Text>
+            </View>
+          )}
           {taunt && (
             <TauntCallout key={`taunt-${taunt.nonce}`} styles={styles} taunt={taunt} reduceMotion={reduceMotion} />
           )}
@@ -725,31 +800,33 @@ export default function GameScreen({
           )}
         </View>
 
-        {(mode === 'levels' || mode === 'rescue' || featuredType != null) && (
+        {(mode === 'levels' || mode === 'rescue' || mode === 'endless' || featuredType != null) && (
           <View style={styles.boosterBar}>
             {featuredType != null && (
               <FeaturedChip styles={styles} type={featuredType} bonus={featuredBonus} reduceMotion={reduceMotion} />
             )}
             {flood && (
               <TouchableOpacity
-                style={[styles.bucketBtn, buckets + giftBuckets <= 0 && styles.shuffleBtnEmpty, floodDanger && buckets + giftBuckets > 0 && styles.bucketBtnUrgent]}
-                onPress={buckets + giftBuckets <= 0 && onOpenShop ? onOpenShop : onBucket}
-                disabled={(buckets + giftBuckets <= 0 && !onOpenShop) || phase !== 'playing' || paused}
+                style={[styles.bucketBtn, buckets + giftBuckets <= 0 && !onBucketAd && styles.shuffleBtnEmpty, floodDanger && buckets + giftBuckets > 0 && styles.bucketBtnUrgent]}
+                onPress={buckets + giftBuckets > 0 ? onBucket : onBucketAd || onOpenShop || onBucket}
+                disabled={(buckets + giftBuckets <= 0 && !onOpenShop && !onBucketAd) || phase !== 'playing' || paused}
                 activeOpacity={0.8}
                 accessibilityRole="button"
-                accessibilityLabel={t('bucket.a11y', { n: buckets + giftBuckets, rows: FLOOD.bucketDrainRows })}
+                accessibilityLabel={buckets + giftBuckets <= 0 && onBucketAd ? t('over.continueA11y', { n: FLOOD.reviveDrainRows }) : t('bucket.a11y', { n: buckets + giftBuckets, rows: FLOOD.bucketDrainRows })}
                 accessibilityHint={t('bucket.hint', { rows: FLOOD.bucketDrainRows, tiles: FLOOD.bucketTiles })}
-                accessibilityState={{ disabled: (buckets + giftBuckets <= 0 && !onOpenShop) || phase !== 'playing' || paused }}
+                accessibilityState={{ disabled: (buckets + giftBuckets <= 0 && !onOpenShop && !onBucketAd) || phase !== 'playing' || paused }}
               >
                 <Text style={styles.shuffleIcon} allowFontScaling={false}>🪣</Text>
                 <View>
-                  <Text style={styles.shuffleLabel} maxFontSizeMultiplier={1.2}>{t('bucket.label')}</Text>
+                  <Text style={[styles.shuffleLabel, rushMult > 1 && rushStyles.rushLabel]} maxFontSizeMultiplier={1.2}>
+                    {rushMult > 1 ? t('rush.chip', { n: rushMult }) : t('bucket.label')}
+                  </Text>
                   <View style={styles.bucketMeterTrack}>
                     <View style={[styles.bucketMeterFill, { width: `${Math.round(bucketMeter * 100)}%` }]} />
                   </View>
                 </View>
                 <View style={[styles.shuffleCount, buckets + giftBuckets <= 0 && styles.shuffleCountEmpty]}>
-                  <Text style={styles.shuffleCountText} maxFontSizeMultiplier={1.2}>{buckets + giftBuckets}</Text>
+                  <Text style={styles.shuffleCountText} maxFontSizeMultiplier={1.2}>{buckets + giftBuckets <= 0 && onBucketAd ? '📺' : buckets + giftBuckets}</Text>
                 </View>
               </TouchableOpacity>
             )}
@@ -790,7 +867,9 @@ export default function GameScreen({
           config={config}
           freeBestScore={freeBestScore}
           zenBestScore={zenBestScore}
+          endlessBest={endlessBest}
           onStart={startPlaying}
+          adBoost={adBoost}
         />
       )}
 
@@ -1448,3 +1527,12 @@ function createStyles(theme) {
   },
   });
 }
+
+const rushStyles = StyleSheet.create({
+  endlessBar: { flexDirection: 'row', justifyContent: 'space-between', alignSelf: 'stretch', marginHorizontal: 16, paddingHorizontal: 14, paddingVertical: 5, borderRadius: 12, backgroundColor: 'rgba(30, 110, 220, 0.85)' },
+  endlessText: { fontSize: 17, fontWeight: '800', color: '#FFFFFF', letterSpacing: 1 },
+  wave: { position: 'absolute', top: 8, alignSelf: 'center', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 8, borderRadius: 16, backgroundColor: 'rgba(10, 70, 170, 0.92)', borderWidth: 2, borderColor: '#FFFFFF', zIndex: 20 },
+  waveTitle: { fontSize: 19, fontWeight: '900', color: '#FFFFFF', letterSpacing: 1 },
+  waveHint: { fontSize: 13, fontWeight: '700', color: '#BFE0FF' },
+  rushLabel: { color: '#FF9F0A' },
+});

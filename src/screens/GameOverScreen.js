@@ -6,7 +6,7 @@ import { FLOOD } from '../constants';
 import { BOOSTER_DRAIN_ROWS } from '../hooks/useRewards';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 
-export default function GameOverScreen({ mode = 'levels', score, highScore, level, onPlayAgain, onHome, onContinue, canContinue, boosterMoves = 0, onUseBoosterMoves }) {
+export default function GameOverScreen({ mode = 'levels', score, highScore, level, onPlayAgain, onHome, onContinue, canContinue, boosterMoves = 0, onUseBoosterMoves, runSeconds = 0, offer = null, onOffer = null }) {
   const styles = useMemo(createStyles, []);
   const isNewRecord = score > 0 && score >= highScore;
   // Levels/Rescue keep a checkpoint, so "again" means this level, not level 1.
@@ -47,6 +47,15 @@ export default function GameOverScreen({ mode = 'levels', score, highScore, leve
             <Text accessible={false} style={[styles.statValue, styles.statAccent]}>{score.toLocaleString()}</Text>
           </View>
           <View accessible={false} style={styles.divider} />
+          {mode === 'endless' && (
+            <>
+              <View accessible={true} style={styles.stat}>
+                <Text style={styles.statLabel}>{t('endless.survived')}</Text>
+                <Text style={styles.statValue}>{Math.floor(runSeconds / 60)}:{String(runSeconds % 60).padStart(2, '0')}</Text>
+              </View>
+              <View accessible={false} style={styles.divider} />
+            </>
+          )}
           {(mode === 'levels' || mode === 'rescue') && (
             <>
               <View accessible={true} accessibilityLabel={t('over.levelReachedA11y', { n: level })} style={styles.stat}>
@@ -99,6 +108,19 @@ export default function GameOverScreen({ mode = 'levels', score, highScore, leve
         >
           <Text style={styles.playAgainText}>{isLevelBased ? t('over.tryAgain', { n: level }) : t('over.playAgain')}</Text>
         </TouchableOpacity>
+
+        {offer && onOffer && (
+          <TouchableOpacity
+            style={styles.offerBtn}
+            onPress={onOffer}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={t(offer === 'starter' ? 'over.offerStarter' : 'over.offerNoAds')}
+          >
+            <Text style={styles.offerText}>{offer === 'starter' ? '🎁' : '🚫'} {t(offer === 'starter' ? 'over.offerStarter' : 'over.offerNoAds')}</Text>
+            <Text style={styles.offerSub}>{t(offer === 'starter' ? 'over.offerStarterSub' : 'over.offerNoAdsSub')}</Text>
+          </TouchableOpacity>
+        )}
 
         <TouchableOpacity
           style={styles.homeBtn}
@@ -259,6 +281,28 @@ function createStyles() {
     lineHeight: lineHeightFor(20),
     color: '#FFFFFF',
     letterSpacing: 5,
+  },
+  offerBtn: {
+    width: '100%',
+    alignItems: 'center',
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#FF9F0A',
+    paddingVertical: 10,
+    marginBottom: 6,
+  },
+  offerText: {
+    fontFamily: DISPLAY_FONT,
+    color: '#FF9F0A',
+    fontSize: 17,
+    lineHeight: lineHeightFor(17),
+    letterSpacing: 2,
+  },
+  offerSub: {
+    fontFamily: DISPLAY_FONT,
+    color: '#9A9AB0',
+    fontSize: 13,
+    lineHeight: lineHeightFor(13),
   },
   homeBtn: {
     paddingVertical: 10,

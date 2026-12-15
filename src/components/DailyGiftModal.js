@@ -76,16 +76,18 @@ function GiftBox({ styles, day, state, wide, reduceMotion }) {
   );
 }
 
-export default function DailyGiftModal({ visible, onClose, status, inventory, onClaim, reminders, featuredAnimal }) {
+export default function DailyGiftModal({ visible, onClose, status, inventory, onClaim, reminders, featuredAnimal, adBoost = null }) {
   const styles = useMemo(createStyles, []);
   const reduceMotion = useReduceMotion();
   // The gift just claimed this time the sheet was open, to show what was added.
   const [justGot, setJustGot] = useState(null);
+  const [doubled, setDoubled] = useState(false);
   const reward = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (!visible) {
       setJustGot(null);
+      setDoubled(false);
       reward.setValue(0);
     }
   }, [visible]);
@@ -135,6 +137,23 @@ export default function DailyGiftModal({ visible, onClose, status, inventory, on
                 <Text style={styles.gotText} maxFontSizeMultiplier={1.3}>{t('gift.got')}</Text>
               </Animated.View>
             ) : null}
+
+            {justGot && !doubled && adBoost?.canDoubleGift && (
+              <TouchableOpacity
+                style={styles.remindBtn}
+                onPress={() => adBoost.doubleGift(justGot, () => setDoubled(true))}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={t('ad.doubleGift')}
+                accessibilityHint={t('ad.doubleGiftHint')}
+              >
+                <Text style={styles.remindText} maxFontSizeMultiplier={1.2}>🎬 {t('ad.doubleGift')}</Text>
+                <Text style={styles.remindSub} maxFontSizeMultiplier={1.3}>{t('ad.doubleGiftHint')}</Text>
+              </TouchableOpacity>
+            )}
+            {doubled && (
+              <Text style={styles.gotText} accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.3}>{t('ad.doubled')}</Text>
+            )}
 
             {justGot && reminders?.supported && reminders.ready && !reminders.asked && (
               <TouchableOpacity

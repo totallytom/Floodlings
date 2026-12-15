@@ -2,8 +2,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { AccessibilityInfo, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
-import { generateBoard, isAdjacent, swapCells, wouldMatch, resolveBoard, shuffleBoard, tilesCleared } from '../gameLogic';
-import { getLevelConfig, getFreeModeConfig, getZenModeConfig, getRescueLevelConfig, FREE_MODE_SECONDS, starsForScore, isGreatMove, FLOOD, floodHeadroom } from '../constants';
+import { generateBoard, isAdjacent, swapCells, wouldMatch, resolveBoard, shuffleBoard, tilesCleared, isPinned, addDriftwood } from '../gameLogic';
+import { getLevelConfig, getFreeModeConfig, getZenModeConfig, getRescueLevelConfig, FREE_MODE_SECONDS, starsForScore, isGreatMove, FLOOD, floodHeadroom, RUSH, rushSpeed, surgesOn, driftwoodOn } from '../constants';
 import { t } from '../i18n';
 import { ANIMALS, powerFor, STARTING_ANIMALS, paletteFor, rescuedCountFor, featuredAnimalFor, withFeatured, FEATURED_BONUS_PER_TILE } from '../animals';
 import { dayNumber } from './useRewards';
@@ -13,6 +13,7 @@ import { useAds } from './useAds';
 
 const HS_KEY = 'cf_highscore';
 const FREE_HS_KEY = 'cf_free_highscore';
+const ENDLESS_KEY = 'cf_endless_best'; // JSON { score, seconds }
 const ZEN_HS_KEY = 'cf_zen_highscore';
 const RESCUE_HS_KEY = 'cf_rescue_highscore';
 const BEST_LEVEL_KEY = 'cf_best_level';
@@ -50,8 +51,8 @@ function announceIOS(message) {
 }
 
 export default function useGame({ soundEnabled = true, adsReady = false, adsRemoved = false, rewards = null } = {}) {
-  const { playSwap, playCombo, playClear, playFailed, playLowMoves, playWaterRise, playDrain, playLastChance, setWaterAmbience } = useGameSounds(soundEnabled);
-  const { trackLevelClear, showInterstitial, showRewarded, rewLoaded } = useAds({ adsReady, adsRemoved });
+  const { playSwap, playCombo, playClear, playFailed, playLowMoves, playWaterRise, playDrain, playLastChance, playHeartbeat, setWaterAmbience } = useGameSounds(soundEnabled);
+  const { trackLevelClear, showInterstitial, showRewarded, rewLoaded, interstitialsShown } = useAds({ adsReady, adsRemoved });
   const [screen, setScreen] = useState('home');
   const [mode, setMode] = useState('levels'); // levels | free | zen | rescue
   const [level, setLevel] = useState(1);
@@ -270,6 +271,8 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     const cur = failStreakRef.current[which];
     return cur.level === level ? cur.n : 0;
   };
+  // Consecutive Game Overs on the level being played (0 outside Levels / Rescue).
+  const lossCount = () => (modeRef.current === 'levels' || modeRef.current === 'rescue') ? lossesOn(modeRef.current, levelRef.current) : 0;
   const isAssisted = (which, level) => lossesOn(which, level) >= FLOOD.assist.afterLosses;
 
   // Numbers sent with level_end: how the run went, for balancing from real play.
@@ -377,17 +380,48 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     setFlood(f);
   }, []);
 
+  // "Tetris intensity": one-off events for the screen to flash, the current
+  // combo-rush multiplier, and the quick-match chain behind it.
+  const [rushEvent, setRushEvent] = useState(null);
+  const [rushMult, setRushMult] = useState(1);
+  const rushNonce = useRef(0);
+  const chainRef = useRef({ n: 0, at: -99 });
+  const emitRush = useCallback((kind) => setRushEvent({ kind, nonce: ++rushNonce.current }), []);
+  const resetChain = useCallback(() => {
+    chainRef.current = { n: 0, at: -99 };
+    setRushMult(1);
+  }, []);
+
+  // Endless Flood personal best.
+  const [endlessBest, setEndlessBest] = useState({ score: 0, seconds: 0 });
+  const [runSeconds, setRunSeconds] = useState(0);
+  useEffect(() => {
+    AsyncStorage.getItem(ENDLESS_KEY).then(raw => {
+      if (!raw) return;
+      try { setEndlessBest(JSON.parse(raw)); } catch (e) {}
+    });
+  }, []);
+  const saveEndlessBest = useCallback(async (newScore, seconds) => {
+    let best = { score: 0, seconds: 0 };
+    try { best = JSON.parse(await AsyncStorage.getItem(ENDLESS_KEY)) ?? best; } catch (e) {}
+    const next = { score: Math.max(best.score, newScore), seconds: Math.max(best.seconds, seconds) };
+    await AsyncStorage.setItem(ENDLESS_KEY, JSON.stringify(next));
+    setEndlessBest(next);
+  }, []);
+
   // A fresh level starts with the water at FLOOD.startRows; Free/Zen have none.
   const resetFlood = useCallback((on, extraBuckets = 0) => {
     movesUsedRef.current = 0;
-    statsRef.current = { seconds: 0, lastChances: 0, bucketsUsed: 0, bucketsEarned: 0, specials: 0, badSwipes: 0, assisted: extraBuckets > 0 };
+    statsRef.current = { seconds: 0, lastChances: 0, bucketsUsed: 0, bucketsEarned: 0, specials: 0, badSwipes: 0, assisted: extraBuckets > 0, speedSteps: 0, driftIn: RUSH.driftwood.everySeconds };
+    resetChain();
+    setRushEvent(null);
     const start = on ? FLOOD.startBuckets + extraBuckets : 0;
     bucketsRef.current = start;
     bucketTilesRef.current = 0;
     setBuckets(start);
     setBucketMeter(0);
-    setFloodState(on ? { rows: FLOOD.startRows, lastChance: 'none', lastChanceLeft: 0, frozenLeft: 0, floatSave: false } : null);
-  }, [setFloodState]);
+    setFloodState(on ? { rows: FLOOD.startRows, lastChance: 'none', lastChanceLeft: 0, frozenLeft: 0, floatSave: false, surgeIn: RUSH.surge.everySeconds, surgeWarn: 0, seconds: 0, speed: 0 } : null);
+  }, [setFloodState, resetChain]);
 
   const startNewLevel = useCallback((lvl, runScore = scoreRef.current) => {
     const base = getLevelConfig(lvl);
@@ -538,6 +572,37 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     showInterstitial(() => setScreen('gameover'));
   }, [saveFreeBestScore, showInterstitial]);
 
+  // Endless Flood: no target, the water keeps getting faster; survive.
+  const startEndlessGame = useCallback(() => {
+    const rescued = zooRef.current.rescued;
+    const featured = featuredToday();
+    const base = { ...getFreeModeConfig(), numTypes: RUSH.endless.numTypes, riseScale: 1 };
+    const cfg = { ...base, featured, types: withFeatured(paletteFor(Date.now(), base.numTypes, rescued), featured, rescued) };
+    applyConfig(cfg);
+    setMode('endless');
+    modeRef.current = 'endless';
+    setBoard(generateBoard(cfg.rows, cfg.cols, cfg.types));
+    resetFlood(true);
+    setScore(0);
+    scoreRef.current = 0;
+    setLevelScore(0);
+    setCombo(0);
+    setStreak(0);
+    setPhase('intro');
+    setPendingResolution(null);
+    setCanContinue(true);
+    setPaused(false);
+    setScreen('game');
+  }, [applyConfig, resetFlood]);
+
+  const endEndlessGame = useCallback(() => {
+    const seconds = Math.floor(statsRef.current.seconds);
+    setRunSeconds(seconds);
+    track.sessionEnd('endless', scoreRef.current);
+    saveEndlessBest(scoreRef.current, seconds);
+    showInterstitial(() => setScreen('gameover'));
+  }, [saveEndlessBest, showInterstitial]);
+
   const endRescueGame = useCallback(() => {
     saveRescueBestScore(scoreRef.current);
     recordLoss('rescue');
@@ -622,8 +687,11 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
       rows: Math.max(FLOOD.floorRows, (f?.rows ?? FLOOD.startRows) - n),
       lastChance: 'none',
       lastChanceLeft: 0,
+      surgeWarn: 0,
+      surgeIn: RUSH.surge.everySeconds,
     });
     playDrain();
+    resetChain();
     setCombo(0);
     setStreak(0);
     streakRef.current = 0;
@@ -631,12 +699,30 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     setPaused(false);
     setPhase('playing');
     setScreen('game');
-  }, [setFloodState, playDrain]);
+  }, [setFloodState, playDrain, resetChain]);
 
   const onContinue = useCallback(() => {
     showRewarded(() => {
       track.reviveAd(modeRef.current, levelRef.current);
-      setCanContinue(false);
+      // Levels / Rescue: once per level. Endless Flood: as often as an ad is ready.
+      if (modeRef.current !== 'endless') setCanContinue(false);
+      resumeWithDrain(FLOOD.reviveDrainRows);
+    });
+  }, [showRewarded, resumeWithDrain]);
+
+  // Endless Flood, out of buckets mid-run: watch an ad to drain. The game pauses
+  // so the water can't rise behind the ad; closing it early leaves it paused.
+  // Rewarded "start with +1 bucket" offer on the level intro card.
+  const addStartBucket = useCallback(() => {
+    bucketsRef.current = Math.min(FLOOD.maxBuckets, bucketsRef.current + 1);
+    setBuckets(bucketsRef.current);
+  }, []);
+
+  const drainByAd = useCallback(() => {
+    if (modeRef.current !== 'endless' || !floodRef.current) return;
+    setPaused(true);
+    showRewarded(() => {
+      track.reviveAd('endless', 0);
       resumeWithDrain(FLOOD.reviveDrainRows);
     });
   }, [showRewarded, resumeWithDrain]);
@@ -683,12 +769,25 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
       showInterstitial(() => setScreen('home'));
       return;
     }
+    // Quitting an Endless run is an ad break too, like finishing one (unless the
+    // run never actually started).
+    if (modeRef.current === 'endless') {
+      saveEndlessBest(scoreRef.current, Math.floor(statsRef.current.seconds));
+      setPaused(false);
+      if (statsRef.current.seconds > 0) {
+        track.sessionEnd('endless', scoreRef.current);
+        showInterstitial(() => setScreen('home'));
+      } else {
+        setScreen('home');
+      }
+      return;
+    }
     if (modeRef.current === 'free') saveFreeBestScore(scoreRef.current);
     else if (modeRef.current === 'rescue') saveRescueBestScore(scoreRef.current);
     else saveHighScore(scoreRef.current);
     setPaused(false);
     setScreen('home');
-  }, [saveHighScore, saveFreeBestScore, saveZenBestScore, saveRescueBestScore, showInterstitial]);
+  }, [saveHighScore, saveFreeBestScore, saveZenBestScore, saveRescueBestScore, saveEndlessBest, showInterstitial]);
 
   // After the level-complete stars: either advance straight away, or first show
   // the rescue celebration and advance when the player taps through it.
@@ -705,7 +804,12 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     announceIOS(t('celebrate.a11y', { type: celebrate }));
   }, [playClear]);
 
-  // The water reached the animal in Levels / Rescue: the fail sequence, then
+  const endRun = useCallback(() => {
+    const m = modeRef.current;
+    if (m === 'rescue') endRescueGame(); else if (m === 'endless') endEndlessGame(); else endGame();
+  }, [endGame, endRescueGame, endEndlessGame]);
+
+  // The water reached the animal in Levels / Rescue / Endless: the fail sequence, then
   // Game Over.
   const failFlooded = useCallback(() => {
     const m = modeRef.current;
@@ -713,7 +817,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     setPhase('failed');
     announceIOS(t('end.floodedA11y'));
-    track.levelEnd(m, levelRef.current, false, { reason: 'flooded', moves: movesUsedRef.current, ...levelExtras() });
+    if (m !== 'endless') track.levelEnd(m, levelRef.current, false, { reason: 'flooded', moves: movesUsedRef.current, ...levelExtras() });
     // If a revive is possible (ad loaded and not used yet on this level, or a gift
     // bucket in hand), hold the FLOODED! overlay a few seconds with a "keep
     // playing?" offer before heading to Game Over.
@@ -722,16 +826,16 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     clearTimeout(failTimerRef.current);
     failTimerRef.current = setTimeout(() => {
       setRevivePrompt(false);
-      if (m === 'rescue') endRescueGame(); else endGame();
+      endRun();
     }, offer ? REVIVE_PROMPT_MS : 1500);
-  }, [playFailed, endGame, endRescueGame]);
+  }, [playFailed, endRun]);
 
   // "No thanks" on the keep-playing offer: straight to Game Over.
   const declineRevive = useCallback(() => {
     clearTimeout(failTimerRef.current);
     setRevivePrompt(false);
-    if (modeRef.current === 'rescue') endRescueGame(); else endGame();
-  }, [endGame, endRescueGame]);
+    endRun();
+  }, [endRun]);
 
   // Pushes the water to `rows` (clamped), entering LAST CHANCE the first time it
   // gets within one row of the animal: the water then crawls the final row over
@@ -783,10 +887,12 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
   const tickWater = useCallback((dt) => {
     const f = floodRef.current;
     if (!f) return;
-    statsRef.current.seconds += dt;
+    const st = statsRef.current;
+    st.seconds += dt;
+    if (chainRef.current.n > 1 && st.seconds - chainRef.current.at > RUSH.combo.windowSeconds) resetChain();
     // Penguin's freeze: the water holds still, last chance included.
     if (f.frozenLeft > 0) {
-      setFloodState({ ...f, frozenLeft: Math.max(0, f.frozenLeft - dt) });
+      setFloodState({ ...f, seconds: st.seconds, frozenLeft: Math.max(0, f.frozenLeft - dt) });
       return;
     }
     if (f.lastChance === 'active') {
@@ -798,12 +904,59 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
         return;
       }
       const trigger = FLOOD.animalRow - 1;
-      setFloodState({ ...f, rows: trigger + (1 - left / FLOOD.lastChanceSeconds), lastChanceLeft: left });
+      setFloodState({ ...f, seconds: st.seconds, rows: trigger + (1 - left / FLOOD.lastChanceSeconds), lastChanceLeft: left });
       return;
     }
+    const m = modeRef.current;
+    const lvl = levelRef.current;
+
+    // The water speeds up as the round goes on.
+    const speed = rushSpeed(m, lvl, st.seconds);
+    if (speed.steps > st.speedSteps) {
+      st.speedSteps = speed.steps;
+      emitRush('faster');
+    }
+
+    // Surge waves: a warning, then a jump unless a great move cancels it.
+    let { surgeIn, surgeWarn } = f;
+    let jump = 0;
+    if (surgesOn(m, lvl, st.seconds)) {
+      if (surgeWarn > 0) {
+        surgeWarn -= dt;
+        if (surgeWarn <= 0) {
+          surgeWarn = 0;
+          surgeIn = RUSH.surge.everySeconds;
+          jump = RUSH.surge.rows;
+          playWaterRise();
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+        }
+      } else {
+        surgeIn -= dt;
+        if (surgeIn <= 0) {
+          surgeWarn = RUSH.surge.warnSeconds;
+          playLowMoves();
+          announceIOS(t('rush.waveA11y'));
+        }
+      }
+    }
+
+    // Driftwood floats up and pins a tile.
+    if (driftwoodOn(m, lvl, st.seconds)) {
+      st.driftIn -= dt;
+      if (st.driftIn <= 0) {
+        st.driftIn = RUSH.driftwood.everySeconds;
+        const next = boardRef.current && addDriftwood(boardRef.current, f.rows, RUSH.driftwood.max);
+        if (next) {
+          boardRef.current = next;
+          setBoard(next);
+          emitRush('driftwood');
+        }
+      }
+    }
+
     const scale = configRef.current?.riseScale ?? 1;
-    setWater(f.rows + FLOOD.risePerSecond * scale * dt);
-  }, [setFloodState, setWater, failFlooded, floatSaves]);
+    setWater(f.rows + FLOOD.risePerSecond * scale * speed.mult * dt + jump, { surgeIn, surgeWarn, seconds: st.seconds, speed: speed.steps });
+  }, [setFloodState, setWater, failFlooded, floatSaves, resetChain, emitRush, playWaterRise, playLowMoves]);
 
   // The clock only runs while the player can actually act: not during the
   // intro, pause, a cascade animation, or once the level has ended.
@@ -824,6 +977,21 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     setWaterAmbience(live, intensity);
   }, [floodOn, screen, phase, paused, Math.round(floodRows * 2) / 2, setWaterAmbience]);
   useEffect(() => () => setWaterAmbience(false), [setWaterAmbience]);
+
+  // Panic mode: water close to the animal. A heartbeat and buzz until it's drained
+  // (the screen also pulses red and the music speeds up).
+  const panic = floodOn && screen === 'game' && (phase === 'playing' || phase === 'resolving') && !paused
+    && (floodHeadroom(floodRows) <= FLOOD.dangerRows || flood.lastChance === 'active');
+  useEffect(() => {
+    if (!panic) return;
+    const beat = () => {
+      playHeartbeat();
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    };
+    beat();
+    const id = setInterval(beat, 950);
+    return () => clearInterval(id);
+  }, [panic]);
 
   // Drains `n` rows and re-arms the last chance. Used by buckets, the gift
   // booster and the rewarded-ad revive.
@@ -889,7 +1057,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
       });
     }
 
-    if (modeRef.current === 'free' || modeRef.current === 'zen') {
+    if (modeRef.current === 'free' || modeRef.current === 'zen' || modeRef.current === 'endless') {
       // No target/moves gate in Free or Zen Mode - Free's countdown effect (or,
       // for Zen, nothing at all) is the only thing that ends a session, so every
       // resolved swap just returns to 'playing'.
@@ -956,6 +1124,12 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     const currentBoard = boardRef.current;
     if (!currentBoard || phase !== 'playing' || paused || !isAdjacent(a, b)) return false;
 
+    // Driftwood: a pinned tile just won't budge (no water penalty).
+    if (isPinned(currentBoard, a, b)) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
+      return false;
+    }
+
     if (!wouldMatch(currentBoard, a, b)) {
       playFailed();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -966,6 +1140,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
         setTaunt({ nonce: ++tauntNonce.current, type: currentBoard[a.row][a.col].type, waterUp: raisesWater ? FLOOD.badSwipeRows : 0 });
       }
       if (raisesWater) {
+        resetChain();
         movesUsedRef.current += 1;
         setStreak(0);
         streakRef.current = 0;
@@ -999,8 +1174,23 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     pendingEffectsRef.current = steps.flatMap(st => st.effects);
     const powerFired = steps.some(st => st.fired.length > 0);
     statsRef.current.specials += steps.reduce((n, st) => n + st.fired.length, 0);
+    // Combo rush: quick back-to-back matches fill the bucket meter faster.
+    let rushed = 1;
+    if (floodRef.current) {
+      const now = statsRef.current.seconds;
+      const chain = chainRef.current;
+      chain.n = now - chain.at <= RUSH.combo.windowSeconds ? chain.n + 1 : 1;
+      chain.at = now;
+      rushed = Math.min(RUSH.combo.maxMultiplier, 1 + RUSH.combo.step * (chain.n - 1));
+      setRushMult(rushed);
+    }
     // Matches never lower the water - they only fill the bucket meter.
-    fillBucketMeter(tilesCleared(steps));
+    fillBucketMeter(Math.round(tilesCleared(steps) * rushed));
+    // A great move breaks an incoming wave.
+    if (floodRef.current?.surgeWarn > 0 && isGreatMove(steps)) {
+      setFloodState({ ...floodRef.current, surgeWarn: 0, surgeIn: RUSH.surge.everySeconds });
+      emitRush('blocked');
+    }
     const comboTier = Math.min(3, Math.max(0, maxCascade - 1));
     // Great moves (cascade or 4+ match) build the streak; any plain move breaks it.
     const newStreak = isGreatMove(steps) ? streakRef.current + 1 : 0;
@@ -1029,7 +1219,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     }
 
     return true;
-  }, [phase, paused, playSwap, playCombo, playFailed, playWaterRise, setWater, setFloodState, failFlooded, fillBucketMeter, floatSaves]);
+  }, [phase, paused, playSwap, playCombo, playFailed, playWaterRise, setWater, setFloodState, failFlooded, fillBucketMeter, floatSaves, resetChain, emitRush]);
 
   return {
     screen, setScreen,
@@ -1041,10 +1231,11 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     config, levelStats, pendingResolution,
     startGame, restartGame, startLevelAt, pourBucket, startFreeGame, startZenGame, startRescueGame, restartRescueGame, startPlaying, attemptSwap, finishResolution,
     togglePause, returnToMenu,
-    paused, canContinue, onContinue, rewLoaded,
+    paused, canContinue, onContinue, rewLoaded, watchAd: showRewarded, addStartBucket, interstitialsShown, lossCount,
     continueWithBooster, applyShuffle,
     featuredBonus, taunt,
     zoo, celebration, finishCelebration,
+    rushEvent, rushMult, panic, startEndlessGame, endlessBest, runSeconds, drainByAd,
   };
 }
 

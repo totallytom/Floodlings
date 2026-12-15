@@ -4,6 +4,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import SettingsModal from '../components/SettingsModal';
 import StatsModal from '../components/StatsModal';
 import ZooModal from '../components/ZooModal';
+import PowersModal from '../components/PowersModal';
 import DailyGiftModal from '../components/DailyGiftModal';
 import FloatingAnimals from '../components/FloatingAnimals';
 import { useTheme } from '../hooks/useTheme';
@@ -15,16 +16,27 @@ import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 
 // What changed in this build. Shown only in debug builds (see DEV NOTES button).
 const DEV_NOTES = [
+  { title: 'New: Animal Powers screen', items: [
+    'Button on Home showing what each animal\'s power tile does.',
+  ] },
+  { title: 'New: more intensity', items: [
+    'Water speeds up 6% every 30 s (from level 6).',
+    'Panic mode near the top: heartbeat, buzz, faster music, red pulse.',
+    'Combo rush: quick matches fill the bucket meter up to 1.6x faster.',
+    'Surge waves (from level 10): make a 4+ match or cascade in 5 s to block.',
+    'Driftwood (from level 14): pins a tile until you match next to it.',
+    'Endless Flood mode in Other Modes, with a local best score and time.',
+  ] },
   { title: 'Rising Flood', items: [
     'Water rises over time; a bad swipe makes it jump. Matches never lower it.',
     'Buckets drain 2 rows: earn one per 40 cleared tiles, from daily gifts, or from the shop.',
     'Last chance: the final row crawls for 6 s; a bucket or capybara can save you.',
     'Match 4+ makes a special tile: penguin freezes, lion clears a row, capybara floats, others blast 3x3.',
     'Game Over offers a rewarded ad to revive. Loss-streak assist after 3 losses on one level.',
-    'Free mode is unchanged and says NO WATER; Zen has no water.',
+    'Free Mode was removed from the menu; Zen has no water.',
   ] },
   { title: 'Home and map', items: [
-    'Home has two buttons: Play Level (opens the map) and Other Modes (Free, Zen, Species Rescue).',
+    'Home has two buttons: Play Level (opens the map) and Other Modes (Zen, Species Rescue, Endless Flood).',
     'Level map: habitat backgrounds (meadow, arctic), wooden title sign, items box, red back button, Shop button, next-world teaser.',
     'Background music + calm water ambience; music loop restart fix.',
   ] },
@@ -40,14 +52,14 @@ const DEV_NOTES = [
 ];
 
 export default function HomeScreen({
-  onOpenShop, highScore, onPlay, onOpenMap, onRestart, bestLevel, levelsProgress, levelsStars,
+  onRemoveAds, onPlayEndless, endlessBest, onOpenShop, highScore, onPlay, onOpenMap, onRestart, bestLevel, levelsProgress, levelsStars,
   freeBestScore, onPlayFree,
   zenBestScore, onPlayZen,
   rescueBestScore, onPlayRescue, onRestartRescue, rescueBestLevel, rescueProgress, rescueStars,
   soundEnabled, toggleSound,
   settingsOpen, setSettingsOpen, languageChoice, onChangeLanguage,
   zooRescued, zooTotal,
-  rewards, giftAutoShown, onGiftAutoShown,
+  rewards, giftAutoShown, onGiftAutoShown, adBoost,
   reminders, featuredAnimal,
 }) {
   const theme = useTheme();
@@ -55,6 +67,7 @@ export default function HomeScreen({
   const headingRef = useRef(null);
   const [statsVisible, setStatsVisible] = useState(false);
   const [zooVisible, setZooVisible] = useState(false);
+  const [powersVisible, setPowersVisible] = useState(false);
   const [giftVisible, setGiftVisible] = useState(false);
   const giftReady = !!rewards?.loaded && rewards.status.available;
 
@@ -264,6 +277,26 @@ export default function HomeScreen({
             <Text style={styles.otherModesText} maxFontSizeMultiplier={1.2}>{t('home.otherModes')}</Text>
             <Text style={styles.otherModesChevron} allowFontScaling={false}>›</Text>
           </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.powersBtn}
+            onPress={() => setPowersVisible(true)}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={t('powers.title')}
+          >
+            <Text style={styles.powersText} maxFontSizeMultiplier={1.2}>⚡ {t('powers.title')}</Text>
+          </TouchableOpacity>
+          {onRemoveAds && (
+            <TouchableOpacity
+              style={styles.removeAdsBtn}
+              onPress={onRemoveAds}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={t('shop.removeAds')}
+            >
+              <Text style={styles.removeAdsText} maxFontSizeMultiplier={1.2}>🚫 {t('shop.removeAds')}</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {(isNewPlayer && !__DEV__) || !promo ? (
@@ -321,26 +354,6 @@ export default function HomeScreen({
             <Text style={styles.modesTitle} accessibilityRole="header">{t('home.otherModes')}</Text>
 
             <TouchableOpacity
-              style={[styles.modeCard, { backgroundColor: '#3A2108', borderColor: '#FF9F0A' }]}
-              onPress={() => pickMode(onPlayFree)}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={t('home.freeA11y')}
-              accessibilityHint={t('home.freeHint')}
-            >
-              <View style={[styles.modeCardArt, { backgroundColor: '#FF9F0A' }]}>
-                <Text style={styles.modeCardEmoji} allowFontScaling={false}>⏱️</Text>
-              </View>
-              <View style={styles.modeCardBody}>
-                <Text style={[styles.modeCardName, { color: '#FFB84D' }]} maxFontSizeMultiplier={1.2}>{t('home.free')}</Text>
-                <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('modes.freeDesc')}</Text>
-                {freeBestScore > 0 && (
-                  <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('home.bestLine', { score: freeBestScore.toLocaleString() })}</Text>
-                )}
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
               style={[styles.modeCard, { backgroundColor: '#0E2F2A', borderColor: '#5EEAD4' }]}
               onPress={() => pickMode(onPlayZen)}
               activeOpacity={0.85}
@@ -376,6 +389,26 @@ export default function HomeScreen({
                 <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('modes.rescueDesc')}</Text>
                 {(rescueBestScore > 0 || hasRescueProgress) && (
                   <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('home.rescueInfo', { n: rescueProgress.level, score: rescueBestScore.toLocaleString() })}</Text>
+                )}
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.modeCard, { backgroundColor: '#0B2545', borderColor: '#4DA3FF' }]}
+              onPress={() => pickMode(onPlayEndless)}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={t('endless.title')}
+              accessibilityHint={t('endless.hint')}
+            >
+              <View style={[styles.modeCardArt, { backgroundColor: '#1E6EDC' }]}>
+                <Text style={styles.modeCardEmoji} allowFontScaling={false}>🌊</Text>
+              </View>
+              <View style={styles.modeCardBody}>
+                <Text style={[styles.modeCardName, { color: '#7FC0FF' }]} maxFontSizeMultiplier={1.2}>{t('endless.title')}</Text>
+                <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('endless.desc')}</Text>
+                {endlessBest?.score > 0 && (
+                  <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('home.bestLine', { score: endlessBest.score.toLocaleString() })}</Text>
                 )}
               </View>
             </TouchableOpacity>
@@ -421,6 +454,7 @@ export default function HomeScreen({
           status={rewards.status}
           inventory={rewards.inventory}
           onClaim={rewards.claim}
+          adBoost={adBoost}
           reminders={reminders}
           featuredAnimal={featuredAnimal}
         />
@@ -430,6 +464,11 @@ export default function HomeScreen({
         onClose={() => setZooVisible(false)}
         rescued={zooRescued}
         featured={featuredAnimal}
+      />
+      <PowersModal
+        visible={powersVisible}
+        onClose={() => setPowersVisible(false)}
+        rescued={zooRescued}
       />
       <StatsModal
         visible={statsVisible}
@@ -856,6 +895,10 @@ function createStyles(theme) {
     devNoteBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11, lineHeight: lineHeightFor(11), color: '#FFD60A', letterSpacing: 2 },
     devNoteHead: { fontFamily: DISPLAY_FONT, fontSize: 17, lineHeight: lineHeightFor(17), color: '#FFD60A', letterSpacing: 1, marginBottom: 2 },
     devNoteItem: { fontFamily: DISPLAY_FONT, fontSize: 14, lineHeight: lineHeightFor(14) + 2, color: theme.textPrimary },
+    powersBtn: { marginTop: 12, paddingHorizontal: 22, paddingVertical: 9, borderRadius: 22, backgroundColor: '#7B3FF2', borderWidth: 2, borderColor: 'rgba(255,255,255,0.45)', borderBottomWidth: 4, borderBottomColor: '#4A1FA8' },
+    powersText: { fontFamily: DISPLAY_FONT, fontSize: 17, lineHeight: lineHeightFor(17), color: '#FFFFFF', letterSpacing: 2 },
+    removeAdsBtn: { marginTop: 12, paddingHorizontal: 22, paddingVertical: 9, borderRadius: 22, backgroundColor: '#0A84FF', borderWidth: 2, borderColor: 'rgba(255,255,255,0.45)', borderBottomWidth: 4, borderBottomColor: '#0559B0' },
+    removeAdsText: { fontFamily: DISPLAY_FONT, fontSize: 17, lineHeight: lineHeightFor(17), color: '#FFFFFF', letterSpacing: 2 },
     hint: {
       fontFamily: DISPLAY_FONT,
       color: theme.textSecondary,

@@ -11,7 +11,9 @@
 //   rise_per_second, rise_ramp_per_level, max_rise_scale, bad_swipe_rows,
 //   last_chance_seconds, bucket_tiles, bucket_drain_rows, max_buckets,
 //   start_buckets, freeze_seconds, revive_drain_rows, assist_after_losses,
-//   target_scale (multiplies every level/rescue target), shop_enabled (boolean).
+//   target_scale (multiplies every level/rescue target), interstitial_every_n
+//   (level clears between interstitials, default 4), shop_enabled (boolean,
+//   default true; false hides the shop).
 import { FLOOD, TUNING } from './constants';
 
 let R = null;
@@ -39,6 +41,8 @@ const NUMBERS = {
   revive_drain_rows: [1, 6, v => { FLOOD.reviveDrainRows = Math.round(v); }],
   assist_after_losses: [1, 10, v => { FLOOD.assist.afterLosses = Math.round(v); }],
   target_scale: [0.5, 2, v => { TUNING.targetScale = v; }],
+  // Interstitial every Nth level clear - the A/B test knob for ad frequency.
+  interstitial_every_n: [2, 10, v => { TUNING.interstitialEvery = Math.round(v); }],
 };
 
 export function clampNumber(value, min, max) {
@@ -48,7 +52,10 @@ export function clampNumber(value, min, max) {
 }
 
 // Live feature flags other code can read (set by applyRemoteConfig).
-export const FLAGS = { shopEnabled: false };
+// shopEnabled is ON by default: App Review must be able to find the in-app
+// purchases on a first launch. Setting shop_enabled=false in the console is only
+// an emergency off switch (it takes effect on the launch after it is fetched).
+export const FLAGS = { shopEnabled: true };
 
 let applied = false;
 
@@ -67,8 +74,7 @@ export async function applyRemoteConfig() {
       if (n != null) apply(n);
     }
     const shop = R.getValue(rc, 'shop_enabled');
-    if (shop.getSource() === 'remote') FLAGS.shopEnabled = shop.asBoolean();
-  } catch (e) {}
+    if (shop.getSource() === 'remote') FLAGS.shopEnabled = shop.asBoolean();  } catch (e) {}
   try {
     await R.fetchConfig(rc); // activated at the next launch
   } catch (e) {}
