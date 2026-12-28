@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { VILLAGE } from '../src/village/config.js';
-import { accrue, assignFloodling, boostLeftMs, startBoost, buyNext, cleanVillage, collectPending, comeBack, floodlingAt, incomePerMinute, isVillageUnlocked, leavesDue, newVillage, nextPurchase, shopArtName, startingCoins } from '../src/village/logic.js';
+import { arriveWishes, grantWish, restyleCost, restyleWish, waitingWishes, accrue, assignFloodling, boostLeftMs, startBoost, buyNext, cleanVillage, collectPending, comeBack, floodlingAt, incomePerMinute, isVillageUnlocked, leavesDue, newVillage, nextPurchase, shopArtName, startingCoins } from '../src/village/logic.js';
 import { PROFILES, simulate } from './simulate-village.js';
 import { loadVillage, VILLAGE_KEY, VILLAGE_BACKUP_KEY } from '../src/village/store.js';
 
@@ -205,4 +205,87 @@ test('the double-earnings reward pays the waiting coins twice, once', () => {
   const doubled = collectPending(away, 2);
   assert.deepEqual([doubled.coins, doubled.pending], [1200, 0]);
   assert.equal(collectPending(doubled, 2), doubled);
+});
+
+const day = (n, hour = 12) => new Date(2026, 11, n, hour).getTime();
+const openVillage = (leaves = 0) => {
+  const v = newVillage(0);
+  return { ...v, leaves, shops: { ...v.shops, bakery: { level: 1 } } };
+};
+const waiting = (v) => waitingWishes(v).map(w => w.id);
+
+test('wishes wait for the first shop, then arrive one a day', () => {
+  assert.deepEqual(waiting(arriveWishes(newVillage(0), day(1))), []);
+  let v = arriveWishes(openVillage(), day(1, 23));
+  assert.deepEqual(waiting(v), ['lantern']);
+  v = arriveWishes(v, day(1, 23));
+  assert.deepEqual(waiting(v), ['lantern']);
+  v = arriveWishes(v, day(2, 0)); // just past midnight
+  assert.deepEqual(waiting(v), ['lantern', 'flowerbed']);
+});
+
+test('at most three wishes wait, and days with a full queue are not saved up', () => {
+  let v = arriveWishes(openVillage(1000), day(1));
+  v = arriveWishes(v, day(20));
+  assert.deepEqual(waiting(v), ['lantern', 'flowerbed', 'bench']);
+  v = grantWish(v, 'lantern', 'a').village;
+  assert.equal(arriveWishes(v, day(20)), v);
+  assert.deepEqual(waiting(arriveWishes(v, day(21))), ['flowerbed', 'bench', 'mailbox']);
+});
+
+test('a clock moved backwards brings no wish', () => {
+  const v = arriveWishes(openVillage(), day(10));
+  assert.equal(arriveWishes(v, day(3)), v);
+  assert.equal(arriveWishes(v, day(10)), v);
+});
+
+test('the list ends', () => {
+  let v = openVillage(10000);
+  for (let d = 1; d <= 15; d++) {
+    v = arriveWishes(v, day(d));
+    for (const w of waitingWishes(v)) v = grantWish(v, w.id, 'b').village;
+  }
+  assert.equal(Object.keys(v.wishes.built).length, VILLAGE.wishes.list.length);
+  assert.equal(v.wishes.arrived, VILLAGE.wishes.list.length);
+  assert.equal(10000 - v.leaves, 660);
+});
+
+test('granting a wish takes leaves once and gives its booster', () => {
+  const v = arriveWishes(arriveWishes(openVillage(100), day(1)), day(3));
+  assert.equal(grantWish(v, 'mailbox', 'a').granted, false); // not arrived
+  assert.equal(grantWish(v, 'lantern', 'z').granted, false);
+  const bench = grantWish(v, 'bench', 'a');
+  assert.deepEqual(bench.reward, { shuffle: 1 });
+  assert.equal(bench.village.leaves, 10);
+  assert.equal(grantWish(bench.village, 'bench', 'a').granted, false);
+  assert.equal(grantWish(bench.village, 'lantern', 'a').granted, false); // too few leaves
+});
+
+test('the second style is paid for once', () => {
+  let v = grantWish(arriveWishes(openVillage(100), day(1)), 'lantern', 'a').village;
+  assert.equal(restyleCost(v, 'lantern', 'a'), null);
+  assert.equal(restyleCost(v, 'lantern', 'b'), 30);
+  v = restyleWish(v, 'lantern', 'b');
+  assert.equal(v.leaves, 40);
+  v = restyleWish(v, 'lantern', 'a');
+  v = restyleWish(v, 'lantern', 'b');
+  assert.equal(v.leaves, 40);
+  assert.equal(v.wishes.built.lantern.style, 'b');
+  assert.equal(restyleWish({ ...v, leaves: 0 }, 'bench', 'b').leaves, 0);
+});
+
+test('a version 1 save keeps everything and gains empty wishes', async () => {
+  const old = { version: 1, opened: true, leaves: 500, coins: 12, pending: 3, floodlings: { baker: 'bakery', tea: null, boat: null }, shops: { bakery: { level: 4 }, teahouse: { level: 1 }, dock: { level: 0 } } };
+  const { village, writable } = await loadVillage(fakeStorage({ [VILLAGE_KEY]: JSON.stringify(old) }), 30);
+  assert.equal(writable, true);
+  assert.equal(village.version, 2);
+  for (const key of ['leaves', 'coins', 'pending', 'floodlings', 'shops']) assert.deepEqual(village[key], old[key]);
+  assert.deepEqual(village.wishes, { arrived: 0, lastDay: null, built: {} });
+});
+
+test('saved wishes come back, and damaged ones are repaired', () => {
+  const v = grantWish(arriveWishes(openVillage(100), day(1)), 'lantern', 'b').village;
+  assert.deepEqual(cleanVillage(JSON.parse(JSON.stringify(v))).wishes, v.wishes);
+  const bad = cleanVillage({ ...v, wishes: { arrived: -2, lastDay: 'x', built: { lantern: {} } } });
+  assert.deepEqual(bad.wishes, { arrived: 0, lastDay: null, built: { lantern: { style: 'a', owned: ['a'] } } });
 });

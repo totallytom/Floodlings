@@ -13,6 +13,22 @@ export const VILLAGE = {
     lossShare: 0.4, // a lost level still pays this much of what was earned
   },
 
+  // Villagers ask for things, paid for in leaves. They arrive in this order:
+  // the first once a shop is open, then one each calendar day.
+  wishes: {
+    maxWaiting: 3, // unanswered wishes that can pile up
+    styles: ['a', 'b'], // every item comes in these
+    secondStyleCost: 30, // leaves, once; switching between owned styles is free
+    list: [
+      { id: 'lantern', cost: 30 },
+      { id: 'flowerbed', cost: 60 },
+      { id: 'bench', cost: 90, reward: { shuffle: 1 } },
+      { id: 'mailbox', cost: 120 },
+      { id: 'fountain', cost: 160 },
+      { id: 'picnic', cost: 200, reward: { moves: 1 } },
+    ],
+  },
+
   // In screen order. `levels[0]` is shop level 1; `upgradeCost` is the coins to
   // reach that level (level 1 is bought with `unlockLeaves` instead).
   // Tuned with scripts/simulate-village.js: first upgrade inside 2 minutes,
