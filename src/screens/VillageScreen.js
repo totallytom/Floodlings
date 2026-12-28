@@ -3,10 +3,12 @@ import { AccessibilityInfo, BackHandler, View, Text, Image, ImageBackground, Scr
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { VILLAGE } from '../village/config';
-import { accrue, nextPurchase, shopArtName, shopIncome } from '../village/logic';
+import { accrue, floodlingAt, nextPurchase, shopArtName, shopIncome } from '../village/logic';
 import { ART } from '../village/art';
 import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
+import WelcomeBack from '../components/village/WelcomeBack';
+import FloodlingPicker from '../components/village/FloodlingPicker';
 
 function Counter({ styles, icon, value, label }) {
   return (
@@ -23,20 +25,37 @@ function rewardText(reward) {
     .join(' ');
 }
 
-function Shop({ styles, shop, village, canBuy, onBuy }) {
+function Shop({ styles, shop, village, canBuy, onBuy, onStaff }) {
   const level = village.shops[shop.id].level;
   const art = shopArtName(shop.id, level);
   const name = t(`village.shop.${shop.id}`);
   const next = nextPurchase(village, shop.id);
+  const worker = floodlingAt(village, shop.id);
   // A level that gives boosters waits until the inventory has loaded.
   const enabled = !!next?.affordable && (!next.reward || canBuy);
   const status = art
-    ? `${t('common.levelN', { n: level })} · ${t('village.perMin', { n: shopIncome(shop.id, level) })}`
+    ? `${t('common.levelN', { n: level })} · ${t('village.perMin', { n: shopIncome(shop.id, level, !!worker).toLocaleString() })}`
     : null;
 
   return (
     <View style={styles.shop}>
-      <Image source={ART[art ?? 'plot_empty']} style={styles.shopArt} resizeMode="contain" />
+      <View>
+        <Image source={ART[art ?? 'plot_empty']} style={styles.shopArt} resizeMode="contain" />
+        {art && (
+          <TouchableOpacity
+            style={styles.worker}
+            onPress={() => onStaff(shop.id)}
+            accessibilityRole="button"
+            accessibilityLabel={worker
+              ? `${name}. ${t(`village.floodling.${worker}`)}`
+              : t('village.assignA11y', { name })}
+          >
+            {worker
+              ? <Image source={ART[`floodling_${worker}`]} style={styles.workerArt} />
+              : <Text style={styles.workerAdd} allowFontScaling={false}>+</Text>}
+          </TouchableOpacity>
+        )}
+      </View>
       <View style={styles.sign}>
         <View accessible accessibilityLabel={status ? `${name}. ${status}` : name} style={styles.signText}>
           <Text style={styles.shopName} numberOfLines={1} adjustsFontSizeToFit>{name}</Text>
@@ -66,7 +85,7 @@ function Shop({ styles, shop, village, canBuy, onBuy }) {
   );
 }
 
-export default function VillageScreen({ village, failed, onBack, onShown, onCollect, onBuy, canBuy, onDevGrant }) {
+export default function VillageScreen({ village, failed, onBack, onShown, onCollect, onBuy, canBuy, onAssign, onClaim, onDevGrant }) {
   const styles = useMemo(createStyles, []);
 
   const loaded = !!village;
@@ -88,12 +107,26 @@ export default function VillageScreen({ village, failed, onBack, onShown, onColl
   const shown = village && accrue(village, Math.max(now, village.paidUntil ?? now));
   const coins = shown ? Math.floor(shown.coins) : 0;
 
+  // The shop whose Floodling is being chosen.
+  const [staffing, setStaffing] = useState(null);
+
   const [notice, setNotice] = useState(null);
   useEffect(() => {
     if (!notice) return;
     const id = setTimeout(() => setNotice(null), 2500);
     return () => clearTimeout(id);
   }, [notice]);
+
+  const assign = (floodlingId, shopId) => {
+    onAssign(floodlingId, shopId);
+    setNow(Date.now());
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  };
+
+  const claim = () => {
+    onClaim();
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
 
   const buy = (shopId) => {
     const reward = onBuy(shopId);
@@ -108,9 +141,12 @@ export default function VillageScreen({ village, failed, onBack, onShown, onColl
 
   // Android's back button leaves the village rather than the app.
   useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onBack(); return true; });
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (staffing) setStaffing(null); else onBack();
+      return true;
+    });
     return () => sub.remove();
-  }, [onBack]);
+  }, [onBack, staffing]);
 
   return (
     <ImageBackground source={ART.village_bg} style={styles.background} resizeMode="cover">
@@ -142,7 +178,7 @@ export default function VillageScreen({ village, failed, onBack, onShown, onColl
           {village && (
             <View style={styles.shops}>
               {VILLAGE.shops.map(shop => (
-                <Shop key={shop.id} styles={styles} shop={shop} village={shown} canBuy={canBuy} onBuy={buy} />
+                <Shop key={shop.id} styles={styles} shop={shop} village={shown} canBuy={canBuy} onBuy={buy} onStaff={setStaffing} />
               ))}
             </View>
           )}
@@ -164,6 +200,12 @@ export default function VillageScreen({ village, failed, onBack, onShown, onColl
             <Image source={ART.icon_waterdrop} style={styles.drop} />
           </View>
         </ScrollView>
+
+        {staffing && village && (
+          <FloodlingPicker village={village} shopId={staffing} onAssign={assign} onClose={() => setStaffing(null)} />
+        )}
+
+        {village?.pending >= 1 && <WelcomeBack amount={village.pending} onCollect={claim} />}
 
         {notice && (
           <View style={styles.notice} pointerEvents="none">
@@ -202,6 +244,9 @@ function createStyles() {
     sign: { backgroundColor: paper, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4, alignItems: 'center', maxWidth: '92%' },
     shopName: { fontFamily: DISPLAY_FONT, fontSize: 17, lineHeight: lineHeightFor(17), color: ink },
     signText: { alignItems: 'center' },
+    worker: { position: 'absolute', right: -8, bottom: 4, width: 52, height: 52, borderRadius: 26, backgroundColor: paper, borderWidth: 2, borderColor: '#E0A100', alignItems: 'center', justifyContent: 'center' },
+    workerArt: { width: 44, height: 44 },
+    workerAdd: { fontSize: 28, lineHeight: 32, color: ink },
     buyBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#FFD36B', marginTop: 4 },
     buyBtnOff: { opacity: 0.45 },
     buyText: { fontFamily: DISPLAY_FONT, fontSize: 15, lineHeight: lineHeightFor(15), color: ink },

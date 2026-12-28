@@ -249,6 +249,8 @@ export default function App() {
             failed={village.failed}
             onShown={village.markOpened}
             onCollect={village.collect}
+            onAssign={village.assign}
+            onClaim={village.claimPending}
             onDevGrant={village.devGrant}
             canBuy={rewards.loaded}
             onBuy={(shopId) => {
@@ -263,6 +265,7 @@ export default function App() {
           <HomeScreen
             onOpenVillage={village.unlocked ? () => setVillageOpen(true) : null}
             villageIsNew={village.village?.opened === false}
+            villageHasEarnings={village.village?.pending >= 1}
             onOpenMap={() => setMapOpen(true)}
             onPlayEndless={game.startEndlessGame}
             onRemoveAds={shopVisible && !purchases.adsRemoved ? () => openShop('remove_ads') : null}

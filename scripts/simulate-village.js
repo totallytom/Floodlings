@@ -8,7 +8,7 @@
 // each profile just says when the tea house and dock get unlocked.
 import { pathToFileURL } from 'node:url';
 import { VILLAGE } from '../src/village/config.js';
-import { accrue, buyNext, newVillage, nextPurchase, shopIncome } from '../src/village/logic.js';
+import { accrue, assignFloodling, buyNext, newVillage, nextPurchase, shopIncome } from '../src/village/logic.js';
 
 const HOUR = 3600000;
 const CHECK_INS = [8, 13, 21];
@@ -21,10 +21,9 @@ export const PROFILES = {
 };
 
 // Returns hours from the village opening until each bakery level.
-// `floodlings` adds the assignment bonus (stage 4) to every owned shop.
+// `floodlings` puts a Floodling to work in each shop as soon as it's owned.
 export function simulate(profile, { floodlings = true, days = 30 } = {}) {
   const start = 8 * HOUR;
-  const bonus = floodlings ? 1 + VILLAGE.floodlingBonus : 1;
   let village = { ...newVillage(0), leaves: Infinity, paidUntil: start };
   const reached = {};
 
@@ -33,14 +32,14 @@ export function simulate(profile, { floodlings = true, days = 30 } = {}) {
       for (let minute = 0; minute <= SESSION_MINUTES; minute += 0.25) {
         const now = (day * 24 + hour) * HOUR + minute * 60000;
         const hours = (now - start) / HOUR;
-        // accrue() pays the base rate; the Floodling bonus is added on top.
-        const before = village.coins;
         village = accrue(village, now);
-        village.coins += (village.coins - before) * (bonus - 1);
 
         for (const shop of VILLAGE.shops) {
           const open = shop.id === 'bakery' || hours >= profile[shop.id];
-          if (open && village.shops[shop.id].level === 0) village = buyNext(village, shop.id, now).village;
+          if (open && village.shops[shop.id].level === 0) {
+            village = buyNext(village, shop.id, now).village;
+            if (floodlings) village = assignFloodling(village, shop.floodling, shop.id, now);
+          }
         }
         for (;;) {
           const cheapest = VILLAGE.shops
@@ -61,7 +60,7 @@ export function simulate(profile, { floodlings = true, days = 30 } = {}) {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const show = h => (h == null ? 'never' : h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(0)} h`);
   for (const floodlings of [true, false]) {
-    console.log(floodlings ? '\nWith Floodlings assigned (stage 4):' : '\nWithout Floodlings (what stage 2 plays like):');
+    console.log(floodlings ? '\nWith a Floodling in every shop:' : '\nWithout Floodlings:');
     for (const [name, profile] of Object.entries(PROFILES)) {
       const r = simulate(profile, { floodlings });
       console.log(`  ${name.padEnd(34)} L2 ${show(r[2])}  L3 ${show(r[3])}  L4 ${show(r[4])}  L5 ${show(r[5])}`);

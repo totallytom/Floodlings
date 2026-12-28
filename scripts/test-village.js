@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { VILLAGE } from '../src/village/config.js';
-import { accrue, buyNext, incomePerMinute, isVillageUnlocked, leavesDue, newVillage, nextPurchase, shopArtName, startingCoins } from '../src/village/logic.js';
+import { accrue, assignFloodling, buyNext, cleanVillage, collectPending, comeBack, floodlingAt, incomePerMinute, isVillageUnlocked, leavesDue, newVillage, nextPurchase, shopArtName, startingCoins } from '../src/village/logic.js';
 import { PROFILES, simulate } from './simulate-village.js';
 import { loadVillage, VILLAGE_KEY, VILLAGE_BACKUP_KEY } from '../src/village/store.js';
 
@@ -146,4 +146,41 @@ test('a win pays a leaf per tile, a loss 40%, and a continued level never pays t
   assert.equal(leavesDue(80, true, 20), 60);
   assert.equal(leavesDue(80, false, 20), 12);
   assert.equal(leavesDue(10, false, 20), 0);
+});
+
+const twoShops = () => buyNext(buyNext(rich({ coins: 0 }), 'bakery', 0).village, 'teahouse', 0).village;
+
+test('a Floodling adds 50% to one shop and can be moved or removed', () => {
+  let village = assignFloodling(twoShops(), 'tea', 'bakery', 0);
+  assert.equal(incomePerMinute(village), 15 + 20);
+  village = assignFloodling(village, 'tea', 'teahouse', MIN); // moved: old rate paid first
+  assert.equal(village.coins, 35);
+  assert.equal(floodlingAt(village, 'bakery'), null);
+  assert.equal(incomePerMinute(village), 10 + 30);
+  village = assignFloodling(village, 'boat', 'teahouse', MIN); // replaces the tea maker
+  assert.equal(village.floodlings.tea, null);
+  assert.equal(floodlingAt(village, 'teahouse'), 'boat');
+  assert.equal(incomePerMinute(assignFloodling(village, null, 'teahouse', MIN)), 30);
+  assert.equal(assignFloodling(village, 'baker', 'dock', MIN), village); // not owned
+});
+
+test('a bad Floodling save is repaired', () => {
+  const village = cleanVillage({ ...twoShops(), floodlings: { baker: 'bakery', tea: 'bakery', boat: 'dock' } });
+  assert.deepEqual(village.floodlings, { baker: 'bakery', tea: null, boat: null });
+});
+
+test('time away waits to be collected, capped, and never for a clock moved back', () => {
+  const open = buyNext(rich({ coins: 0 }), 'bakery', 0).village;
+  const short = comeBack(open, 2 * MIN);
+  assert.deepEqual([short.coins, short.pending], [20, 0]);
+  const long = comeBack(open, 60 * MIN);
+  assert.deepEqual([long.coins, long.pending], [0, 600]);
+  assert.equal(comeBack(open, 100 * 60 * MIN).pending, 10 * 60 * VILLAGE.offlineCapHours);
+  // Not collected yet: a second absence adds to it.
+  assert.equal(comeBack(long, 120 * MIN).pending, 1200);
+  const collected = collectPending(long);
+  assert.deepEqual([collected.coins, collected.pending], [600, 0]);
+  assert.equal(collectPending(collected), collected);
+  const back = comeBack({ ...open, paidUntil: 500 * MIN }, 60 * MIN);
+  assert.deepEqual([back.coins, back.pending], [0, 0]);
 });

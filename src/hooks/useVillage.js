@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { accrue, buyNext, isVillageUnlocked } from '../village/logic';
+import { accrue, assignFloodling, buyNext, collectPending, comeBack, isVillageUnlocked } from '../village/logic';
 import { loadVillage, VILLAGE_KEY } from '../village/store';
 
 // The village's state and save. `completedLevels` is null until the level
@@ -15,17 +16,6 @@ export function useVillage({ completedLevels }) {
   // Writes run one after another so an older one can't land on top of a newer.
   const writes = useRef(Promise.resolve());
 
-  useEffect(() => {
-    if (completedLevels == null || started.current) return;
-    started.current = true;
-    loadVillage(AsyncStorage, completedLevels).then((result) => {
-      writable.current = result.writable;
-      ref.current = result.village;
-      setVillage(result.village);
-      setFailed(!result.village);
-    });
-  }, [completedLevels]);
-
   // `change` gets the current village and returns the next one.
   const update = useCallback((change) => {
     if (!ref.current || !writable.current) return;
@@ -38,6 +28,36 @@ export function useVillage({ completedLevels }) {
       .then(() => AsyncStorage.setItem(VILLAGE_KEY, json))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (completedLevels == null || started.current) return;
+    started.current = true;
+    loadVillage(AsyncStorage, completedLevels).then((result) => {
+      writable.current = result.writable;
+      ref.current = result.village;
+      setVillage(result.village);
+      setFailed(!result.village);
+      // Whatever was earned while the app was closed.
+      update(v => comeBack(v, Date.now()));
+    });
+  }, [completedLevels, update]);
+
+  // Bank on the way to the background, and count the time away on return. iOS
+  // also reports 'inactive' for things like the notification shade, which
+  // don't count as leaving.
+  const wasAway = useRef(false);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background') {
+        wasAway.current = true;
+        update(v => accrue(v, Date.now()));
+      } else if (state === 'active' && wasAway.current) {
+        wasAway.current = false;
+        update(v => comeBack(v, Date.now()));
+      }
+    });
+    return () => sub.remove();
+  }, [update]);
 
   const markOpened = useCallback(() => {
     update(v => (v.opened ? v : { ...v, opened: true }));
@@ -63,6 +83,14 @@ export function useVillage({ completedLevels }) {
     return reward;
   }, [update]);
 
+  const assign = useCallback((floodlingId, shopId) => {
+    update(v => assignFloodling(v, floodlingId, shopId, Date.now()));
+  }, [update]);
+
+  const claimPending = useCallback(() => {
+    update(collectPending);
+  }, [update]);
+
   // Development builds only: a shortcut for trying the shops.
   const devGrant = useCallback(() => {
     if (!__DEV__) return;
@@ -72,5 +100,5 @@ export function useVillage({ completedLevels }) {
   // Once opened it stays open, even after "Start over".
   const unlocked = village?.opened === true || isVillageUnlocked(completedLevels);
 
-  return { village, failed, unlocked, markOpened, collect, buy, addLeaves, devGrant };
+  return { village, failed, unlocked, markOpened, collect, buy, addLeaves, assign, claimPending, devGrant };
 }

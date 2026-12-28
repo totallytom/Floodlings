@@ -446,6 +446,17 @@ const strings = {
   'village.unlockA11y': '나뭇잎 {n}개로 {name} 열기',
   'village.upgradeA11y': '코인 {n}개로 {name} 레벨 {level} 업그레이드',
   'village.leavesEarned': '나뭇잎 +{n}개',
+  'village.welcomeTitle': '어서 오세요!',
+  'village.welcomeBody': '자리를 비운 동안에도 가게가 일했어요 (최대 {hours}시간).',
+  'village.collect': '받기',
+  'village.bonus': '플러들링이 일하면 수입 +{n}%',
+  'village.atShop': '{name}에서 일하는 중',
+  'village.free': '쉬는 중',
+  'village.remove': '집에 보내기',
+  'village.assignA11y': '{name}에서 일할 플러들링 고르기',
+  'village.floodling.baker': '제빵사',
+  'village.floodling.tea': '찻집지기',
+  'village.floodling.boat': '뱃사공',
 };
 
 export default { strings, animals };

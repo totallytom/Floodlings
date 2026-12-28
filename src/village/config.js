@@ -1,7 +1,6 @@
 // Every village number lives here: costs, income, rewards and limits.
 //
-// The Floodling bonus and offline screen (stage 4) and income boost (stage 5)
-// aren't wired up yet.
+// The income boost (stage 5) isn't wired up yet.
 
 export const VILLAGE = {
   // The village opens once this level has been cleared (Levels or Species Rescue).
@@ -62,7 +61,13 @@ export const VILLAGE = {
   // inventory: 'moves' is the drain bucket.
   upgradeRewards: { 3: { shuffle: 1 }, 5: { moves: 1 } },
 
+  // The three villagers. Any one of them can work in any shop; a staffed shop
+  // earns this much more (0.5 = +50%).
+  floodlings: ['baker', 'tea', 'boat'],
   floodlingBonus: 0.5,
   offlineCapHours: 8,
+  // Away for less than this and the coins are simply added, with no
+  // "Welcome back" screen.
+  welcomeBackAfterMinutes: 5,
   incomeBoost: { multiplier: 2, minutes: 30 },
 };

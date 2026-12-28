@@ -453,6 +453,17 @@ const strings = {
   'village.unlockA11y': 'Unlock {name} for {n} leaves',
   'village.upgradeA11y': 'Upgrade {name} to level {level} for {n} coins',
   'village.leavesEarned': '+{n} leaves',
+  'village.welcomeTitle': 'Welcome back!',
+  'village.welcomeBody': 'Your shops kept working while you were away (up to {hours} hours).',
+  'village.collect': 'Collect',
+  'village.bonus': 'A Floodling here adds +{n}% income',
+  'village.atShop': 'Working at {name}',
+  'village.free': 'Resting',
+  'village.remove': 'Send home',
+  'village.assignA11y': 'Choose a Floodling for {name}',
+  'village.floodling.baker': 'Baker',
+  'village.floodling.tea': 'Tea Maker',
+  'village.floodling.boat': 'Boater',
 };
 
 export default { strings, animals };

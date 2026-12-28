@@ -431,6 +431,17 @@ const strings = {
   'village.unlockA11y': '葉っぱ{n}枚で{name}を開く',
   'village.upgradeA11y': 'コイン{n}枚で{name}をレベル{level}にする',
   'village.leavesEarned': '葉っぱ +{n}枚',
+  'village.welcomeTitle': 'おかえりなさい！',
+  'village.welcomeBody': 'るすの間もお店は営業していました（最大{hours}時間分）。',
+  'village.collect': '受け取る',
+  'village.bonus': 'フラッドリングが働くと収入+{n}%',
+  'village.atShop': '{name}で仕事中',
+  'village.free': '休憩中',
+  'village.remove': '帰ってもらう',
+  'village.assignA11y': '{name}で働くフラッドリングを選ぶ',
+  'village.floodling.baker': 'パン職人',
+  'village.floodling.tea': 'お茶職人',
+  'village.floodling.boat': '船頭さん',
 };
 
 export default { strings, animals };

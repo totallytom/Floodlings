@@ -28,6 +28,8 @@ export function newVillage(completedLevels = 0) {
     leaves: 0,
     coins: startingCoins(completedLevels),
     paidUntil: null, // time (ms) income has been paid up to
+    pending: 0, // coins earned while away, waiting to be collected
+    floodlings: Object.fromEntries(VILLAGE.floodlings.map(f => [f, null])), // shop id or null
     shops: Object.fromEntries(VILLAGE.shops.map(s => [s.id, { level: 0 }])),
   };
 }
@@ -40,6 +42,15 @@ export function cleanVillage(saved) {
     const level = Math.floor(count(shops[shop.id]?.level));
     shops[shop.id] = { ...shops[shop.id], level: Math.min(shop.levels.length, level) };
   }
+  // A Floodling can only work in an owned shop, one per shop.
+  const floodlings = { ...saved.floodlings };
+  const taken = new Set();
+  for (const id of VILLAGE.floodlings) {
+    const at = floodlings[id];
+    const valid = shops[at]?.level > 0 && !taken.has(at);
+    floodlings[id] = valid ? at : null;
+    if (valid) taken.add(at);
+  }
   return {
     ...saved,
     version: SAVE_VERSION,
@@ -47,6 +58,8 @@ export function cleanVillage(saved) {
     leaves: Math.floor(count(saved.leaves)),
     coins: count(saved.coins),
     paidUntil: count(saved.paidUntil) || null,
+    pending: count(saved.pending),
+    floodlings,
     shops,
   };
 }
@@ -60,12 +73,19 @@ export function shopArtName(shopId, level) {
 
 const shopConfig = (id) => VILLAGE.shops.find(s => s.id === id);
 
-export function shopIncome(shopId, level) {
-  return level >= 1 ? shopConfig(shopId).levels[level - 1].coinsPerMinute : 0;
+export function shopIncome(shopId, level, staffed = false) {
+  if (level < 1) return 0;
+  const base = shopConfig(shopId).levels[level - 1].coinsPerMinute;
+  return staffed ? base * (1 + VILLAGE.floodlingBonus) : base;
+}
+
+// Which Floodling works in a shop, or null.
+export function floodlingAt(village, shopId) {
+  return VILLAGE.floodlings.find(f => village.floodlings[f] === shopId) ?? null;
 }
 
 export function incomePerMinute(village) {
-  return VILLAGE.shops.reduce((sum, s) => sum + shopIncome(s.id, village.shops[s.id].level), 0);
+  return VILLAGE.shops.reduce((sum, s) => sum + shopIncome(s.id, village.shops[s.id].level, !!floodlingAt(village, s.id)), 0);
 }
 
 // Pays the income earned since the last payment, at the current rate, for at
@@ -122,4 +142,32 @@ export function leavesDue(tilesCleared, won, alreadyPaid = 0) {
   const full = count(tilesCleared) * perTileCleared;
   const total = Math.floor(full * (won ? 1 : lossShare) + 1e-9);
   return Math.max(0, total - count(alreadyPaid));
+}
+
+// Puts a Floodling to work in a shop, moving them from wherever they were and
+// freeing whoever was there. A null floodlingId just empties the shop.
+export function assignFloodling(village, floodlingId, shopId, now) {
+  if (!(village.shops[shopId]?.level > 0)) return village;
+  const paid = accrue(village, now);
+  const floodlings = { ...paid.floodlings };
+  for (const id of VILLAGE.floodlings) {
+    if (floodlings[id] === shopId) floodlings[id] = null;
+  }
+  if (VILLAGE.floodlings.includes(floodlingId)) floodlings[floodlingId] = shopId;
+  return { ...paid, floodlings };
+}
+
+// Called when the app is opened or returns to the front. Income from a longer
+// absence is set aside for the "Welcome back" screen; a short one goes straight
+// into the coins. The cap and the clock rule are accrue()'s.
+export function comeBack(village, now) {
+  const paid = accrue(village, now);
+  const away = now - (village.paidUntil ?? now);
+  if (away < VILLAGE.welcomeBackAfterMinutes * 60000) return paid;
+  return { ...paid, coins: village.coins, pending: village.pending + (paid.coins - village.coins) };
+}
+
+export function collectPending(village) {
+  if (!(village.pending > 0)) return village;
+  return { ...village, coins: village.coins + village.pending, pending: 0 };
 }

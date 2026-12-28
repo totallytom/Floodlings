@@ -440,6 +440,17 @@ const strings = {
   'village.unlockA11y': 'Abrir {name} por {n} hojas',
   'village.upgradeA11y': 'Mejorar {name} al nivel {level} por {n} monedas',
   'village.leavesEarned': '+{n} hojas',
+  'village.welcomeTitle': '¡Qué bien que vuelves!',
+  'village.welcomeBody': 'Tus tiendas siguieron trabajando (hasta {hours} horas).',
+  'village.collect': 'Recoger',
+  'village.bonus': 'Un Floodling aquí suma +{n}% de ingresos',
+  'village.atShop': 'Trabaja en: {name}',
+  'village.free': 'Descansando',
+  'village.remove': 'Enviar a casa',
+  'village.assignA11y': 'Elegir un Floodling para {name}',
+  'village.floodling.baker': 'Panadero',
+  'village.floodling.tea': 'Maestro del té',
+  'village.floodling.boat': 'Barquero',
 };
 
 export default { strings, animals };
