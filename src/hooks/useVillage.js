@@ -72,18 +72,20 @@ export function useVillage({ completedLevels }) {
     update(v => ({ ...v, leaves: v.leaves + n }));
   }, [update]);
 
-  // Unlocks or upgrades a shop. Returns the shop's level afterwards and the
-  // boosters that level gives, if any.
+  // Unlocks or upgrades a shop. Says whether it was bought, the shop's level
+  // afterwards and the boosters that level gives, if any.
   const buy = useCallback((shopId) => {
     let level = 0;
     let reward = null;
+    let bought = false;
     update(v => {
       const result = buyNext(v, shopId, Date.now());
       reward = result.reward;
+      bought = result.bought;
       level = result.village.shops[shopId].level;
       return result.bought ? result.village : v;
     });
-    return { level, reward };
+    return { bought, level, reward };
   }, [update]);
 
   const assign = useCallback((floodlingId, shopId) => {

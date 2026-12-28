@@ -227,7 +227,8 @@ export default function App() {
           onBuy={purchases.buy}
           onRestore={purchases.restore}
         />
-        <StatusBar style="light" />        {/* Keyed on the language so switching it remounts every screen with
+        <StatusBar style="light" />
+        {/* Keyed on the language so switching it remounts every screen with
             fresh text and fonts; game state lives in useGame above, so it's
             unaffected. */}
         <Fragment key={language.active}>
@@ -267,9 +268,8 @@ export default function App() {
             onDevGrant={village.devGrant}
             canBuy={rewards.loaded}
             onBuy={(shopId) => {
-              const before = village.village.shops[shopId].level;
-              const { level, reward } = village.buy(shopId);
-              if (level > before) {
+              const { bought, level, reward } = village.buy(shopId);
+              if (bought) {
                 if (level === 1) track.shopUnlocked(shopId);
                 else track.shopUpgraded(shopId, level);
               }
@@ -281,7 +281,8 @@ export default function App() {
         )}
         {game.screen === 'home' && !mapOpen && !villageOpen && (
           <HomeScreen
-            onOpenVillage={village.unlocked ? () => setVillageOpen(true) : null}
+            // Development builds show it from the start, to save playing three levels first.
+            onOpenVillage={village.unlocked || (__DEV__ && village.village) ? () => setVillageOpen(true) : null}
             villageIsNew={village.village?.opened === false}
             villageHasEarnings={village.village?.pending >= 1}
             onOpenMap={() => setMapOpen(true)}
