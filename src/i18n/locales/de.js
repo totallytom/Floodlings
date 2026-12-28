@@ -414,6 +414,17 @@ const strings = {
   'map.jump': 'Zurück zu Level {n}',
   'map.jumpA11y': 'Zurück zu Level {n} scrollen',
   'map.open': 'Levelkarte öffnen',
+  // Village
+  'village.title': 'Dorf',
+  'village.new': 'NEU',
+  'village.story': 'Eine Flut hat das Dorf weggespült. Bauen wir es wieder auf!',
+  'village.needLeaves': '{n} Blätter',
+  'village.leavesA11y': '{n} Blätter',
+  'village.coinsA11y': '{n} Münzen',
+  'village.loadError': 'Dein Dorf konnte nicht geladen werden. Bitte starte die App neu.',
+  'village.shop.bakery': 'Bäckerei',
+  'village.shop.teahouse': 'Teehaus',
+  'village.shop.dock': 'Bootssteg',
 };
 
 export default { strings, animals };

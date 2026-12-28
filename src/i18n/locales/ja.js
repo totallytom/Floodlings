@@ -413,6 +413,17 @@ const strings = {
   'map.jump': 'レベル{n}に戻る',
   'map.jumpA11y': 'レベル{n}までスクロールで戻る',
   'map.open': 'レベルマップを開く',
+  // Village
+  'village.title': 'むら',
+  'village.new': 'NEW',
+  'village.story': 'こうずいでむらが流されちゃった。みんなで建て直そう！',
+  'village.needLeaves': '葉っぱ{n}枚',
+  'village.leavesA11y': '葉っぱ{n}枚',
+  'village.coinsA11y': 'コイン{n}枚',
+  'village.loadError': 'むらを読み込めませんでした。アプリを再起動してください。',
+  'village.shop.bakery': 'パン屋',
+  'village.shop.teahouse': 'お茶屋',
+  'village.shop.dock': '船着き場',
 };
 
 export default { strings, animals };

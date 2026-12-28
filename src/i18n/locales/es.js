@@ -422,6 +422,17 @@ const strings = {
   'map.jump': 'Volver al nivel {n}',
   'map.jumpA11y': 'Desplazar de vuelta al nivel {n}',
   'map.open': 'Abrir el mapa de niveles',
+  // Village
+  'village.title': 'Aldea',
+  'village.new': 'NUEVO',
+  'village.story': 'Una riada arrasó la aldea. ¡Vamos a reconstruirla!',
+  'village.needLeaves': '{n} hojas',
+  'village.leavesA11y': '{n} hojas',
+  'village.coinsA11y': '{n} monedas',
+  'village.loadError': 'No se pudo cargar tu aldea. Reinicia la app.',
+  'village.shop.bakery': 'Panadería',
+  'village.shop.teahouse': 'Casa de té',
+  'village.shop.dock': 'Muelle',
 };
 
 export default { strings, animals };

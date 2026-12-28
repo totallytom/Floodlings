@@ -1,0 +1,25 @@
+// All village art, by name. To use final art, replace the PNG in
+// assets/village/ with one of the same name - no code changes needed.
+export const ART = {
+  village_bg: require('../../assets/village/village_bg.png'),
+  water_tile: require('../../assets/village/water_tile.png'),
+  plot_empty: require('../../assets/village/plot_empty.png'),
+  bakery_1: require('../../assets/village/bakery_1.png'),
+  bakery_3: require('../../assets/village/bakery_3.png'),
+  bakery_5: require('../../assets/village/bakery_5.png'),
+  teahouse_1: require('../../assets/village/teahouse_1.png'),
+  teahouse_3: require('../../assets/village/teahouse_3.png'),
+  teahouse_5: require('../../assets/village/teahouse_5.png'),
+  dock_1: require('../../assets/village/dock_1.png'),
+  dock_3: require('../../assets/village/dock_3.png'),
+  dock_5: require('../../assets/village/dock_5.png'),
+  floodling_baker: require('../../assets/village/floodling_baker.png'),
+  floodling_tea: require('../../assets/village/floodling_tea.png'),
+  floodling_boat: require('../../assets/village/floodling_boat.png'),
+  icon_leaf: require('../../assets/village/icon_leaf.png'),
+  icon_coin: require('../../assets/village/icon_coin.png'),
+  icon_waterdrop: require('../../assets/village/icon_waterdrop.png'),
+  tree: require('../../assets/village/tree.png'),
+  lantern: require('../../assets/village/lantern.png'),
+  flowers: require('../../assets/village/flowers.png'),
+};

@@ -428,6 +428,17 @@ const strings = {
   'map.jump': '레벨 {n}(으)로',
   'map.jumpA11y': '레벨 {n}(으)로 스크롤',
   'map.open': '레벨 지도 열기',
+  // Village
+  'village.title': '마을',
+  'village.new': 'NEW',
+  'village.story': '홍수로 마을이 떠내려갔어요. 다시 지어요!',
+  'village.needLeaves': '나뭇잎 {n}개',
+  'village.leavesA11y': '나뭇잎 {n}개',
+  'village.coinsA11y': '코인 {n}개',
+  'village.loadError': '마을을 불러올 수 없어요. 앱을 다시 실행해 주세요.',
+  'village.shop.bakery': '빵집',
+  'village.shop.teahouse': '찻집',
+  'village.shop.dock': '선착장',
 };
 
 export default { strings, animals };

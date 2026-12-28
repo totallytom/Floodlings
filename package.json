@@ -35,7 +35,8 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "sim:flood": "node scripts/simulate-flood.js 100 30 all --check"
+    "sim:flood": "node scripts/simulate-flood.js 100 30 all --check",
+    "test:village": "node --test scripts/test-village.js"
   },
   "overrides": {
     "expo-asset": "~12.0.13",

@@ -61,6 +61,7 @@ export default function HomeScreen({
   zooRescued, zooTotal,
   rewards, giftAutoShown, onGiftAutoShown, adBoost,
   reminders, featuredAnimal,
+  onOpenVillage, villageIsNew,
 }) {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -264,6 +265,17 @@ export default function HomeScreen({
         </View>
 
         <View style={styles.modeGroup}>
+          {onOpenVillage && (
+            <TouchableOpacity
+              style={styles.powersBtn}
+              onPress={onOpenVillage}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={villageIsNew ? `${t('village.title')}. ${t('village.new')}` : t('village.title')}
+            >
+              <Text style={styles.powersText} maxFontSizeMultiplier={1.2}>🏡 {t('village.title')}{villageIsNew ? ` · ${t('village.new')}` : ''}</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             style={styles.otherModesBtn}
             onPress={() => setModesOpen(true)}

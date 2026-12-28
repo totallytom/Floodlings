@@ -422,6 +422,17 @@ const strings = {
   'map.jump': 'Voltar à fase {n}',
   'map.jumpA11y': 'Rolar de volta à fase {n}',
   'map.open': 'Abrir o mapa de fases',
+  // Village
+  'village.title': 'Vila',
+  'village.new': 'NOVO',
+  'village.story': 'Uma enchente levou a vila. Vamos reconstruí-la!',
+  'village.needLeaves': '{n} folhas',
+  'village.leavesA11y': '{n} folhas',
+  'village.coinsA11y': '{n} moedas',
+  'village.loadError': 'Não foi possível carregar sua vila. Reinicie o app.',
+  'village.shop.bakery': 'Padaria',
+  'village.shop.teahouse': 'Casa de chá',
+  'village.shop.dock': 'Cais',
 };
 
 export default { strings, animals };

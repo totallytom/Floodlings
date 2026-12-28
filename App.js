@@ -18,6 +18,8 @@ import { FLOOD } from './src/constants';
 import { track } from './src/analytics';
 import ShopModal from './src/components/ShopModal';import useGame from './src/hooks/useGame';
 import { useAdCaps } from './src/hooks/useAdCaps';
+import { useVillage } from './src/hooks/useVillage';
+import VillageScreen from './src/screens/VillageScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import LevelMapScreen, { MAP_IMAGES } from './src/screens/LevelMapScreen';
 import GameScreen from './src/screens/GameScreen';
@@ -39,6 +41,7 @@ export default function App() {
   // a language switch remounts the screens.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
+  const [villageOpen, setVillageOpen] = useState(false);
 
   // Warm the image cache with the animal art at launch, so the first board and
   // the Rescue mission portrait don't wait on it. Matters most in dev builds,
@@ -98,6 +101,7 @@ export default function App() {
     language: language.active,
   });
   const featuredAnimal = featuredAnimalFor(rewards.today, game.zoo.rescued);
+  const village = useVillage({ completedLevels: game.completedLevels });
 
   // Game Over offers (never both, never to someone who already owns it): the
   // Starter Pack after losing the same level as many times as the quiet assist
@@ -234,8 +238,18 @@ export default function App() {
             onOpenShop={shopVisible ? () => openShop('map') : null}
           />
         )}
-        {game.screen === 'home' && !mapOpen && (
+        {game.screen === 'home' && !mapOpen && villageOpen && (
+          <VillageScreen
+            village={village.village}
+            failed={village.failed}
+            onShown={village.markOpened}
+            onBack={() => setVillageOpen(false)}
+          />
+        )}
+        {game.screen === 'home' && !mapOpen && !villageOpen && (
           <HomeScreen
+            onOpenVillage={village.unlocked ? () => setVillageOpen(true) : null}
+            villageIsNew={village.village?.opened === false}
             onOpenMap={() => setMapOpen(true)}
             onPlayEndless={game.startEndlessGame}
             onRemoveAds={shopVisible && !purchases.adsRemoved ? () => openShop('remove_ads') : null}

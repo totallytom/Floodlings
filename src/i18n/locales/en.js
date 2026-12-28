@@ -435,6 +435,17 @@ const strings = {
   'map.jump': 'Back to level {n}',
   'map.jumpA11y': 'Scroll back to level {n}',
   'map.open': 'Open the level map',
+  // Village
+  'village.title': 'Village',
+  'village.new': 'NEW',
+  'village.story': 'A flood washed the village away. Let’s rebuild it!',
+  'village.needLeaves': '{n} leaves',
+  'village.leavesA11y': '{n} leaves',
+  'village.coinsA11y': '{n} coins',
+  'village.loadError': 'Your village couldn\'t be loaded. Please restart the app.',
+  'village.shop.bakery': 'Bakery',
+  'village.shop.teahouse': 'Tea House',
+  'village.shop.dock': 'Boat Dock',
 };
 
 export default { strings, animals };

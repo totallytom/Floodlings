@@ -89,6 +89,8 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
   const [rescueBestScore, setRescueBestScore] = useState(0);
   const [bestLevel, setBestLevel] = useState(1);
   const [rescueBestLevel, setRescueBestLevel] = useState(1);
+  // Furthest level reached according to the save; null until it has been read.
+  const [savedFurthest, setSavedFurthest] = useState(null);
   const [freeTimeLeft, setFreeTimeLeft] = useState(FREE_MODE_SECONDS);
   const [canContinue, setCanContinue] = useState(true);
   const [levelStats, setLevelStats] = useState({ stars: 3 });
@@ -200,6 +202,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
         const z = { rescued, celebrated: Math.min(rescued, saved.celebrated ?? STARTING_ANIMALS) };
         zooRef.current = z;
         setZoo(z);
+        setSavedFurthest(Number.isFinite(furthest) ? furthest : 1);
       });
   }, []);
 
@@ -1228,6 +1231,9 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     levelsProgress, rescueProgress, levelsStars, rescueStars,
     phase, highScore, freeBestScore, zenBestScore, rescueBestScore, freeTimeLeft,
     bestLevel, rescueBestLevel,
+    // Levels cleared in either mode (the further one); null while loading.
+    completedLevels: savedFurthest == null ? null
+      : Math.max(savedFurthest, bestLevel, rescueBestLevel, levelsProgress.level, rescueProgress.level) - 1,
     config, levelStats, pendingResolution,
     startGame, restartGame, startLevelAt, pourBucket, startFreeGame, startZenGame, startRescueGame, restartRescueGame, startPlaying, attemptSwap, finishResolution,
     togglePause, returnToMenu,
