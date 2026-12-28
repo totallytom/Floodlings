@@ -268,6 +268,7 @@ export default function App() {
             onDevGrant={village.devGrant}
             onDevNextDay={village.devNextDay}
             onRestyle={village.restyle}
+            onMove={village.move}
             onGrantWish={(wishId, style) => {
               const { granted, reward } = village.grant(wishId, style);
               if (granted) track.wishFulfilled(wishId);

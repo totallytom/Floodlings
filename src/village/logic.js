@@ -34,6 +34,7 @@ export function newVillage(completedLevels = 0) {
     floodlings: Object.fromEntries(VILLAGE.floodlings.map(f => [f, null])), // shop id or null
     shops: Object.fromEntries(VILLAGE.shops.map(s => [s.id, { level: 0 }])),
     wishes: cleanWishes(),
+    layout: {}, // where the player has put things: id -> grid cell
   };
 }
 
@@ -83,6 +84,8 @@ export function cleanVillage(saved) {
     floodlings,
     shops,
     wishes: cleanWishes(saved.wishes),
+    // Spots are checked when they're drawn (see grid.js).
+    layout: saved.layout && typeof saved.layout === 'object' ? { ...saved.layout } : {},
   };
 }
 

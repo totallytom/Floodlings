@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { VILLAGE } from '../src/village/config.js';
 import { arriveWishes, grantWish, restyleCost, restyleWish, waitingWishes, accrue, assignFloodling, boostLeftMs, startBoost, buyNext, cleanVillage, collectPending, comeBack, floodlingAt, incomePerMinute, isVillageUnlocked, leavesDue, newVillage, nextPurchase, shopArtName, startingCoins } from '../src/village/logic.js';
 import { PROFILES, simulate } from './simulate-village.js';
+import { ITEMS, WORLD, cellNear, fits, footprint, inField, moveItem, placeItems, presentItems } from '../src/village/grid.js';
 import { loadVillage, VILLAGE_KEY, VILLAGE_BACKUP_KEY } from '../src/village/store.js';
 
 function fakeStorage(initial = {}, { failRead = false, failWrite = false } = {}) {
@@ -281,6 +282,7 @@ test('a version 1 save keeps everything and gains empty wishes', async () => {
   assert.equal(village.version, 2);
   for (const key of ['leaves', 'coins', 'pending', 'floodlings', 'shops']) assert.deepEqual(village[key], old[key]);
   assert.deepEqual(village.wishes, { arrived: 0, lastDay: null, built: {} });
+  assert.deepEqual(village.layout, {});
 });
 
 test('saved wishes come back, and damaged ones are repaired', () => {
@@ -288,4 +290,57 @@ test('saved wishes come back, and damaged ones are repaired', () => {
   assert.deepEqual(cleanVillage(JSON.parse(JSON.stringify(v))).wishes, v.wishes);
   const bad = cleanVillage({ ...v, wishes: { arrived: -2, lastDay: 'x', built: { lantern: {} } } });
   assert.deepEqual(bad.wishes, { arrived: 0, lastDay: null, built: { lantern: { style: 'a', owned: ['a'] } } });
+});
+
+const spans = (a, n, b, m) => a[0] < b[0] + m && b[0] < a[0] + n && a[1] < b[1] + m && b[1] < a[1] + n;
+const noOverlap = (positions) => Object.entries(positions).every(([a, at]) => Object.entries(positions)
+  .every(([b, bt]) => a === b || !spans(at, ITEMS[a].cells, bt, ITEMS[b].cells)));
+
+test('everything starts inside the field without overlapping', () => {
+  const all = Object.keys(ITEMS);
+  const positions = placeItems(all);
+  assert.equal(Object.keys(positions).length, all.length);
+  assert.ok(noOverlap(positions));
+  for (const id of all) assert.ok(inField(positions[id], ITEMS[id].cells), id);
+});
+
+test('a footprint and the point it was made from agree', () => {
+  for (const n of [1, 3]) {
+    const cell = cellNear(400, 700, n);
+    const f = footprint(cell, n);
+    assert.ok(Math.abs(f.x - 400) <= WORLD.cellW / 2 && Math.abs(f.y - 700) <= WORLD.cellH);
+    assert.deepEqual(cellNear(f.x, f.y, n), cell);
+  }
+});
+
+test('items move only to free spots on land', () => {
+  const v = newVillage(0);
+  const ids = presentItems(v);
+  assert.deepEqual(ids, ['bakery', 'teahouse', 'dock', 'tree1', 'tree2', 'tree3']);
+  const free = cellNear(600, 300, 3);
+  assert.ok(fits(placeItems(ids), 'bakery', free));
+  const moved = moveItem(v, ids, 'bakery', free);
+  assert.deepEqual(moved.layout.bakery, free);
+  assert.equal(moveItem(moved, ids, 'teahouse', free), moved); // taken
+  assert.equal(moveItem(moved, ids, 'dock', cellNear(500, 1550, 3)), moved); // river
+  assert.equal(moveItem(moved, ids, 'dock', cellNear(-200, 700, 3)), moved); // off the field
+  assert.equal(moveItem(moved, ids, 'bench', free), moved); // not there yet
+  assert.ok(noOverlap(placeItems(ids, moved.layout)));
+});
+
+test('a new arrival never moves what the player placed', () => {
+  const v = newVillage(0);
+  const spot = placeItems(['lantern']).lantern; // where the lantern would go
+  const moved = moveItem(v, presentItems(v), 'tree1', spot);
+  assert.deepEqual(moved.layout.tree1, spot);
+  const positions = placeItems(presentItems(moved, ['lantern']), moved.layout);
+  assert.deepEqual(positions.tree1, spot);
+  assert.notDeepEqual(positions.lantern, spot);
+});
+
+test('saved spots survive a reload, and damaged ones are ignored', () => {
+  const v = { ...newVillage(0), layout: { bakery: [12, 4], tree1: 'x', ghost: [1, 1] } };
+  const back = cleanVillage(JSON.parse(JSON.stringify(v)));
+  assert.deepEqual(back.layout, v.layout);
+  assert.ok(noOverlap(placeItems(presentItems(back), back.layout)));
 });

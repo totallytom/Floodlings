@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { accrue, arriveWishes, assignFloodling, buyNext, collectPending, comeBack, grantWish, isVillageUnlocked, restyleWish, startBoost } from '../village/logic';
+import { accrue, arriveWishes, assignFloodling, buyNext, collectPending, comeBack, grantWish, isVillageUnlocked, restyleWish, startBoost, waitingWishes } from '../village/logic';
+import { moveItem, presentItems } from '../village/grid';
 import { loadVillage, VILLAGE_KEY } from '../village/store';
 
 // Income since the last visit, and any villagers who have turned up since.
@@ -113,6 +114,11 @@ export function useVillage({ completedLevels }) {
     update(v => restyleWish(v, wishId, style));
   }, [update]);
 
+  // Puts a shop or decoration on another spot.
+  const move = useCallback((id, cell) => {
+    update(v => moveItem(v, presentItems(v, waitingWishes(v).map(w => w.id)), id, cell));
+  }, [update]);
+
   // Returns the coins collected (0 if there was nothing left to collect).
   const claimPending = useCallback((multiplier = 1) => {
     let amount = 0;
@@ -145,5 +151,5 @@ export function useVillage({ completedLevels }) {
   // Once opened it stays open, even after "Start over".
   const unlocked = village?.opened === true || isVillageUnlocked(completedLevels);
 
-  return { village, failed, unlocked, markOpened, collect, buy, addLeaves, assign, claimPending, boost, devGrant, devNextDay, grant, restyle };
+  return { village, failed, unlocked, markOpened, collect, buy, addLeaves, assign, claimPending, boost, devGrant, devNextDay, grant, restyle, move };
 }

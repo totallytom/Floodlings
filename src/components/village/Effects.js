@@ -2,7 +2,7 @@
 // still with Reduce Motion (the device's or the in-game setting).
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
-import { ART, CHIMNEYS, SCENE } from '../../village/art';
+import { ART, CHIMNEYS } from '../../village/art';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 
 // A value running 0 -> 1 over and over, or null while motion is reduced.
@@ -38,13 +38,12 @@ function Glint({ left, top, delay }) {
   );
 }
 
-// Water shimmer: glints that come and go along the river painted on the
-// background. `scale` turns that picture's pixels into points.
-export function Shimmer({ scale }) {
+// Water shimmer: glints that come and go at `points` on the river.
+export function Shimmer({ points }) {
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      {SCENE.river.map(([x, y], i) => (
-        <Glint key={i} left={x * scale - 11} top={y * scale} delay={(i * 1300) % 3200} />
+      {points.map(([x, y], i) => (
+        <Glint key={i} left={x - 11} top={y} delay={(i * 1300) % 3200} />
       ))}
     </View>
   );
