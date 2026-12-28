@@ -8,7 +8,7 @@
 // each profile just says when the tea house and dock get unlocked.
 import { pathToFileURL } from 'node:url';
 import { VILLAGE } from '../src/village/config.js';
-import { accrue, setJob, buyNext, newVillage, nextPurchase, shopIncome } from '../src/village/logic.js';
+import { accrue, incomePerMinute, inviteResident, jobSlots, nextResident, setJob, buyNext, newVillage, nextPurchase, shopIncome, workerIds, workersAt, jobOf } from '../src/village/logic.js';
 
 const HOUR = 3600000;
 const CHECK_INS = [8, 13, 21];
@@ -57,6 +57,66 @@ export function simulate(profile, { floodlings = true, days = 30 } = {}) {
   return reached;
 }
 
+// How much of a day's levels each kind of player wins.
+export const PLAYERS = { 'casual (3 wins a day)': 3, 'regular (8 wins a day)': 8, 'keen (20 wins a day)': 20 };
+
+// A win pays about 30 leaves at first and about 100 later on.
+const winLeaves = (wins) => Math.min(100, 30 + wins * 4);
+
+// Plays the whole village: leaves go on whatever is cheapest (a shop unlock or
+// the next resident), coins on the cheapest house or upgrade, and everyone
+// takes any free job. Returns the day each milestone happens.
+export function playAll(winsPerDay, { days = 120 } = {}) {
+  let village = { ...newVillage(0), paidUntil: 8 * HOUR };
+  const done = {};
+  let wins = 0;
+  const mark = (name, day) => { done[name] ??= day; };
+  const hire = (now) => {
+    for (const id of workerIds(village)) {
+      if (jobOf(village, id)) continue;
+      const shop = VILLAGE.shops.find(s => workersAt(village, s.id).length < jobSlots(village.shops[s.id].level));
+      if (shop) village = setJob(village, id, shop.id, now);
+    }
+  };
+
+  for (let day = 1; day <= days; day++) {
+    for (const [visit, hour] of CHECK_INS.entries()) {
+      const now = ((day - 1) * 24 + hour) * HOUR;
+      village = accrue(village, now);
+      for (let w = visit; w < winsPerDay; w += CHECK_INS.length) village.leaves += winLeaves(wins++);
+
+      for (;;) {
+        const locked = VILLAGE.shops.filter(s => village.shops[s.id].level === 0).map(s => ({ id: s.id, cost: s.unlockLeaves }));
+        const next = nextResident(village);
+        if (next) locked.push({ id: null, cost: next.leaves });
+        const pick = locked.sort((a, b) => a.cost - b.cost)[0];
+        if (!pick || village.leaves < pick.cost) break;
+        village = pick.id ? buyNext(village, pick.id, now).village : inviteResident(village);
+      }
+      for (;;) {
+        hire(now);
+        const wanted = VILLAGE.shops
+          .filter(s => village.shops[s.id].level > 0 && nextPurchase(village, s.id))
+          .map(s => ({ shop: s.id, cost: nextPurchase(village, s.id).cost }));
+        const homeless = VILLAGE.residents.slice(0, village.residents.arrived).find(r => !village.residents.housed.includes(r.id));
+        if (homeless) wanted.push({ house: homeless.id, cost: homeless.house });
+        const pick = wanted.sort((a, b) => a.cost - b.cost)[0];
+        if (!pick || village.coins < pick.cost) break;
+        village = pick.shop
+          ? buyNext(village, pick.shop, now).village
+          : { ...village, coins: village.coins - pick.cost, residents: { ...village.residents, housed: [...village.residents.housed, pick.house] } };
+      }
+
+      if (village.residents.arrived === VILLAGE.residents.length) mark('all invited', day);
+      if (village.residents.housed.length === 3) mark('3 houses', day);
+      if (village.residents.housed.length === VILLAGE.residents.length) mark('all housed', day);
+      if (VILLAGE.shops.every(s => village.shops[s.id].level > 0)) mark('all shops open', day);
+      if (VILLAGE.shops.every(s => village.shops[s.id].level === s.levels.length)) mark('all maxed', day);
+    }
+  }
+  return { ...done, perDay: Math.round(incomePerMinute(village) * 60 * 24) };
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const show = h => (h == null ? 'never' : h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(0)} h`);
   for (const floodlings of [true, false]) {
@@ -65,6 +125,12 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       const r = simulate(profile, { floodlings });
       console.log(`  ${name.padEnd(34)} L2 ${show(r[2])}  L3 ${show(r[3])}  L4 ${show(r[4])}  L5 ${show(r[5])}`);
     }
+  }
+  console.log('\nThe whole village (day each thing is done):');
+  for (const [name, wins] of Object.entries(PLAYERS)) {
+    const r = playAll(wins);
+    const day = (k) => (r[k] ? `day ${r[k]}` : 'not in 120 days');
+    console.log(`  ${name.padEnd(24)} shops open ${day('all shops open')}, all invited ${day('all invited')}, 3 houses ${day('3 houses')}, all housed ${day('all housed')}, shops maxed ${day('all maxed')}`);
   }
   console.log('\nBakery income per minute by level:', [1, 2, 3, 4, 5].map(l => shopIncome('bakery', l)).join(', '));
 }

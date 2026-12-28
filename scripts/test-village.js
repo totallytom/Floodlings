@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { VILLAGE } from '../src/village/config.js';
 import { inviteResident, jobSlots, nextResident, setJob, workersAt, accrue, boostLeftMs, startBoost, buyNext, cleanVillage, collectPending, comeBack, incomePerMinute, isVillageUnlocked, leavesDue, newVillage, nextPurchase, shopArtName, shopIncome, startingCoins } from '../src/village/logic.js';
-import { PROFILES, simulate } from './simulate-village.js';
+import { PLAYERS, PROFILES, playAll, simulate } from './simulate-village.js';
 import { buyHouse, buyDecor, itemFor, ownedDecor, storeDecor, storedDecor, unstoreDecor, ITEMS, WORLD, cellNear, fits, footprint, inField, moveItem, placeItems, presentItems } from '../src/village/grid.js';
 import { anchorOf, clearPath, nextSpot, startSpot, walkable, walkers, WALK } from '../src/village/walk.js';
 import { loadVillage, VILLAGE_KEY, VILLAGE_BACKUP_KEY } from '../src/village/store.js';
@@ -133,12 +133,15 @@ test('nothing is bought without enough money or past level 5', () => {
   assert.deepEqual(rewards, [{ shuffle: 1 }, { moves: 1 }]);
 });
 
-test('balance: first upgrade inside 2 minutes, bakery level 5 in about 2 days', () => {
+test('balance: first upgrade inside 2 minutes, the village takes weeks', () => {
   for (const floodlings of [true, false]) {
     assert.ok(simulate(PROFILES['bakery only'], { floodlings })[2] <= 2 / 60);
   }
-  const hours = simulate(PROFILES['typical (tea day 2, dock day 4)'])[5];
-  assert.ok(hours >= 36 && hours <= 56, `level 5 after ${hours} h`);
+  const regular = playAll(PLAYERS['regular (8 wins a day)']);
+  assert.ok(regular['all housed'] >= 10 && regular['all housed'] <= 21, `housed on day ${regular['all housed']}`);
+  assert.ok(regular['all maxed'] >= 14 && regular['all maxed'] <= 30, `maxed on day ${regular['all maxed']}`);
+  const casual = playAll(PLAYERS['casual (3 wins a day)']);
+  assert.ok(casual['all housed'] <= 60 && casual['all maxed'] <= 60, 'a casual player can finish in two months');
 });
 
 test('a win pays a leaf per tile, a loss 40%, and a continued level never pays twice', () => {
@@ -333,7 +336,7 @@ test('decorations survive a reload and a damaged save is repaired', () => {
   for (const { id } of VILLAGE.decorations.list) assert.ok(itemFor(`${id}_1`), id);
 });
 
-const stocked = (extra) => ({ ...newVillage(0), leaves: 2000, coins: 100000, paidUntil: 0, shops: { bakery: { level: 1 }, teahouse: { level: 3 }, dock: { level: 0 } }, ...extra });
+const stocked = (extra) => ({ ...newVillage(0), leaves: 20000, coins: 2000000, paidUntil: 0, shops: { bakery: { level: 1 }, teahouse: { level: 3 }, dock: { level: 0 } }, ...extra });
 const moveIn = (v, n) => {
   for (let i = 1; i <= n; i++) v = buyHouse(inviteResident(v), `resident_${i}`, centre, 0).village;
   return v;
@@ -342,11 +345,11 @@ const moveIn = (v, n) => {
 test('leaves bring residents home one at a time, in order', () => {
   assert.equal(inviteResident(stocked({ leaves: 39 })).residents.arrived, 0);
   let v = inviteResident(stocked());
-  assert.equal(v.leaves, 1960);
+  assert.equal(v.leaves, 20000 - VILLAGE.residents[0].leaves);
   assert.ok(presentItems(v).includes('guest_1'));
   for (let i = 0; i < 10; i++) v = inviteResident(v);
   assert.equal(v.residents.arrived, VILLAGE.residents.length);
-  assert.equal(v.leaves, 2000 - 900);
+  assert.equal(v.leaves, 20000 - VILLAGE.residents.reduce((sum, r) => sum + r.leaves, 0));
   assert.equal(nextResident(v), null);
 });
 

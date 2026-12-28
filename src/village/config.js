@@ -17,11 +17,11 @@ export const VILLAGE = {
   // buy their house (`art` is its picture), and then they can take a job.
   residents: [
     { id: 'resident_1', leaves: 40, house: 500, art: 'house_1' },
-    { id: 'resident_2', leaves: 70, house: 1500, art: 'house_2' },
-    { id: 'resident_3', leaves: 110, house: 4000, art: 'house_3' },
-    { id: 'resident_4', leaves: 160, house: 10000, art: 'house_1' },
-    { id: 'resident_5', leaves: 220, house: 20000, art: 'house_2' },
-    { id: 'resident_6', leaves: 300, house: 40000, art: 'house_3' },
+    { id: 'resident_2', leaves: 150, house: 3000, art: 'house_2' },
+    { id: 'resident_3', leaves: 500, house: 20000, art: 'house_3' },
+    { id: 'resident_4', leaves: 1200, house: 100000, art: 'house_1' },
+    { id: 'resident_5', leaves: 2400, house: 300000, art: 'house_2' },
+    { id: 'resident_6', leaves: 4000, house: 600000, art: 'house_3' },
   ],
 
   // A shop's jobs grow with its level: the first entry that the level reaches.
@@ -29,8 +29,9 @@ export const VILLAGE = {
 
   // In screen order. `levels[0]` is shop level 1; `upgradeCost` is the coins to
   // reach that level (level 1 is bought with `unlockLeaves` instead).
-  // Tuned with scripts/simulate-village.js: first upgrade inside 2 minutes,
-  // bakery level 5 after about 2 days.
+  // Tuned with scripts/simulate-village.js: first upgrade inside 2 minutes, and
+  // for someone winning 8 levels a day, everyone home after about two weeks and
+  // the shops finished after about two and a half.
   shops: [
     {
       id: 'bakery',
@@ -40,32 +41,32 @@ export const VILLAGE = {
         { coinsPerMinute: 10 },
         { coinsPerMinute: 15, upgradeCost: 15 },
         { coinsPerMinute: 22, upgradeCost: 120 },
-        { coinsPerMinute: 32, upgradeCost: 4000 },
-        { coinsPerMinute: 45, upgradeCost: 100000 },
+        { coinsPerMinute: 32, upgradeCost: 30000 },
+        { coinsPerMinute: 45, upgradeCost: 800000 },
       ],
     },
     {
       id: 'teahouse',
       floodling: 'tea',
-      unlockLeaves: 250,
+      unlockLeaves: 600,
       levels: [
         { coinsPerMinute: 20 },
-        { coinsPerMinute: 30, upgradeCost: 1200 },
-        { coinsPerMinute: 44, upgradeCost: 5000 },
-        { coinsPerMinute: 64, upgradeCost: 20000 },
-        { coinsPerMinute: 90, upgradeCost: 80000 },
+        { coinsPerMinute: 30, upgradeCost: 3000 },
+        { coinsPerMinute: 44, upgradeCost: 20000 },
+        { coinsPerMinute: 64, upgradeCost: 200000 },
+        { coinsPerMinute: 90, upgradeCost: 1500000 },
       ],
     },
     {
       id: 'dock',
       floodling: 'boat',
-      unlockLeaves: 700,
+      unlockLeaves: 2000,
       levels: [
         { coinsPerMinute: 40 },
-        { coinsPerMinute: 60, upgradeCost: 4000 },
-        { coinsPerMinute: 88, upgradeCost: 16000 },
-        { coinsPerMinute: 128, upgradeCost: 60000 },
-        { coinsPerMinute: 180, upgradeCost: 180000 },
+        { coinsPerMinute: 60, upgradeCost: 10000 },
+        { coinsPerMinute: 88, upgradeCost: 60000 },
+        { coinsPerMinute: 128, upgradeCost: 500000 },
+        { coinsPerMinute: 180, upgradeCost: 3000000 },
       ],
     },
   ],

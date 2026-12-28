@@ -166,7 +166,7 @@ export default function HomeScreen({
               <Text style={styles.playIcon} allowFontScaling={false}>▶</Text>
             </View>
             <View style={styles.playLabels}>
-              <Text style={styles.playText} maxFontSizeMultiplier={1.2}>{t('home.playLevel')}</Text>
+              <Text style={styles.playText} maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit>{t('home.playLevel')}</Text>
               <Text style={styles.playSubtext} maxFontSizeMultiplier={1.2}>⭐ {t('common.levelN', { n: levelsProgress.level })}</Text>
             </View>
           </TouchableOpacity>

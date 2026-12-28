@@ -24,16 +24,22 @@ Turn the village from one fixed picture into a place players build and arrange: 
 
 ## Prices
 
-These are starting figures, to be tuned with the village simulator before release.
+Tuned with the village simulator (`node scripts/simulate-village.js`).
 
 **Residents** (in leaves), one at a time in this order:
 
 | Resident | 1 | 2 | 3 | 4 | 5 | 6 |
 |---|---|---|---|---|---|---|
-| Leaves | 40 | 70 | 110 | 160 | 220 | 300 |
-| Their house (coins) | 500 | 1,500 | 4,000 | 10,000 | 20,000 | 40,000 |
+| Leaves | 40 | 150 | 500 | 1,200 | 2,400 | 4,000 |
+| Their house (coins) | 500 | 3,000 | 20,000 | 100,000 | 300,000 | 600,000 |
 
-That is 900 leaves in total. In simulation a level win pays about 30 leaves early on and about 100 by levels 15 to 20.
+**Shops:** the tea house unlocks for 600 leaves and the boat dock for 2,000.
+
+| Upgrade to level (coins) | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|
+| Bakery | 15 | 120 | 30,000 | 800,000 |
+| Tea house | 3,000 | 20,000 | 200,000 | 1,500,000 |
+| Boat dock | 10,000 | 60,000 | 500,000 | 3,000,000 |
 
 The three Floodlings you already have can work from the start and need no house.
 
@@ -50,7 +56,7 @@ The three Floodlings you already have can work from the start and need no house.
 | Picnic table | 3,500 |
 | Fountain | 8,000 |
 
-Shop unlocks and upgrades keep their current prices. Nothing is sold for real money, and no new SDK or paid service is needed.
+Nothing is sold for real money, and no new SDK or paid service is needed.
 
 ## Art list
 
