@@ -2,6 +2,9 @@
 // where each thing stands on it. Plain functions, so they run under Node.
 // Distances are in world units; the screen scales the whole field.
 
+import { VILLAGE } from './config.js';
+import { accrue } from './logic.js';
+
 export const WORLD = {
   width: 1000,
   height: 1600,
@@ -28,6 +31,17 @@ export const ITEMS = {
   fountain: { kind: 'wish', cells: 1, at: [720, 480], art: 150 },
   picnic: { kind: 'wish', cells: 1, at: [600, 1000], art: 140 },
 };
+
+// Picture size of each decoration the player can buy.
+const DECOR_ART = { flowers: 130, fence: 120, tree: 190, lantern: 130, bench: 130, mailbox: 110, picnic: 140, fountain: 150 };
+
+// An item's description. Bought decorations are numbered by kind ("bench_2").
+export function itemFor(id) {
+  if (ITEMS[id]) return ITEMS[id];
+  const kind = id.slice(0, id.lastIndexOf('_'));
+  if (!DECOR_ART[kind]) return null;
+  return { kind: 'decor', cells: 1, at: [WORLD.width / 2, WORLD.height / 2], art: DECOR_ART[kind], picture: kind };
+}
 
 const halfW = WORLD.cellW / 2;
 const halfH = WORLD.cellH / 2;
@@ -61,9 +75,9 @@ const overlap = (a, n, b, m) => a[0] < b[0] + m && b[0] < a[0] + n && a[1] < b[1
 
 // Whether `id` can stand at `cell` among the already placed `positions`.
 export function fits(positions, id, cell) {
-  const n = ITEMS[id].cells;
+  const n = itemFor(id).cells;
   return inField(cell, n)
-    && Object.entries(positions).every(([other, at]) => other === id || !overlap(cell, n, at, ITEMS[other].cells));
+    && Object.entries(positions).every(([other, at]) => other === id || !overlap(cell, n, at, itemFor(other).cells));
 }
 
 // The free cell closest to `want`.
@@ -80,10 +94,21 @@ function nearestFree(positions, id, want) {
   return want;
 }
 
-// What's on the field now: the shops and trees always, a wish once its villager
-// has arrived.
+// Every decoration of one kind the player owns, the free starting ones included.
+export function ownedDecor(village, kind) {
+  const starters = Object.keys(ITEMS).filter(id => ITEMS[id].kind === 'decor' && ITEMS[id].picture === kind);
+  const bought = Array.from({ length: village.decor.bought[kind] ?? 0 }, (_, i) => `${kind}_${i + 1}`);
+  return [...starters, ...bought];
+}
+
+export const storedDecor = (village, kind) => ownedDecor(village, kind).filter(id => village.decor.stored.includes(id));
+
+// What's on the field now: the shops, decorations that aren't put away, and a
+// wish once its villager has arrived.
 export function presentItems(village, waiting = []) {
-  return Object.keys(ITEMS).filter(id => ITEMS[id].kind !== 'wish' || village.wishes.built[id] || waiting.includes(id));
+  const fixed = Object.keys(ITEMS).filter(id => ITEMS[id].kind !== 'wish' || village.wishes.built[id] || waiting.includes(id));
+  const bought = Object.keys(DECOR_ART).flatMap(kind => ownedDecor(village, kind).filter(id => !ITEMS[id]));
+  return [...fixed, ...bought].filter(id => !village.decor.stored.includes(id));
 }
 
 const isCell = (c) => Array.isArray(c) && c.length === 2 && c.every(Number.isInteger);
@@ -98,7 +123,7 @@ export function placeItems(ids, saved = {}) {
     else rest.push(id);
   }
   for (const id of rest) {
-    const { at, cells } = ITEMS[id];
+    const { at, cells } = itemFor(id);
     positions[id] = nearestFree(positions, id, cellNear(at[0], at[1], cells));
   }
   return positions;
@@ -108,4 +133,42 @@ export function placeItems(ids, saved = {}) {
 export function moveItem(village, ids, id, cell) {
   if (!ids.includes(id) || !fits(placeItems(ids, village.layout), id, cell)) return village;
   return { ...village, layout: { ...village.layout, [id]: cell } };
+}
+
+// Stands `id` on the free spot nearest to the world point `near`, or returns
+// null if the field has no room.
+function setDown(village, id, waiting, near) {
+  const positions = placeItems(presentItems(village, waiting).filter(x => x !== id), village.layout);
+  const { cells } = itemFor(id);
+  const cell = nearestFree(positions, id, cellNear(near[0], near[1], cells));
+  return fits(positions, id, cell) ? { ...village, layout: { ...village.layout, [id]: cell } } : null;
+}
+
+// Buys a decoration and stands it near `near`. `id` is null if it wasn't bought.
+export function buyDecor(village, kind, waiting, near, now) {
+  const paid = accrue(village, now);
+  const item = VILLAGE.decorations.list.find(d => d.id === kind);
+  if (!item || paid.coins < item.cost || ownedDecor(paid, kind).length >= VILLAGE.decorations.max) return { village: paid, id: null };
+  const n = (paid.decor.bought[kind] ?? 0) + 1;
+  const id = `${kind}_${n}`;
+  const next = { ...paid, coins: paid.coins - item.cost, decor: { ...paid.decor, bought: { ...paid.decor.bought, [kind]: n } } };
+  const placed = setDown(next, id, waiting, near);
+  return placed ? { village: placed, id } : { village: paid, id: null };
+}
+
+// Brings a put-away decoration back, free.
+export function unstoreDecor(village, kind, waiting, near) {
+  const id = storedDecor(village, kind)[0];
+  if (!id) return { village, id: null };
+  const next = { ...village, decor: { ...village.decor, stored: village.decor.stored.filter(x => x !== id) } };
+  const placed = setDown(next, id, waiting, near);
+  return placed ? { village: placed, id } : { village, id: null };
+}
+
+export const canStore = (id) => itemFor(id)?.kind === 'decor';
+
+export function storeDecor(village, id) {
+  if (!canStore(id) || !presentItems(village).includes(id)) return village;
+  const { [id]: gone, ...layout } = village.layout;
+  return { ...village, layout, decor: { ...village.decor, stored: [...village.decor.stored, id] } };
 }

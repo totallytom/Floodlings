@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { accrue, arriveWishes, assignFloodling, buyNext, collectPending, comeBack, grantWish, isVillageUnlocked, restyleWish, startBoost, waitingWishes } from '../village/logic';
-import { moveItem, presentItems } from '../village/grid';
+import { buyDecor, moveItem, presentItems, storeDecor, unstoreDecor } from '../village/grid';
 import { loadVillage, VILLAGE_KEY } from '../village/store';
 
 // Income since the last visit, and any villagers who have turned up since.
 const returned = (village) => arriveWishes(comeBack(village, Date.now()), Date.now());
+
+const waiting = (village) => waitingWishes(village).map(w => w.id);
 
 // The village's state and save. `completedLevels` is null until the level
 // progress has been read; loading waits for it so veterans' starting coins are
@@ -116,7 +118,33 @@ export function useVillage({ completedLevels }) {
 
   // Puts a shop or decoration on another spot.
   const move = useCallback((id, cell) => {
-    update(v => moveItem(v, presentItems(v, waitingWishes(v).map(w => w.id)), id, cell));
+    update(v => moveItem(v, presentItems(v, waiting(v)), id, cell));
+  }, [update]);
+
+  // Buys a decoration and stands it near a point on the field. Returns the new
+  // item's id, or null if it wasn't bought.
+  const buyDecoration = useCallback((kind, near) => {
+    let id = null;
+    update(v => {
+      const result = buyDecor(v, kind, waiting(v), near, Date.now());
+      id = result.id;
+      return id ? result.village : v;
+    });
+    return id;
+  }, [update]);
+
+  const takeOut = useCallback((kind, near) => {
+    let id = null;
+    update(v => {
+      const result = unstoreDecor(v, kind, waiting(v), near);
+      id = result.id;
+      return result.village;
+    });
+    return id;
+  }, [update]);
+
+  const putAway = useCallback((id) => {
+    update(v => storeDecor(v, id));
   }, [update]);
 
   // Returns the coins collected (0 if there was nothing left to collect).
@@ -151,5 +179,5 @@ export function useVillage({ completedLevels }) {
   // Once opened it stays open, even after "Start over".
   const unlocked = village?.opened === true || isVillageUnlocked(completedLevels);
 
-  return { village, failed, unlocked, markOpened, collect, buy, addLeaves, assign, claimPending, boost, devGrant, devNextDay, grant, restyle, move };
+  return { village, failed, unlocked, markOpened, collect, buy, addLeaves, assign, claimPending, boost, devGrant, devNextDay, grant, restyle, move, buyDecoration, takeOut, putAway };
 }

@@ -35,6 +35,7 @@ export function newVillage(completedLevels = 0) {
     shops: Object.fromEntries(VILLAGE.shops.map(s => [s.id, { level: 0 }])),
     wishes: cleanWishes(),
     layout: {}, // where the player has put things: id -> grid cell
+    decor: cleanDecor(),
   };
 }
 
@@ -53,6 +54,14 @@ function cleanWishes(saved) {
     lastDay: Number.isFinite(saved?.lastDay) ? saved.lastDay : null,
     built,
   };
+}
+
+// `bought` counts decorations by kind, `stored` lists the ones put away.
+function cleanDecor(saved) {
+  const bought = {};
+  for (const [kind, n] of Object.entries(saved?.bought ?? {})) bought[kind] = Math.floor(count(n));
+  const stored = Array.isArray(saved?.stored) ? saved.stored.filter(x => typeof x === 'string') : [];
+  return { ...saved, bought, stored: [...new Set(stored)] };
 }
 
 // Repairs a loaded save without dropping anything: fields this build doesn't
@@ -84,6 +93,7 @@ export function cleanVillage(saved) {
     floodlings,
     shops,
     wishes: cleanWishes(saved.wishes),
+    decor: cleanDecor(saved.decor),
     // Spots are checked when they're drawn (see grid.js).
     layout: saved.layout && typeof saved.layout === 'object' ? { ...saved.layout } : {},
   };

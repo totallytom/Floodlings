@@ -269,6 +269,13 @@ export default function App() {
             onDevNextDay={village.devNextDay}
             onRestyle={village.restyle}
             onMove={village.move}
+            onPutAway={village.putAway}
+            onTakeOut={village.takeOut}
+            onBuyDecor={(kind, near) => {
+              const id = village.buyDecoration(kind, near);
+              if (id) track.decorBought(kind);
+              return id;
+            }}
             onGrantWish={(wishId, style) => {
               const { granted, reward } = village.grant(wishId, style);
               if (granted) track.wishFulfilled(wishId);

@@ -80,6 +80,21 @@ export const VILLAGE = {
   // earns this much more (0.5 = +50%).
   floodlings: ['baker', 'tea', 'boat'],
   floodlingBonus: 0.5,
+  // Decorations, bought with coins. `max` is how many of one kind a player can
+  // own, so the field can't be filled up or slowed down.
+  decorations: {
+    max: 20,
+    list: [
+      { id: 'flowers', cost: 200 },
+      { id: 'fence', cost: 100 },
+      { id: 'tree', cost: 500 },
+      { id: 'lantern', cost: 800 },
+      { id: 'bench', cost: 1500 },
+      { id: 'mailbox', cost: 2000 },
+      { id: 'picnic', cost: 3500 },
+      { id: 'fountain', cost: 8000 },
+    ],
+  },
   offlineCapHours: 8,
   // Away for less than this and the coins are simply added, with no
   // "Welcome back" screen.

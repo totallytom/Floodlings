@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { VILLAGE } from '../village/config';
 import { accrue, boostLeftMs, incomePerMinute, waitingWishes } from '../village/logic';
-import { placeItems, presentItems } from '../village/grid';
+import { canStore, placeItems, presentItems } from '../village/grid';
 import { ART } from '../village/art';
 import { t } from '../i18n';
 import { track } from '../analytics';
@@ -12,7 +12,8 @@ import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 import WelcomeBack from '../components/village/WelcomeBack';
 import FloodlingPicker from '../components/village/FloodlingPicker';
 import WishPanel from '../components/village/WishPanel';
-import Field from '../components/village/Field';
+import Field, { viewCentre } from '../components/village/Field';
+import DecorPanel from '../components/village/DecorPanel';
 import ShopPanel from '../components/village/ShopPanel';
 
 function Counter({ styles, icon, value, label }) {
@@ -35,7 +36,7 @@ function rewardText(reward) {
     .join(' ');
 }
 
-export default function VillageScreen({ village, failed, menu, onShown, onCollect, onBuy, canBuy, onAssign, onClaim, onDevGrant, onDevNextDay, onGrantWish, onRestyle, onMove, adReady = false, onDoubleAd, onBoostAd }) {
+export default function VillageScreen({ village, failed, menu, onShown, onCollect, onBuy, canBuy, onAssign, onClaim, onDevGrant, onDevNextDay, onGrantWish, onRestyle, onMove, onBuyDecor, onTakeOut, onPutAway, adReady = false, onDoubleAd, onBoostAd }) {
   const styles = useMemo(createStyles, []);
 
   const win = useWindowDimensions();
@@ -79,6 +80,12 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
 
   // Arrange mode: items can be dragged, and the menu and Play step aside.
   const [arranging, setArranging] = useState(false);
+  // The item last touched while arranging.
+  const [selected, setSelected] = useState(null);
+  useEffect(() => { if (!arranging) setSelected(null); }, [arranging]);
+
+  // Whether the decoration shop is open.
+  const [decorating, setDecorating] = useState(false);
 
   // The shop whose panel is open.
   const [shopOpen, setShopOpen] = useState(null);
@@ -109,7 +116,7 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
 
   const announce = (reward) => {
     if (!reward) return;
-    const text = rewardText(reward);
+    const text = `🎁 ${rewardText(reward)}`;
     setNotice(text);
     AccessibilityInfo.announceForAccessibility(text);
   };
@@ -140,12 +147,13 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
       if (wishing) setWishing(null);
       else if (staffing) setStaffing(null);
       else if (shopOpen) setShopOpen(null);
+      else if (decorating) setDecorating(false);
       else if (arranging) setArranging(false);
       else return false;
       return true;
     });
     return () => sub.remove();
-  }, [staffing, wishing, shopOpen, arranging]);
+  }, [staffing, wishing, shopOpen, decorating, arranging]);
 
   const waiting = village ? waitingWishes(village).map(w => w.id) : [];
   const ids = village ? presentItems(village, waiting) : [];
@@ -159,6 +167,26 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
+  // A new or returning decoration lands in the middle of the view, selected and
+  // ready to drag.
+  const bringOut = (id) => {
+    if (!id) {
+      setNotice(t('village.fieldFull'));
+      return;
+    }
+    setDecorating(false);
+    setArranging(true);
+    setSelected(id);
+    setNow(Date.now());
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  };
+
+  const putAway = () => {
+    onPutAway(selected);
+    setSelected(null);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  };
+
   return (
     <View style={styles.background} onLayout={(e) => setArea(e.nativeEvent.layout)}>
       <Field
@@ -166,6 +194,8 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
         positions={positions}
         waiting={waiting}
         arranging={arranging}
+        selected={selected}
+        onSelect={setSelected}
         width={width}
         height={height}
         onShop={setShopOpen}
@@ -193,9 +223,20 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
         </TouchableOpacity>
       )}
 
+      {village && (
+        <TouchableOpacity style={[styles.arrangeBtn, { top: insets.top + 108 }]} onPress={() => setDecorating(true)} accessibilityRole="button">
+          <Text style={styles.buyText} maxFontSizeMultiplier={1.2}>🌷 {t('village.decorate')}</Text>
+        </TouchableOpacity>
+      )}
+
       {arranging && (
-        <View style={[styles.footer, { bottom: insets.bottom + 16 }]} pointerEvents="none">
-          <View style={styles.heading}>
+        <View style={[styles.footer, { bottom: insets.bottom + 16 }]} pointerEvents="box-none">
+          {selected && canStore(selected) && positions[selected] && (
+            <TouchableOpacity style={styles.boostBtn} onPress={putAway} accessibilityRole="button">
+              <Text style={styles.buyText}>📦 {t('village.putAway')}</Text>
+            </TouchableOpacity>
+          )}
+          <View style={styles.heading} pointerEvents="none">
             <Text style={styles.story}>{t('village.arrangeHint')}</Text>
           </View>
         </View>
@@ -233,6 +274,15 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
 
       {!arranging && menu}
 
+      {decorating && village && (
+        <DecorPanel
+          village={shown}
+          onBuy={(kind) => bringOut(onBuyDecor(kind, viewCentre(width, height)))}
+          onPlace={(kind) => bringOut(onTakeOut(kind, viewCentre(width, height)))}
+          onClose={() => setDecorating(false)}
+        />
+      )}
+
       {shopOpen && !staffing && village && (
         <ShopPanel village={shown} shopId={shopOpen} canBuy={canBuy} onBuy={buy} onStaff={setStaffing} onClose={() => setShopOpen(null)} />
       )}
@@ -249,7 +299,7 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
 
       {notice && (
         <View style={[styles.notice, { top: insets.top + 64 }]} pointerEvents="none">
-          <Text style={styles.noticeText}>🎁 {notice}</Text>
+          <Text style={styles.noticeText}>{notice}</Text>
         </View>
       )}
     </View>

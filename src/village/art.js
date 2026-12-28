@@ -24,6 +24,12 @@ export const ART = {
   tree: require('../../assets/village/tree.png'),
   lantern: require('../../assets/village/lantern.png'),
   flowers: require('../../assets/village/flowers.png'),
+  // Placeholders: replace the PNG of the same name with final art.
+  fence: require('../../assets/village/fence.png'),
+  bench: require('../../assets/village/bench.png'),
+  mailbox: require('../../assets/village/mailbox.png'),
+  picnic: require('../../assets/village/picnic.png'),
+  fountain: require('../../assets/village/fountain.png'),
   lantern_a: require('../../assets/village/lantern_a.png'),
   lantern_b: require('../../assets/village/lantern_b.png'),
   flowerbed_a: require('../../assets/village/flowerbed_a.png'),

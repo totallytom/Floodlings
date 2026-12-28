@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { VILLAGE } from '../src/village/config.js';
 import { arriveWishes, grantWish, restyleCost, restyleWish, waitingWishes, accrue, assignFloodling, boostLeftMs, startBoost, buyNext, cleanVillage, collectPending, comeBack, floodlingAt, incomePerMinute, isVillageUnlocked, leavesDue, newVillage, nextPurchase, shopArtName, startingCoins } from '../src/village/logic.js';
 import { PROFILES, simulate } from './simulate-village.js';
-import { ITEMS, WORLD, cellNear, fits, footprint, inField, moveItem, placeItems, presentItems } from '../src/village/grid.js';
+import { buyDecor, itemFor, ownedDecor, storeDecor, storedDecor, unstoreDecor, ITEMS, WORLD, cellNear, fits, footprint, inField, moveItem, placeItems, presentItems } from '../src/village/grid.js';
 import { loadVillage, VILLAGE_KEY, VILLAGE_BACKUP_KEY } from '../src/village/store.js';
 
 function fakeStorage(initial = {}, { failRead = false, failWrite = false } = {}) {
@@ -283,6 +283,7 @@ test('a version 1 save keeps everything and gains empty wishes', async () => {
   for (const key of ['leaves', 'coins', 'pending', 'floodlings', 'shops']) assert.deepEqual(village[key], old[key]);
   assert.deepEqual(village.wishes, { arrived: 0, lastDay: null, built: {} });
   assert.deepEqual(village.layout, {});
+  assert.deepEqual(village.decor, { bought: {}, stored: [] });
 });
 
 test('saved wishes come back, and damaged ones are repaired', () => {
@@ -343,4 +344,64 @@ test('saved spots survive a reload, and damaged ones are ignored', () => {
   const back = cleanVillage(JSON.parse(JSON.stringify(v)));
   assert.deepEqual(back.layout, v.layout);
   assert.ok(noOverlap(placeItems(presentItems(back), back.layout)));
+});
+
+const loaded = (coins = 100000) => ({ ...newVillage(0), coins });
+const centre = [500, 800];
+
+test('buying a decoration costs coins and stands it on a free spot', () => {
+  const first = buyDecor(loaded(1000), 'flowers', [], centre, 0);
+  assert.equal(first.id, 'flowers_1');
+  assert.equal(first.village.coins, 800);
+  const second = buyDecor(first.village, 'flowers', [], centre, 0);
+  assert.equal(second.id, 'flowers_2');
+  const ids = presentItems(second.village);
+  assert.ok(ids.includes('flowers_1') && ids.includes('flowers_2'));
+  const positions = placeItems(ids, second.village.layout);
+  assert.deepEqual(positions.flowers_1, first.village.layout.flowers_1);
+  assert.notDeepEqual(positions.flowers_2, positions.flowers_1);
+  for (const id of ids) assert.ok(fits(positions, id, positions[id]), id);
+});
+
+test('nothing is bought without the coins, past the limit, or unknown', () => {
+  const poor = loaded(99);
+  assert.equal(buyDecor(poor, 'fence', [], centre, 0).id, null);
+  assert.equal(buyDecor(loaded(), 'castle', [], centre, 0).id, null);
+  let v = loaded();
+  for (let i = 0; i < 17; i++) v = buyDecor(v, 'tree', [], centre, 0).village;
+  assert.equal(ownedDecor(v, 'tree').length, VILLAGE.decorations.max); // 3 free + 17
+  const over = buyDecor(v, 'tree', [], centre, 0);
+  assert.equal(over.id, null);
+  assert.equal(over.village.coins, v.coins);
+});
+
+test('a decoration can be put away and placed again for free', () => {
+  const bought = buyDecor(loaded(2000), 'bench', [], centre, 0).village;
+  const away = storeDecor(storeDecor(bought, 'bench_1'), 'tree1');
+  assert.deepEqual(storedDecor(away, 'bench'), ['bench_1']);
+  assert.deepEqual(storedDecor(away, 'tree'), ['tree1']);
+  assert.ok(!presentItems(away).includes('bench_1') && !presentItems(away).includes('tree1'));
+  assert.equal(away.layout.bench_1, undefined);
+  const back = unstoreDecor(away, 'bench', [], centre);
+  assert.equal(back.id, 'bench_1');
+  assert.equal(back.village.coins, away.coins);
+  assert.ok(presentItems(back.village).includes('bench_1'));
+  assert.equal(unstoreDecor(back.village, 'bench', [], centre).id, null);
+});
+
+test('shops and wishes cannot be put away', () => {
+  const v = loaded();
+  assert.equal(storeDecor(v, 'bakery'), v);
+  assert.equal(storeDecor(v, 'lantern'), v);
+  assert.equal(storeDecor(v, 'bench_9'), v);
+});
+
+test('decorations survive a reload and a damaged save is repaired', () => {
+  const v = storeDecor(buyDecor(loaded(), 'fountain', [], centre, 0).village, 'tree2');
+  const back = cleanVillage(JSON.parse(JSON.stringify(v)));
+  assert.deepEqual(back.decor, v.decor);
+  assert.deepEqual(back.layout, v.layout);
+  const bad = cleanVillage({ ...v, decor: { bought: { flowers: 'many' }, stored: 'all' } });
+  assert.deepEqual(bad.decor, { bought: { flowers: 0 }, stored: [] });
+  for (const { id } of VILLAGE.decorations.list) assert.ok(itemFor(`${id}_1`), id);
 });

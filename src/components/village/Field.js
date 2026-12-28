@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Shimmer, Smoke, FloatingCoin } from './Effects';
 import { floodlingAt, nextPurchase, shopArtName } from '../../village/logic';
-import { ITEMS, WORLD, cellNear, fits, footprint } from '../../village/grid';
+import { WORLD, cellNear, fits, footprint, itemFor } from '../../village/grid';
 import { ART, villagerArt } from '../../village/art';
 import { t } from '../../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
@@ -15,11 +15,17 @@ const RIVER = [[90, 1520], [260, 1470], [430, 1540], [590, 1485], [760, 1550], [
 // Where the view was left, so coming back from a level doesn't move it.
 let savedCamera = null;
 
+// The world point in the middle of the view.
+export function viewCentre(width, height) {
+  const c = savedCamera;
+  return c ? [(width / 2 - c.x) / c.zoom, (height / 2 - c.y) / c.zoom] : [WORLD.width / 2, WORLD.height / 2];
+}
+
 // The square a picture is drawn in: standing on its footprint.
 function pictureBox(id, cell) {
-  const { cells, art } = ITEMS[id];
+  const { cells, art, kind } = itemFor(id);
   const f = footprint(cell, cells);
-  return { left: f.x - art / 2, top: f.bottom - art * (ITEMS[id].kind === 'shop' ? 0.86 : 0.85), width: art, height: art };
+  return { left: f.x - art / 2, top: f.bottom - art * (kind === 'shop' ? 0.86 : 0.85), width: art, height: art };
 }
 
 // A diamond covering a footprint: a square turned 45 degrees and squashed.
@@ -50,7 +56,7 @@ const GridLines = React.memo(function GridLines() {
 });
 
 function Item({ id, cell, village, waiting, arranging, coinDelay, onShop, onWish }) {
-  const item = ITEMS[id];
+  const item = itemFor(id);
   const box = pictureBox(id, cell);
   if (item.kind === 'decor') {
     return <Image source={ART[item.picture]} style={[styles.abs, box]} resizeMode="contain" />;
@@ -115,7 +121,7 @@ function Item({ id, cell, village, waiting, arranging, coinDelay, onShop, onWish
   );
 }
 
-export default function Field({ village, positions, waiting, arranging, width, height, onShop, onWish, onMove }) {
+export default function Field({ village, positions, waiting, arranging, selected, width, height, onShop, onWish, onMove, onSelect }) {
   const minZoom = Math.max(width / WORLD.width, height / WORLD.height);
   const maxZoom = Math.max(MAX_ZOOM, minZoom);
   // The camera: a world point p is on screen at p * zoom + (x, y).
@@ -147,7 +153,7 @@ export default function Field({ village, positions, waiting, arranging, width, h
 
   // The handlers are created once; this is what they read.
   const live = useRef(null);
-  live.current = { arranging, positions, onMove, clamp };
+  live.current = { arranging, positions, onMove, onSelect, clamp };
 
   const responder = useMemo(() => {
     let base = null; // where the current finger (or pair) started
@@ -161,7 +167,7 @@ export default function Field({ village, positions, waiting, arranging, width, h
     const toWorld = (p) => ({ x: (p.x - camera.current.x) / camera.current.zoom, y: (p.y - camera.current.y) / camera.current.zoom });
     // The front-most item whose picture is under the finger.
     const itemAt = (point) => Object.entries(live.current.positions)
-      .map(([id, cell]) => ({ id, cell, box: pictureBox(id, cell), bottom: footprint(cell, ITEMS[id].cells).bottom }))
+      .map(([id, cell]) => ({ id, cell, box: pictureBox(id, cell), bottom: footprint(cell, itemFor(id).cells).bottom }))
       .sort((a, b) => b.bottom - a.bottom)
       .find(({ box }) => point.x > box.left + box.width * 0.2 && point.x < box.left + box.width * 0.8
         && point.y > box.top + box.height * 0.25 && point.y < box.top + box.height * 0.95);
@@ -171,8 +177,9 @@ export default function Field({ village, positions, waiting, arranging, width, h
       if (pick && p.count === 1 && live.current.arranging) {
         const point = toWorld(p);
         const hit = itemAt(point);
+        live.current.onSelect(hit?.id ?? null);
         if (!hit) return;
-        const f = footprint(hit.cell, ITEMS[hit.id].cells);
+        const f = footprint(hit.cell, itemFor(hit.id).cells);
         base.grab = { dx: point.x - f.x, dy: point.y - f.y };
         setDragging({ id: hit.id, cell: hit.cell, ok: true });
       }
@@ -187,7 +194,7 @@ export default function Field({ village, positions, waiting, arranging, width, h
       if (base.grab && dragRef.current) {
         const { id, cell } = dragRef.current;
         const point = toWorld(p);
-        const next = cellNear(point.x - base.grab.dx, point.y - base.grab.dy, ITEMS[id].cells);
+        const next = cellNear(point.x - base.grab.dx, point.y - base.grab.dy, itemFor(id).cells);
         if (next[0] !== cell[0] || next[1] !== cell[1]) setDragging({ id, cell: next, ok: fits(live.current.positions, id, next) });
         return;
       }
@@ -219,7 +226,7 @@ export default function Field({ village, positions, waiting, arranging, width, h
   // Back to front, with the item being moved on top.
   const order = Object.entries(positions)
     .map(([id, cell]) => [id, drag?.id === id ? drag.cell : cell])
-    .sort((a, b) => (a[0] === drag?.id) - (b[0] === drag?.id) || footprint(a[1], ITEMS[a[0]].cells).bottom - footprint(b[1], ITEMS[b[0]].cells).bottom);
+    .sort((a, b) => (a[0] === drag?.id) - (b[0] === drag?.id) || footprint(a[1], itemFor(a[0]).cells).bottom - footprint(b[1], itemFor(b[0]).cells).bottom);
   let shops = 0;
 
   return (
@@ -235,9 +242,9 @@ export default function Field({ village, positions, waiting, arranging, width, h
         <Shimmer points={RIVER} />
         {arranging && <GridLines />}
         {arranging && Object.entries(positions).map(([id, cell]) => (
-          drag?.id === id ? null : <Diamond key={id} cell={cell} cells={ITEMS[id].cells} style={styles.taken} />
+          drag?.id === id ? null : <Diamond key={id} cell={cell} cells={itemFor(id).cells} style={id === selected ? styles.picked : styles.taken} />
         ))}
-        {drag && <Diamond cell={drag.cell} cells={ITEMS[drag.id].cells} style={drag.ok ? styles.free : styles.blocked} />}
+        {drag && <Diamond cell={drag.cell} cells={itemFor(drag.id).cells} style={drag.ok ? styles.free : styles.blocked} />}
         {village && order.map(([id, cell]) => (
           <Item
             key={id}
@@ -246,7 +253,7 @@ export default function Field({ village, positions, waiting, arranging, width, h
             village={village}
             waiting={waiting.includes(id)}
             arranging={arranging}
-            coinDelay={ITEMS[id].kind === 'shop' ? shops++ * 1200 : 0}
+            coinDelay={itemFor(id).kind === 'shop' ? shops++ * 1200 : 0}
             onShop={onShop}
             onWish={onWish}
           />
@@ -267,6 +274,7 @@ const styles = StyleSheet.create({
   lines: { position: 'absolute', left: 0, right: 0, top: 0, height: WORLD.riverTop, overflow: 'hidden' },
   line: { position: 'absolute', height: 2, backgroundColor: 'rgba(255, 255, 255, 0.35)' },
   taken: { backgroundColor: 'rgba(255, 255, 255, 0.28)' },
+  picked: { backgroundColor: 'rgba(255, 211, 107, 0.85)' },
   free: { backgroundColor: 'rgba(70, 200, 80, 0.6)' },
   blocked: { backgroundColor: 'rgba(220, 70, 50, 0.65)' },
   neighbour: { position: 'absolute', right: 0, bottom: 0, width: 46, height: 46 },
