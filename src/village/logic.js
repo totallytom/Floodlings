@@ -27,6 +27,7 @@ export function newVillage(completedLevels = 0) {
     opened: false,
     leaves: 0,
     coins: startingCoins(completedLevels),
+    paidUntil: null, // time (ms) income has been paid up to
     shops: Object.fromEntries(VILLAGE.shops.map(s => [s.id, { level: 0 }])),
   };
 }
@@ -45,6 +46,7 @@ export function cleanVillage(saved) {
     opened: saved.opened === true,
     leaves: Math.floor(count(saved.leaves)),
     coins: count(saved.coins),
+    paidUntil: count(saved.paidUntil) || null,
     shops,
   };
 }
@@ -54,4 +56,60 @@ export function cleanVillage(saved) {
 export function shopArtName(shopId, level) {
   if (level < 1) return null;
   return `${shopId}_${level >= 5 ? 5 : level >= 3 ? 3 : 1}`;
+}
+
+const shopConfig = (id) => VILLAGE.shops.find(s => s.id === id);
+
+export function shopIncome(shopId, level) {
+  return level >= 1 ? shopConfig(shopId).levels[level - 1].coinsPerMinute : 0;
+}
+
+export function incomePerMinute(village) {
+  return VILLAGE.shops.reduce((sum, s) => sum + shopIncome(s.id, village.shops[s.id].level), 0);
+}
+
+// Pays the income earned since the last payment, at the current rate, for at
+// most offlineCapHours. If the clock moved backwards nothing is paid and the
+// count restarts from the new time. Call it before anything changes the rate.
+export function accrue(village, now) {
+  const since = village.paidUntil ?? now;
+  const ms = Math.max(0, Math.min(now - since, VILLAGE.offlineCapHours * 3600000));
+  return { ...village, coins: village.coins + incomePerMinute(village) * (ms / 60000), paidUntil: now };
+}
+
+// What the player can buy next for a shop: unlocking it (paid in leaves), the
+// next upgrade (paid in coins), or null when it's at the top level.
+export function nextPurchase(village, shopId) {
+  const shop = shopConfig(shopId);
+  const level = village.shops[shopId].level;
+  if (level >= shop.levels.length) return null;
+  const next = level + 1;
+  const unlock = level === 0;
+  const currency = unlock ? 'leaves' : 'coins';
+  const cost = unlock ? shop.unlockLeaves : shop.levels[next - 1].upgradeCost;
+  return {
+    level: next,
+    unlock,
+    currency,
+    cost,
+    reward: VILLAGE.upgradeRewards[next] ?? null,
+    affordable: village[currency] >= cost,
+  };
+}
+
+// Buys it if the player can pay. `reward` is the boosters to add to the
+// inventory, if this level gives any.
+export function buyNext(village, shopId, now) {
+  const paid = accrue(village, now);
+  const next = nextPurchase(paid, shopId);
+  if (!next?.affordable) return { village: paid, bought: false, reward: null };
+  return {
+    village: {
+      ...paid,
+      [next.currency]: paid[next.currency] - next.cost,
+      shops: { ...paid.shops, [shopId]: { ...paid.shops[shopId], level: next.level } },
+    },
+    bought: true,
+    reward: next.reward,
+  };
 }

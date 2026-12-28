@@ -418,13 +418,19 @@ const strings = {
   'village.title': 'Dorf',
   'village.new': 'NEU',
   'village.story': 'Eine Flut hat das Dorf weggespült. Bauen wir es wieder auf!',
-  'village.needLeaves': '{n} Blätter',
   'village.leavesA11y': '{n} Blätter',
   'village.coinsA11y': '{n} Münzen',
   'village.loadError': 'Dein Dorf konnte nicht geladen werden. Bitte starte die App neu.',
   'village.shop.bakery': 'Bäckerei',
   'village.shop.teahouse': 'Teehaus',
   'village.shop.dock': 'Bootssteg',
+  'village.unlock': 'Freischalten',
+  'village.upgrade': 'Ausbauen',
+  'village.max': 'MAX. STUFE',
+  'village.perMin': '+{n}/Min.',
+  'village.boosterReward': '+{n} {name}!',
+  'village.unlockA11y': '{name} für {n} Blätter freischalten',
+  'village.upgradeA11y': '{name} für {n} Münzen auf Level {level} ausbauen',
 };
 
 export default { strings, animals };

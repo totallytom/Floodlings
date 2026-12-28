@@ -426,13 +426,19 @@ const strings = {
   'village.title': 'Aldea',
   'village.new': 'NUEVO',
   'village.story': 'Una riada arrasó la aldea. ¡Vamos a reconstruirla!',
-  'village.needLeaves': '{n} hojas',
   'village.leavesA11y': '{n} hojas',
   'village.coinsA11y': '{n} monedas',
   'village.loadError': 'No se pudo cargar tu aldea. Reinicia la app.',
   'village.shop.bakery': 'Panadería',
   'village.shop.teahouse': 'Casa de té',
   'village.shop.dock': 'Muelle',
+  'village.unlock': 'Abrir',
+  'village.upgrade': 'Mejorar',
+  'village.max': 'NIVEL MÁX.',
+  'village.perMin': '+{n}/min',
+  'village.boosterReward': '¡+{n} {name}!',
+  'village.unlockA11y': 'Abrir {name} por {n} hojas',
+  'village.upgradeA11y': 'Mejorar {name} al nivel {level} por {n} monedas',
 };
 
 export default { strings, animals };

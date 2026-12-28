@@ -417,13 +417,19 @@ const strings = {
   'village.title': 'むら',
   'village.new': 'NEW',
   'village.story': 'こうずいでむらが流されちゃった。みんなで建て直そう！',
-  'village.needLeaves': '葉っぱ{n}枚',
   'village.leavesA11y': '葉っぱ{n}枚',
   'village.coinsA11y': 'コイン{n}枚',
   'village.loadError': 'むらを読み込めませんでした。アプリを再起動してください。',
   'village.shop.bakery': 'パン屋',
   'village.shop.teahouse': 'お茶屋',
   'village.shop.dock': '船着き場',
+  'village.unlock': 'かいほう',
+  'village.upgrade': '強化',
+  'village.max': '最大レベル',
+  'village.perMin': '毎分+{n}',
+  'village.boosterReward': '{name} +{n}！',
+  'village.unlockA11y': '葉っぱ{n}枚で{name}を開く',
+  'village.upgradeA11y': 'コイン{n}枚で{name}をレベル{level}にする',
 };
 
 export default { strings, animals };

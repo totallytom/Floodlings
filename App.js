@@ -243,6 +243,14 @@ export default function App() {
             village={village.village}
             failed={village.failed}
             onShown={village.markOpened}
+            onCollect={village.collect}
+            onDevGrant={village.devGrant}
+            canBuy={rewards.loaded}
+            onBuy={(shopId) => {
+              const reward = village.buy(shopId);
+              if (reward) rewards.grant(reward);
+              return reward;
+            }}
             onBack={() => setVillageOpen(false)}
           />
         )}

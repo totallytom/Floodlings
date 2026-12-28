@@ -1,8 +1,7 @@
 // Every village number lives here: costs, income, rewards and limits.
 //
-// Stage 1 uses only the unlock level and the starting coins. The shop, leaf,
-// offline and boost numbers are a first draft that gets tuned by simulation
-// when those systems are built (stages 2-5).
+// The leaf rewards (stage 3), Floodling bonus and offline screen (stage 4) and
+// income boost (stage 5) aren't wired up yet.
 
 export const VILLAGE = {
   // The village opens once this level has been cleared (Levels or Species Rescue).
@@ -18,17 +17,19 @@ export const VILLAGE = {
 
   // In screen order. `levels[0]` is shop level 1; `upgradeCost` is the coins to
   // reach that level (level 1 is bought with `unlockLeaves` instead).
+  // Tuned with scripts/simulate-village.js: first upgrade inside 2 minutes,
+  // bakery level 5 after about 2 days.
   shops: [
     {
       id: 'bakery',
       floodling: 'baker',
-      unlockLeaves: 30,
+      unlockLeaves: 20,
       levels: [
         { coinsPerMinute: 10 },
         { coinsPerMinute: 15, upgradeCost: 15 },
-        { coinsPerMinute: 22, upgradeCost: 300 },
-        { coinsPerMinute: 32, upgradeCost: 3000 },
-        { coinsPerMinute: 45, upgradeCost: 12000 },
+        { coinsPerMinute: 22, upgradeCost: 120 },
+        { coinsPerMinute: 32, upgradeCost: 4000 },
+        { coinsPerMinute: 45, upgradeCost: 100000 },
       ],
     },
     {
@@ -37,10 +38,10 @@ export const VILLAGE = {
       unlockLeaves: 250,
       levels: [
         { coinsPerMinute: 20 },
-        { coinsPerMinute: 30, upgradeCost: 800 },
-        { coinsPerMinute: 44, upgradeCost: 3000 },
-        { coinsPerMinute: 64, upgradeCost: 9000 },
-        { coinsPerMinute: 90, upgradeCost: 24000 },
+        { coinsPerMinute: 30, upgradeCost: 1200 },
+        { coinsPerMinute: 44, upgradeCost: 5000 },
+        { coinsPerMinute: 64, upgradeCost: 20000 },
+        { coinsPerMinute: 90, upgradeCost: 80000 },
       ],
     },
     {
@@ -49,10 +50,10 @@ export const VILLAGE = {
       unlockLeaves: 700,
       levels: [
         { coinsPerMinute: 40 },
-        { coinsPerMinute: 60, upgradeCost: 2500 },
-        { coinsPerMinute: 88, upgradeCost: 9000 },
-        { coinsPerMinute: 128, upgradeCost: 24000 },
-        { coinsPerMinute: 180, upgradeCost: 60000 },
+        { coinsPerMinute: 60, upgradeCost: 4000 },
+        { coinsPerMinute: 88, upgradeCost: 16000 },
+        { coinsPerMinute: 128, upgradeCost: 60000 },
+        { coinsPerMinute: 180, upgradeCost: 180000 },
       ],
     },
   ],

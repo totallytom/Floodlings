@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { VILLAGE } from '../src/village/config.js';
-import { isVillageUnlocked, newVillage, shopArtName, startingCoins } from '../src/village/logic.js';
+import { accrue, buyNext, incomePerMinute, isVillageUnlocked, newVillage, nextPurchase, shopArtName, startingCoins } from '../src/village/logic.js';
+import { PROFILES, simulate } from './simulate-village.js';
 import { loadVillage, VILLAGE_KEY, VILLAGE_BACKUP_KEY } from '../src/village/store.js';
 
 function fakeStorage(initial = {}, { failRead = false, failWrite = false } = {}) {
@@ -85,4 +86,55 @@ test('every art name exists as a file', () => {
   assert.equal(shopArtName('dock', 0), null);
   assert.equal(shopArtName('dock', 4), 'dock_3');
   assert.equal(newVillage().shops.bakery.level, 0);
+});
+
+const MIN = 60000;
+const rich = (extra) => ({ ...newVillage(0), leaves: 1000, coins: 1000, paidUntil: 0, ...extra });
+
+test('shops pay for the time that passed', () => {
+  const open = buyNext(rich({ coins: 0 }), 'bakery', 0).village;
+  assert.equal(open.leaves, 1000 - VILLAGE.shops[0].unlockLeaves);
+  assert.equal(incomePerMinute(open), 10);
+  assert.equal(accrue(open, 3 * MIN).coins, 30);
+  assert.equal(accrue(accrue(open, MIN), 3 * MIN).coins, 30);
+});
+
+test('closed time is capped, and a clock moved backwards pays nothing', () => {
+  const open = buyNext(rich({ coins: 0 }), 'bakery', 0).village;
+  assert.equal(accrue(open, 24 * 60 * MIN).coins, 10 * 60 * VILLAGE.offlineCapHours);
+  const back = accrue({ ...open, paidUntil: 100 * MIN }, 40 * MIN);
+  assert.equal(back.coins, 0);
+  assert.equal(accrue(back, 41 * MIN).coins, 10);
+});
+
+test('an upgrade pays the old rate up to the moment it is bought', () => {
+  const open = buyNext(rich({ coins: 0 }), 'bakery', 0).village;
+  const { village, bought } = buyNext(open, 'bakery', 2 * MIN); // 20 coins, costs 15
+  assert.equal(bought, true);
+  assert.equal(village.coins, 5);
+  assert.equal(accrue(village, 3 * MIN).coins, 20);
+});
+
+test('nothing is bought without enough money or past level 5', () => {
+  const poor = buyNext({ ...newVillage(0), leaves: 19 }, 'bakery', 0);
+  assert.equal(poor.bought, false);
+  assert.equal(poor.village.shops.bakery.level, 0);
+  let village = rich({ coins: 1e9 });
+  const rewards = [];
+  for (let i = 0; i < 7; i++) {
+    const result = buyNext(village, 'bakery', 0);
+    village = result.village;
+    if (result.reward) rewards.push(result.reward);
+  }
+  assert.equal(village.shops.bakery.level, 5);
+  assert.equal(nextPurchase(village, 'bakery'), null);
+  assert.deepEqual(rewards, [{ shuffle: 1 }, { moves: 1 }]);
+});
+
+test('balance: first upgrade inside 2 minutes, bakery level 5 in about 2 days', () => {
+  for (const floodlings of [true, false]) {
+    assert.ok(simulate(PROFILES['bakery only'], { floodlings })[2] <= 2 / 60);
+  }
+  const hours = simulate(PROFILES['typical (tea day 2, dock day 4)'])[5];
+  assert.ok(hours >= 36 && hours <= 56, `level 5 after ${hours} h`);
 });

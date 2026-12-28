@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo } from 'react';
-import { BackHandler, View, Text, Image, ImageBackground, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AccessibilityInfo, BackHandler, View, Text, Image, ImageBackground, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
 import { VILLAGE } from '../village/config';
-import { shopArtName } from '../village/logic';
+import { accrue, nextPurchase, shopArtName, shopIncome } from '../village/logic';
 import { ART } from '../village/art';
 import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
@@ -16,29 +17,94 @@ function Counter({ styles, icon, value, label }) {
   );
 }
 
-function Shop({ styles, shop, level }) {
+function rewardText(reward) {
+  return Object.entries(reward)
+    .map(([kind, n]) => t('village.boosterReward', { n, name: t(`booster.${kind}`) }))
+    .join(' ');
+}
+
+function Shop({ styles, shop, village, canBuy, onBuy }) {
+  const level = village.shops[shop.id].level;
   const art = shopArtName(shop.id, level);
   const name = t(`village.shop.${shop.id}`);
-  const status = art ? t('common.levelN', { n: level }) : t('village.needLeaves', { n: shop.unlockLeaves });
+  const next = nextPurchase(village, shop.id);
+  // A level that gives boosters waits until the inventory has loaded.
+  const enabled = !!next?.affordable && (!next.reward || canBuy);
+  const status = art
+    ? `${t('common.levelN', { n: level })} · ${t('village.perMin', { n: shopIncome(shop.id, level) })}`
+    : null;
+
   return (
-    <View style={styles.shop} accessible accessibilityLabel={`${name}. ${status}`}>
+    <View style={styles.shop}>
       <Image source={ART[art ?? 'plot_empty']} style={styles.shopArt} resizeMode="contain" />
       <View style={styles.sign}>
-        <Text style={styles.shopName} numberOfLines={1} adjustsFontSizeToFit>{name}</Text>
-        <View style={styles.statusRow}>
-          {!art && <Image source={ART.icon_leaf} style={styles.statusIcon} />}
-          <Text style={styles.shopStatus} maxFontSizeMultiplier={1.2}>{status}</Text>
+        <View accessible accessibilityLabel={status ? `${name}. ${status}` : name} style={styles.signText}>
+          <Text style={styles.shopName} numberOfLines={1} adjustsFontSizeToFit>{name}</Text>
+          {status && <Text style={styles.shopStatus} maxFontSizeMultiplier={1.2}>{status}</Text>}
         </View>
+        {next ? (
+          <TouchableOpacity
+            style={[styles.buyBtn, !enabled && styles.buyBtnOff]}
+            onPress={() => onBuy(shop.id)}
+            disabled={!enabled}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !enabled }}
+            accessibilityLabel={next.unlock
+              ? t('village.unlockA11y', { name, n: next.cost })
+              : t('village.upgradeA11y', { name, level: next.level, n: next.cost })}
+          >
+            <Text style={styles.buyText} maxFontSizeMultiplier={1.2}>{next.unlock ? t('village.unlock') : t('village.upgrade')}</Text>
+            <Image source={next.unlock ? ART.icon_leaf : ART.icon_coin} style={styles.statusIcon} />
+            <Text style={styles.buyText} maxFontSizeMultiplier={1.2}>{next.cost.toLocaleString()}</Text>
+            {next.reward && <Text style={styles.buyText} allowFontScaling={false}>🎁</Text>}
+          </TouchableOpacity>
+        ) : (
+          <Text style={styles.shopStatus}>{t('village.max')}</Text>
+        )}
       </View>
     </View>
   );
 }
 
-export default function VillageScreen({ village, failed, onBack, onShown }) {
+export default function VillageScreen({ village, failed, onBack, onShown, onCollect, onBuy, canBuy, onDevGrant }) {
   const styles = useMemo(createStyles, []);
 
   const loaded = !!village;
   useEffect(() => { if (loaded) onShown?.(); }, [loaded]);
+
+  // Bank the income on the way in and on the way out.
+  useEffect(() => {
+    if (!loaded) return;
+    onCollect();
+    return () => onCollect();
+  }, [loaded, onCollect]);
+
+  // Coins tick up on screen; nothing is saved until the next action.
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const shown = village && accrue(village, Math.max(now, village.paidUntil ?? now));
+  const coins = shown ? Math.floor(shown.coins) : 0;
+
+  const [notice, setNotice] = useState(null);
+  useEffect(() => {
+    if (!notice) return;
+    const id = setTimeout(() => setNotice(null), 2500);
+    return () => clearTimeout(id);
+  }, [notice]);
+
+  const buy = (shopId) => {
+    const reward = onBuy(shopId);
+    setNow(Date.now());
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    if (reward) {
+      const text = rewardText(reward);
+      setNotice(text);
+      AccessibilityInfo.announceForAccessibility(text);
+    }
+  };
 
   // Android's back button leaves the village rather than the app.
   useEffect(() => {
@@ -57,7 +123,7 @@ export default function VillageScreen({ village, failed, onBack, onShown }) {
             {village && (
               <>
                 <Counter styles={styles} icon={ART.icon_leaf} value={village.leaves} label={t('village.leavesA11y', { n: village.leaves })} />
-                <Counter styles={styles} icon={ART.icon_coin} value={Math.floor(village.coins)} label={t('village.coinsA11y', { n: Math.floor(village.coins) })} />
+                <Counter styles={styles} icon={ART.icon_coin} value={coins} label={t('village.coinsA11y', { n: coins })} />
               </>
             )}
           </View>
@@ -76,7 +142,7 @@ export default function VillageScreen({ village, failed, onBack, onShown }) {
           {village && (
             <View style={styles.shops}>
               {VILLAGE.shops.map(shop => (
-                <Shop key={shop.id} styles={styles} shop={shop} level={village.shops[shop.id].level} />
+                <Shop key={shop.id} styles={styles} shop={shop} village={shown} canBuy={canBuy} onBuy={buy} />
               ))}
             </View>
           )}
@@ -86,12 +152,24 @@ export default function VillageScreen({ village, failed, onBack, onShown }) {
             <Image source={ART.flowers} style={styles.flowers} resizeMode="contain" />
           </View>
 
+          {__DEV__ && village && (
+            <TouchableOpacity style={styles.devBtn} onPress={onDevGrant} accessibilityRole="button">
+              <Text style={styles.devText}>DEV: +100 leaves, +1000 coins</Text>
+            </TouchableOpacity>
+          )}
+
           <View style={styles.water}>
             <Image source={ART.water_tile} style={StyleSheet.absoluteFill} resizeMode="repeat" />
             <Image source={ART.icon_waterdrop} style={styles.drop} />
             <Image source={ART.icon_waterdrop} style={styles.drop} />
           </View>
         </ScrollView>
+
+        {notice && (
+          <View style={styles.notice} pointerEvents="none">
+            <Text style={styles.noticeText}>🎁 {notice}</Text>
+          </View>
+        )}
       </SafeAreaView>
     </ImageBackground>
   );
@@ -123,7 +201,14 @@ function createStyles() {
     shopArt: { width: 140, height: 140 },
     sign: { backgroundColor: paper, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4, alignItems: 'center', maxWidth: '92%' },
     shopName: { fontFamily: DISPLAY_FONT, fontSize: 17, lineHeight: lineHeightFor(17), color: ink },
-    statusRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    signText: { alignItems: 'center' },
+    buyBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#FFD36B', marginTop: 4 },
+    buyBtnOff: { opacity: 0.45 },
+    buyText: { fontFamily: DISPLAY_FONT, fontSize: 15, lineHeight: lineHeightFor(15), color: ink },
+    devBtn: { alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: '#3C2D28' },
+    devText: { fontSize: 12, color: paper },
+    notice: { position: 'absolute', top: 72, alignSelf: 'center', backgroundColor: paper, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 8 },
+    noticeText: { fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: lineHeightFor(18), color: ink },
     statusIcon: { width: 16, height: 16 },
     shopStatus: { fontFamily: DISPLAY_FONT, fontSize: 14, lineHeight: lineHeightFor(14), color: ink },
     water: { height: 96, overflow: 'hidden', flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center' },

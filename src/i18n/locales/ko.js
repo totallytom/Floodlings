@@ -432,13 +432,19 @@ const strings = {
   'village.title': '마을',
   'village.new': 'NEW',
   'village.story': '홍수로 마을이 떠내려갔어요. 다시 지어요!',
-  'village.needLeaves': '나뭇잎 {n}개',
   'village.leavesA11y': '나뭇잎 {n}개',
   'village.coinsA11y': '코인 {n}개',
   'village.loadError': '마을을 불러올 수 없어요. 앱을 다시 실행해 주세요.',
   'village.shop.bakery': '빵집',
   'village.shop.teahouse': '찻집',
   'village.shop.dock': '선착장',
+  'village.unlock': '열기',
+  'village.upgrade': '업그레이드',
+  'village.max': '최대 레벨',
+  'village.perMin': '분당 +{n}',
+  'village.boosterReward': '{name} +{n}!',
+  'village.unlockA11y': '나뭇잎 {n}개로 {name} 열기',
+  'village.upgradeA11y': '코인 {n}개로 {name} 레벨 {level} 업그레이드',
 };
 
 export default { strings, animals };

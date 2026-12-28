@@ -426,13 +426,19 @@ const strings = {
   'village.title': 'Vila',
   'village.new': 'NOVO',
   'village.story': 'Uma enchente levou a vila. Vamos reconstruí-la!',
-  'village.needLeaves': '{n} folhas',
   'village.leavesA11y': '{n} folhas',
   'village.coinsA11y': '{n} moedas',
   'village.loadError': 'Não foi possível carregar sua vila. Reinicie o app.',
   'village.shop.bakery': 'Padaria',
   'village.shop.teahouse': 'Casa de chá',
   'village.shop.dock': 'Cais',
+  'village.unlock': 'Abrir',
+  'village.upgrade': 'Melhorar',
+  'village.max': 'NÍVEL MÁX.',
+  'village.perMin': '+{n}/min',
+  'village.boosterReward': '+{n} {name}!',
+  'village.unlockA11y': 'Abrir {name} por {n} folhas',
+  'village.upgradeA11y': 'Melhorar {name} para o nível {level} por {n} moedas',
 };
 
 export default { strings, animals };

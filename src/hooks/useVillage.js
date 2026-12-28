@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { isVillageUnlocked } from '../village/logic';
+import { accrue, buyNext, isVillageUnlocked } from '../village/logic';
 import { loadVillage, VILLAGE_KEY } from '../village/store';
 
 // The village's state and save. `completedLevels` is null until the level
@@ -43,8 +43,30 @@ export function useVillage({ completedLevels }) {
     update(v => (v.opened ? v : { ...v, opened: true }));
   }, [update]);
 
+  // Banks the income earned so far.
+  const collect = useCallback(() => {
+    update(v => accrue(v, Date.now()));
+  }, [update]);
+
+  // Unlocks or upgrades a shop. Returns the boosters that level gives, if any.
+  const buy = useCallback((shopId) => {
+    let reward = null;
+    update(v => {
+      const result = buyNext(v, shopId, Date.now());
+      reward = result.reward;
+      return result.bought ? result.village : v;
+    });
+    return reward;
+  }, [update]);
+
+  // Development builds only: lets the shops be tried before levels pay leaves.
+  const devGrant = useCallback(() => {
+    if (!__DEV__) return;
+    update(v => ({ ...v, leaves: v.leaves + 100, coins: v.coins + 1000 }));
+  }, [update]);
+
   // Once opened it stays open, even after "Start over".
   const unlocked = village?.opened === true || isVillageUnlocked(completedLevels);
 
-  return { village, failed, unlocked, markOpened, update };
+  return { village, failed, unlocked, markOpened, collect, buy, devGrant };
 }
