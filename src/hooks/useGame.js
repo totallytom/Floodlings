@@ -5,7 +5,9 @@ import * as Haptics from 'expo-haptics';
 import { generateBoard, isAdjacent, swapCells, wouldMatch, resolveBoard, shuffleBoard, tilesCleared, isPinned, addDriftwood } from '../gameLogic';
 import { getLevelConfig, getFreeModeConfig, getZenModeConfig, getRescueLevelConfig, FREE_MODE_SECONDS, starsForScore, isGreatMove, FLOOD, floodHeadroom, RUSH, rushSpeed, surgesOn, driftwoodOn } from '../constants';
 import { t } from '../i18n';
-import { ANIMALS, powerFor, STARTING_ANIMALS, paletteFor, rescuedCountFor, featuredAnimalFor, withFeatured, FEATURED_BONUS_PER_TILE } from '../animals';
+import { withResearch } from '../research';
+import { VILLAGE } from '../village/config';
+import { ANIMALS, BAKERS, powerFor, STARTING_ANIMALS, paletteFor, rescuedCountFor, earnedBeforeMissions, featuredAnimalFor, withFeatured, FEATURED_BONUS_PER_TILE } from '../animals';
 import { dayNumber } from './useRewards';
 import { track } from '../analytics';
 import { useGameSounds } from './useGameSounds';
@@ -51,7 +53,7 @@ function announceIOS(message) {
   if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
 }
 
-export default function useGame({ soundEnabled = true, adsReady = false, adsRemoved = false, rewards = null, onLeaves = null } = {}) {
+export default function useGame({ soundEnabled = true, adsReady = false, adsRemoved = false, rewards = null, onLeaves = null, getResearch = null } = {}) {
   const { playSwap, playCombo, playClear, playFailed, playLowMoves, playWaterRise, playDrain, playLastChance, playHeartbeat, setWaterAmbience } = useGameSounds(soundEnabled);
   const { trackLevelClear, showInterstitial, showRewarded, rewLoaded, interstitialsShown } = useAds({ adsReady, adsRemoved });
   const [screen, setScreen] = useState('home');
@@ -76,6 +78,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
   const [bucketMeter, setBucketMeter] = useState(0);
   const [levelScore, setLevelScore] = useState(0);
   const [rescueCount, setRescueCount] = useState(0);
+  const [missionBlasts, setMissionBlasts] = useState(0);
   const [combo, setCombo] = useState(0);
   const [streak, setStreak] = useState(0);
   const [levelsProgress, setLevelsProgress] = useState(START_PROGRESS);
@@ -140,6 +143,13 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
   const [leavesEarned, setLeavesEarned] = useState(0);
   const onLeavesRef = useRef(onLeaves);
   onLeavesRef.current = onLeaves;
+  const getResearchRef = useRef(getResearch);
+  getResearchRef.current = getResearch;
+  // Library research counts in Levels and Species Rescue only, so Endless best
+  // scores stay comparable.
+  const research = () => (modeRef.current === 'levels' || modeRef.current === 'rescue'
+    ? getResearchRef.current?.() ?? null
+    : null);
   // Bonus points from today's star animal on the last move, for the HUD pop.
   const [featuredBonus, setFeaturedBonus] = useState(null);
   // A swipe that didn't make a match: which animal gets to taunt the player.
@@ -203,8 +213,12 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
         // from before the zoo existed (or past newly added animals) catch up.
         const furthest = Math.max(levels.level, rescue.level, bl ? parseInt(bl, 10) : 1, rbl ? parseInt(rbl, 10) : 1);
         const saved = parseJSON(zs, {});
-        const rescued = Math.min(ANIMALS.length, Math.max(saved.rescued ?? STARTING_ANIMALS, rescuedCountFor(furthest - 1)));
-        const z = { rescued, celebrated: Math.min(rescued, saved.celebrated ?? STARTING_ANIMALS) };
+        // A zoo saved before rescue missions keeps everything levels had
+        // earned by then. Marked straight away, so that happens only once.
+        const owed = saved.missions ? rescuedCountFor(furthest - 1) : earnedBeforeMissions(furthest - 1);
+        const rescued = Math.min(ANIMALS.length, Math.max(saved.rescued ?? STARTING_ANIMALS, owed));
+        const z = { rescued, celebrated: Math.min(rescued, saved.celebrated ?? STARTING_ANIMALS), missions: true };
+        if (!saved.missions) AsyncStorage.setItem(ZOO_KEY, JSON.stringify(z));
         zooRef.current = z;
         setZoo(z);
         setSavedFurthest(Number.isFinite(furthest) ? furthest : 1);
@@ -280,7 +294,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     return cur.level === level ? cur.n : 0;
   };
   // Consecutive Game Overs on the level being played (0 outside Levels / Rescue).
-  const lossCount = () => (modeRef.current === 'levels' || modeRef.current === 'rescue') ? lossesOn(modeRef.current, levelRef.current) : 0;
+  const lossCount = () => (!configRef.current?.mission && modeRef.current === 'levels' || modeRef.current === 'rescue') ? lossesOn(modeRef.current, levelRef.current) : 0;
   const isAssisted = (which, level) => lossesOn(which, level) >= FLOOD.assist.afterLosses;
 
   // Numbers sent with level_end: how the run went, for balancing from real play.
@@ -555,6 +569,38 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     saveProgress('rescue', lvl, runScore);
   }, [saveRescueBestLevel, saveProgress, applyConfig, resetFlood]);
 
+  // A rescue mission: one Species Rescue board where the target is the next
+  // animal to come home. It has no checkpoint, so retries are free.
+  const startMission = useCallback((animal) => {
+    const def = VILLAGE.missions[animal - BAKERS];
+    const rescued = zooRef.current.rescued;
+    if (!def || animal !== rescued) return;
+    const base = getRescueLevelConfig(def.board);
+    const featured = featuredToday();
+    const palette = [animal, ...paletteFor(animal + 5000, base.numTypes - 1, rescued)];
+    const types = withFeatured(palette, featured, rescued, [animal]);
+    const mission = { animal, blasts: def.blasts ?? 0, noBucket: !!def.noBucket, fast: !!def.rise };
+    applyConfig({ ...base, targetCount: def.target, riseScale: base.riseScale * (def.rise ?? 1), featured, types, targetType: animal, mission });
+    setMode('rescue');
+    modeRef.current = 'rescue';
+    levelRef.current = animal - BAKERS + 1;
+    setLevel(levelRef.current);
+    setBoard(generateBoard(base.rows, base.cols, types));
+    resetFlood(true);
+    setScore(0);
+    scoreRef.current = 0;
+    setLevelScore(0);
+    setRescueCount(0);
+    setMissionBlasts(0);
+    setCombo(0);
+    setStreak(0);
+    setPhase('intro');
+    setPendingResolution(null);
+    setCanContinue(true);
+    setPaused(false);
+    setScreen('game');
+  }, [applyConfig, resetFlood]);
+
   // Resumes from the saved checkpoint (level 1 on a fresh install).
   const startRescueGame = useCallback(() => {
     setMode('rescue');
@@ -623,6 +669,11 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
   }, [saveEndlessBest, showInterstitial]);
 
   const endRescueGame = useCallback(() => {
+    if (configRef.current?.mission) {
+      payLeaves(false);
+      setScreen('gameover');
+      return;
+    }
     saveRescueBestScore(scoreRef.current);
     payLeaves(false);
     recordLoss('rescue');
@@ -816,6 +867,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
       return;
     }
     if (modeRef.current === 'free') saveFreeBestScore(scoreRef.current);
+    else if (configRef.current?.mission) { /* missions keep no best score */ }
     else if (modeRef.current === 'rescue') saveRescueBestScore(scoreRef.current);
     else saveHighScore(scoreRef.current);
     setPaused(false);
@@ -854,9 +906,10 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     // If a revive is possible (ad loaded and not used yet on this level, or a gift
     // bucket in hand), hold the FLOODED! overlay a few seconds with a "keep
     // playing?" offer before heading to Game Over.
-    const offer = (canContinueRef.current && rewLoadedRef.current) || (rewardsRef.current?.inventory?.moves ?? 0) > 0;
+    // A no-bucket mission offers no rescue drain either.
+    const offer = !configRef.current?.mission?.noBucket && ((canContinueRef.current && rewLoadedRef.current) || (rewardsRef.current?.inventory?.moves ?? 0) > 0);
     setRevivePrompt(offer);
-    if (canContinueRef.current && rewLoadedRef.current) track.adOffered('revive');
+    if (offer && canContinueRef.current && rewLoadedRef.current) track.adOffered('revive');
     clearTimeout(failTimerRef.current);
     failTimerRef.current = setTimeout(() => {
       setRevivePrompt(false);
@@ -909,7 +962,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     setFloodState({
       ...f,
       floatSave: false,
-      rows: Math.max(FLOOD.floorRows, FLOOD.animalRow - 1 - FLOOD.floatDrainRows),
+      rows: Math.max(FLOOD.floorRows, FLOOD.animalRow - 1 - withResearch('float', FLOOD.floatDrainRows, research())),
       lastChance: 'none',
       lastChanceLeft: 0,
     });
@@ -1039,7 +1092,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
 
   // Tap the bucket: earned buckets first, then ones from the daily gift.
   const pourBucket = useCallback(() => {
-    if (!floodRef.current || phase !== 'playing' || paused) return false;
+    if (!floodRef.current || phase !== 'playing' || paused || configRef.current?.mission?.noBucket) return false;
     if (bucketsRef.current > 0) {
       bucketsRef.current -= 1;
       statsRef.current.bucketsUsed += 1;
@@ -1050,8 +1103,9 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     } else {
       return false;
     }
-    drainWater(FLOOD.bucketDrainRows);
-    announceIOS(t('flood.drainedA11y', { n: FLOOD.bucketDrainRows }));
+    const rows = withResearch('bucket', FLOOD.bucketDrainRows, research());
+    drainWater(rows);
+    announceIOS(t('flood.drainedA11y', { n: rows.toLocaleString() }));
     return true;
   }, [phase, paused, rewards, drainWater]);
 
@@ -1086,7 +1140,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
       const f = floodRef.current;
       setFloodState({
         ...f,
-        frozenLeft: effects.includes('freeze') ? FLOOD.freezeSeconds : f.frozenLeft,
+        frozenLeft: effects.includes('freeze') ? withResearch('freeze', FLOOD.freezeSeconds, research()) : f.frozenLeft,
         floatSave: f.floatSave || effects.includes('float'),
       });
     }
@@ -1100,6 +1154,31 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     }
 
     const cfg = configRef.current;
+
+    if (cfg.mission) {
+      const { animal, blasts } = cfg.mission;
+      if (rescueCountRef.current < cfg.targetCount || statsRef.current.specials < blasts) {
+        setPhase('playing');
+        return;
+      }
+      setLevelStats({ stars: starsForScore(rescueCountRef.current, cfg.targetCount) });
+      payLeaves(true);
+      track.levelEnd('mission', levelRef.current, true, levelExtras());
+      const z = zooRef.current;
+      if (z.rescued === animal) {
+        saveZoo({ ...z, rescued: animal + 1 });
+        track.animalRescued(ANIMALS[animal].id, animal + 1);
+      }
+      const celebrate = zooRef.current.rescued > z.celebrated ? z.celebrated : null;
+      setPhase('cleared');
+      playClear();
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      announceIOS(t('rescue.clearedA11y', { type: animal }));
+      setTimeout(() => {
+        advanceAfterClear(celebrate, () => trackLevelClear(() => setScreen('home')));
+      }, 1200);
+      return;
+    }
 
     if (modeRef.current === 'rescue') {
       if (rescueCountRef.current >= cfg.targetCount) {
@@ -1154,7 +1233,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     } else {
       setPhase('playing');
     }
-  }, [startNewLevel, startRescueLevel, trackLevelClear, saveStars, saveProgress, recordClear, advanceAfterClear, playClear, isReplay, setFloodState, setFailStreak, payLeaves]);
+  }, [startNewLevel, startRescueLevel, trackLevelClear, saveStars, saveProgress, recordClear, saveZoo, advanceAfterClear, playClear, isReplay, setFloodState, setFailStreak, payLeaves]);
 
   const attemptSwap = useCallback((a, b) => {
     const currentBoard = boardRef.current;
@@ -1206,10 +1285,12 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
       swap: { a, b },
       waterRows: Math.floor(floodRef.current?.rows ?? 0),
       powerOf: powerFor,
+      research: research(),
     });
     pendingEffectsRef.current = steps.flatMap(st => st.effects);
     const powerFired = steps.some(st => st.fired.length > 0);
     statsRef.current.specials += steps.reduce((n, st) => n + st.fired.length, 0);
+    if (cfg.mission) setMissionBlasts(statsRef.current.specials);
     // Combo rush: quick back-to-back matches fill the bucket meter faster.
     let rushed = 1;
     if (floodRef.current) {
@@ -1268,8 +1349,13 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     // Levels cleared in either mode (the further one); null while loading.
     completedLevels: savedFurthest == null ? null
       : Math.max(savedFurthest, bestLevel, rescueBestLevel, levelsProgress.level, rescueProgress.level) - 1,
+    // The same, counted for each mode.
+    cleared: savedFurthest == null ? null : {
+      levels: Math.max(levelsProgress.level, bestLevel) - 1,
+      rescue: Math.max(rescueProgress.level, rescueBestLevel) - 1,
+    },
     config, levelStats, pendingResolution,
-    startGame, restartGame, startLevelAt, pourBucket, startFreeGame, startZenGame, startRescueGame, restartRescueGame, startPlaying, attemptSwap, finishResolution,
+    startGame, restartGame, startLevelAt, pourBucket, startFreeGame, startZenGame, startRescueGame, restartRescueGame, startMission, missionBlasts, startPlaying, attemptSwap, finishResolution,
     togglePause, returnToMenu,
     paused, canContinue, onContinue, rewLoaded, watchAd: showRewarded, addStartBucket, interstitialsShown, lossCount,
     continueWithBooster, applyShuffle,

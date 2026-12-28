@@ -7,6 +7,7 @@ import { dayNumber } from './useRewards';
 export const AD_CAPS = {
   giftDouble: 1,   // double the daily gift
   startBucket: 3,  // +1 bucket at the start of a level
+  bakeSkip: 1,     // an hour off one oven
 };
 
 const KEY = 'cf_ad_caps';

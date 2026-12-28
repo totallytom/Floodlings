@@ -1,14 +1,13 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import Sheet from './Sheet';
-import { VILLAGE } from '../../village/config';
 import { ART } from '../../village/art';
 import { t } from '../../i18n';
 import { track } from '../../analytics';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
 // Shows what the shops earned while the app was closed.
-export default function WelcomeBack({ amount, onCollect, canDouble = false, onDouble }) {
+export default function WelcomeBack({ amount, hours, onCollect, canDouble = false, onDouble }) {
   const styles = useMemo(createStyles, []);
   const n = Math.floor(amount).toLocaleString();
   const logged = useRef(false);
@@ -20,7 +19,7 @@ export default function WelcomeBack({ amount, onCollect, canDouble = false, onDo
   return (
     <Sheet>
       <Text style={styles.title} accessibilityRole="header">{t('village.welcomeTitle')}</Text>
-      <Text style={styles.body}>{t('village.welcomeBody', { hours: VILLAGE.offlineCapHours })}</Text>
+      <Text style={styles.body}>{t('village.welcomeBody', { hours })}</Text>
       <View style={styles.amountRow} accessible accessibilityLabel={t('village.coinsA11y', { n })}>
         <Image source={ART.icon_coin} style={styles.coin} />
         <Text style={styles.amount}>+{n}</Text>

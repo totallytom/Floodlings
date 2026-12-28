@@ -1,24 +1,19 @@
-// A Floodling or resident out for a stroll: walks a few steps, rests, walks
+// A Floodling, resident or rescued animal out for a stroll: walks a few steps, rests, walks
 // again, with a gentle bob. Tapping one stops them to say who they are. With
 // Reduce Motion they stand still.
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useLoop } from './Effects';
-import { workerArt, workerName } from './names';
-import { VILLAGE } from '../../village/config';
-import { jobOf } from '../../village/logic';
-import { WALK, nextSpot, startSpot } from '../../village/walk';
-import { ART } from '../../village/art';
+import { WALK, nextRoute, startSpot } from '../../village/walk';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
-import { t } from '../../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
-const SIZE = 86;
+const SIZE = 64;
 const TALK_MS = 3000;
 
-export default function Walker({ id, village, positions, anchor, index }) {
+export default function Walker({ source, name, doing, positions, anchor, index, areas, paths }) {
   const reduceMotion = useReduceMotion();
-  const [start] = useState(() => startSpot(positions, anchor, index));
+  const [start] = useState(() => startSpot(positions, anchor, index, areas));
   const at = useRef({ ...start });
   const x = useRef(new Animated.Value(start.x)).current;
   const y = useRef(new Animated.Value(start.y)).current;
@@ -27,8 +22,8 @@ export default function Walker({ id, village, positions, anchor, index }) {
   const [talking, setTalking] = useState(false);
   const bob = useLoop(900, index * 170);
 
-  const ground = useRef(positions);
-  ground.current = positions;
+  const ground = useRef(null);
+  ground.current = { positions, areas, paths };
 
   useEffect(() => {
     if (!talking) return;
@@ -44,10 +39,11 @@ export default function Walker({ id, village, positions, anchor, index }) {
       const [min, max] = WALK.restMs;
       timer = setTimeout(step, min + Math.random() * (max - min));
     };
-    const step = () => {
+    // Walks one point of the route after another, then rests.
+    const walk = (route) => {
+      const [to, ...more] = route;
+      if (!to) { rest(); return; }
       const from = at.current;
-      const to = nextSpot(ground.current, from, anchor);
-      if (to === from) { rest(); return; }
       const duration = (Math.hypot(to.x - from.x, to.y - from.y) / WALK.speed) * 1000;
       const move = (value, toValue) => Animated.timing(value, { toValue, duration, easing: Easing.linear, useNativeDriver: true });
       setDepth(Math.max(from.y, to.y));
@@ -56,8 +52,12 @@ export default function Walker({ id, village, positions, anchor, index }) {
         if (!finished || stopped) return;
         at.current = to;
         setDepth(to.y);
-        rest();
+        walk(more);
       });
+    };
+    const step = () => {
+      const { positions: here, paths: laid, areas: within } = ground.current;
+      walk(nextRoute(here, laid, at.current, anchor, Math.random, within));
     };
     rest();
     // Stopping part way keeps them where they've got to.
@@ -69,12 +69,6 @@ export default function Walker({ id, village, positions, anchor, index }) {
     };
   }, [reduceMotion, talking, anchor.x, anchor.y]);
 
-  const name = workerName(id);
-  const job = jobOf(village, id);
-  const doing = job
-    ? t('village.atShop', { name: t(`village.shop.${job}`) })
-    : t(VILLAGE.floodlings.includes(id) ? 'village.free' : 'village.lookingForWork');
-
   return (
     <Animated.View
       pointerEvents="box-none"
@@ -84,7 +78,7 @@ export default function Walker({ id, village, positions, anchor, index }) {
         <View style={styles.bubbleRow} pointerEvents="none">
           <View style={styles.bubble}>
             <Text style={styles.name} allowFontScaling={false}>{name}</Text>
-            <Text style={styles.doing} allowFontScaling={false}>{doing}</Text>
+            {!!doing && <Text style={styles.doing} allowFontScaling={false}>{doing}</Text>}
           </View>
         </View>
       )}
@@ -92,10 +86,10 @@ export default function Walker({ id, village, positions, anchor, index }) {
         style={styles.body}
         onPress={() => setTalking(true)}
         accessibilityRole="button"
-        accessibilityLabel={`${name}. ${doing}`}
+        accessibilityLabel={doing ? `${name}. ${doing}` : name}
       >
         <Animated.Image
-          source={ART[workerArt(id)]}
+          source={source}
           style={[styles.art, bob && { transform: [{ translateY: bob.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, -7, 0] }) }] }]}
         />
       </TouchableOpacity>

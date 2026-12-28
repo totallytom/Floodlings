@@ -2,6 +2,8 @@
 // fake in tests. The village has its own key and never touches the cf_* keys
 // that hold level progress, boosters and purchases.
 import { SAVE_VERSION, cleanVillage, newVillage } from './logic.js';
+import { placeItems, presentItems, settleTown } from './grid.js';
+import { starterPath } from './paths.js';
 
 export const VILLAGE_KEY = 'cf_village';
 export const VILLAGE_BACKUP_KEY = 'cf_village_unreadable';
@@ -22,7 +24,7 @@ export async function loadVillage(storage, completedLevels) {
     try { saved = JSON.parse(raw); } catch (e) {}
     if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
       if (saved.version > SAVE_VERSION) return { village: null, writable: false };
-      return { village: cleanVillage(saved), writable: true };
+      return { village: settleTown(cleanVillage(saved)), writable: true };
     }
     try {
       await storage.setItem(VILLAGE_BACKUP_KEY, raw);
@@ -31,7 +33,9 @@ export async function loadVillage(storage, completedLevels) {
     }
   }
 
-  const village = newVillage(completedLevels);
+  const fresh = settleTown(newVillage(completedLevels));
+  // Only a new village gets a path: an existing one is the player's own.
+  const village = { ...fresh, paths: starterPath(placeItems(presentItems(fresh), fresh.layout)) };
   // Written straight away, so the starting coins are recorded as given.
   try {
     await storage.setItem(VILLAGE_KEY, JSON.stringify(village));

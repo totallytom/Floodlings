@@ -1,6 +1,6 @@
 # Village art still needed
 
-The game runs with placeholders for these 15 pictures. The river already uses your water tile.
+The game runs with placeholders for these pictures. Nothing here blocks playing.
 
 ## How to add one
 
@@ -27,7 +27,14 @@ Start each with: *"In exactly the style, viewing angle and lighting of the attac
 
 | Name | Prompt |
 |---|---|
-| `ground_grass` | A flat square of soft meadow grass seen from above, evenly lit, that repeats seamlessly on all four edges. No objects. (Not transparent.) |
+| `item_roll` | A cinnamon roll with white icing. |
+| `item_bun` | A soft steamed bun with a sprig of bamboo on top. |
+| `item_macaron` | A pink strawberry macaron. |
+| `item_tart` | A small tart full of blueberries. |
+| `item_cake` | One slice of marble cake. |
+| `item_cookie` | A round cookie with rainbow sprinkles. |
+| `account_badge` | A golden shield-shaped badge with a plain, empty middle. |
+| `ground_grass` | A flat square of soft meadow grass seen from above, repeating seamlessly on all four edges. No objects. (Not transparent.) |
 | `house_1` | A small cosy cottage with a red roof, a wooden door and one round window. |
 | `house_2` | A small cosy cottage with a blue roof and a flower box under the window. |
 | `house_3` | A small cosy cottage with a green mossy roof and a little porch. |
@@ -36,16 +43,15 @@ Start each with: *"In exactly the style, viewing angle and lighting of the attac
 | `picnic` | A wooden picnic table with a checked cloth. |
 | `fountain` | A small round stone fountain with water. |
 | `fence` | One short straight piece of wooden fence running from upper left to lower right. |
+| `snowman` | A small snowman with a scarf. |
+| `snowpine` | A pine tree covered in snow. |
+| `sled` | A small wooden sled. |
+| `igloo` | A small snow igloo. |
 
-## Residents
+## Paths
 
-Use the same style as your three Floodlings (attach one of them): a round animal head, facing forward.
+`path_0` to `path_15`: one diamond of path each, twice as wide as it is tall. The number says which sides join another square: 1 up-left, 2 up-right, 4 down-right, 8 down-left, added together. A side that joins nothing has a darker kerb, and two such sides meet in a rounded corner. Replace under the same names.
 
-| Name | Resident | Suggested animal |
-|---|---|---|
-| `villager_1` | Pip | hamster |
-| `villager_2` | Mo | frog |
-| `villager_3` | Juniper | fox |
-| `villager_4` | Biscuit | puppy |
-| `villager_5` | Nori | otter |
-| `villager_6` | Clover | rabbit |
+## No longer needed
+
+Residents are now the zoo animals, so the `villager_` pictures aren't used.

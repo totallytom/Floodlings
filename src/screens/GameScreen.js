@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useMemo, useState, useCallback } from 'react';
 import { View, Text, Image, StyleSheet, Animated, Easing, TouchableOpacity, Platform, AccessibilityInfo } from 'react-native';
+import { BOOSTER_ART } from '../boosterArt';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Board from '../components/Board';
 import HUD from '../components/HUD';
@@ -246,11 +247,17 @@ function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore
 
   if (mode === 'rescue') {
     const goal = { n: level, count: config.targetCount, type: config.targetType, rows: floodHeadroom(FLOOD.startRows) };
+    const { mission } = config;
+    const rules = !mission ? [] : [
+      !!mission.blasts && { key: 'blasts', value: `💥 ${mission.blasts}`, label: t('mission.blasts') },
+      mission.noBucket && { key: 'bucket', value: '🚫', label: t('mission.noBucket') },
+      mission.fast && { key: 'fast', value: '⏩', label: t('mission.fast') },
+    ].filter(Boolean);
     return (
       <ModeIntroCard
         styles={styles}
         look={INTRO_LOOKS.rescue}
-        badge={`🎖️ ${t('rescue.badge', { n: level })}`}
+        badge={`🎖️ ${mission ? t('mission.badge') : t('rescue.badge', { n: level })}`}
         title={t('rescue.title', goal)}
         hero={(
           <View style={[styles.briefingPortrait, { borderColor: colorForType(config.targetType) }]}>
@@ -260,8 +267,9 @@ function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore
         chips={[
           { key: 'target', value: `🎯 ${config.targetCount}`, label: t('rescue.toRescue') },
           { key: 'water', value: `🌊 ${floodHeadroom(FLOOD.startRows)}`, label: t('intro.water') },
+          ...rules,
         ]}
-        chipsLabel={t('rescue.goalA11y', goal)}
+        chipsLabel={[t('rescue.goalA11y', goal), ...rules.map(r => `${r.label} ${r.value}`)].join('. ')}
         hint={t('rescue.hint', goal)}
         buttonText={t('rescue.start')}
         buttonLabel={t('rescue.startA11y')}
@@ -537,7 +545,7 @@ function streakGlowColor(streak) {
 }
 
 export default function GameScreen({
-  mode, level, score, board, flood = null, levelScore, rescueCount,
+  mode, level, score, board, flood = null, levelScore, rescueCount, missionBlasts = 0,
   freeTimeLeft, freeBestScore, zenBestScore,
   combo, streak, phase, config, pendingResolution,
   startPlaying, attemptSwap, finishResolution, adBoost = null,
@@ -546,7 +554,7 @@ export default function GameScreen({
   leavesEarned = 0,
   celebration, zooRescued, onFinishCelebration,
   shuffles = 0, onShuffle,
-  buckets = 0, bucketMeter = 0, giftBuckets = 0, onBucket, onOpenShop, onBucketAd = null,
+  buckets = 0, bucketMeter = 0, giftBuckets = 0, onBucket, onOpenShop, onBucketAd = null, bucketRows = FLOOD.bucketDrainRows,
   revivePrompt = false, canWatchAd = false, onRevive, onReviveBooster, onDeclineRevive,
   featuredType = null, featuredBonus = null, taunt = null,
   rushEvent = null, rushMult = 1, endlessBest = null,
@@ -744,6 +752,12 @@ export default function GameScreen({
           <ObjectiveBar levelScore={levelScore} targetScore={config.targetScore} urgent={floodDanger} />
         )}
 
+        {mode === 'rescue' && !!config.mission?.blasts && (
+          <Text style={styles.missionLine} maxFontSizeMultiplier={1.2}>
+            💥 {Math.min(missionBlasts, config.mission.blasts)}/{config.mission.blasts} {t('mission.blasts')}
+          </Text>
+        )}
+
         <View style={styles.boardContainer} onLayout={onBoardContainerLayout}>
           {boardArea.width > 0 && boardArea.height > 0 && (
             <Animated.View
@@ -807,18 +821,18 @@ export default function GameScreen({
             {featuredType != null && (
               <FeaturedChip styles={styles} type={featuredType} bonus={featuredBonus} reduceMotion={reduceMotion} />
             )}
-            {flood && (
+            {flood && !config.mission?.noBucket && (
               <TouchableOpacity
                 style={[styles.bucketBtn, buckets + giftBuckets <= 0 && !onBucketAd && styles.shuffleBtnEmpty, floodDanger && buckets + giftBuckets > 0 && styles.bucketBtnUrgent]}
                 onPress={buckets + giftBuckets > 0 ? onBucket : onBucketAd || onOpenShop || onBucket}
                 disabled={(buckets + giftBuckets <= 0 && !onOpenShop && !onBucketAd) || phase !== 'playing' || paused}
                 activeOpacity={0.8}
                 accessibilityRole="button"
-                accessibilityLabel={buckets + giftBuckets <= 0 && onBucketAd ? t('over.continueA11y', { n: FLOOD.reviveDrainRows }) : t('bucket.a11y', { n: buckets + giftBuckets, rows: FLOOD.bucketDrainRows })}
-                accessibilityHint={t('bucket.hint', { rows: FLOOD.bucketDrainRows, tiles: FLOOD.bucketTiles })}
+                accessibilityLabel={buckets + giftBuckets <= 0 && onBucketAd ? t('over.continueA11y', { n: FLOOD.reviveDrainRows }) : t('bucket.a11y', { n: buckets + giftBuckets, rows: bucketRows.toLocaleString() })}
+                accessibilityHint={t('bucket.hint', { rows: bucketRows.toLocaleString(), tiles: FLOOD.bucketTiles })}
                 accessibilityState={{ disabled: (buckets + giftBuckets <= 0 && !onOpenShop && !onBucketAd) || phase !== 'playing' || paused }}
               >
-                <Text style={styles.shuffleIcon} allowFontScaling={false}>🪣</Text>
+                <Image source={BOOSTER_ART.moves} style={styles.boosterArt} />
                 <View>
                   <Text style={[styles.shuffleLabel, rushMult > 1 && rushStyles.rushLabel]} maxFontSizeMultiplier={1.2}>
                     {rushMult > 1 ? t('rush.chip', { n: rushMult }) : t('bucket.label')}
@@ -843,7 +857,7 @@ export default function GameScreen({
               accessibilityHint={shuffles > 0 ? t('booster.shuffleHint') : t('booster.emptyHint')}
               accessibilityState={{ disabled: shuffles <= 0 || phase !== 'playing' || paused }}
             >
-              <Text style={styles.shuffleIcon} allowFontScaling={false}>🔀</Text>
+              <Image source={BOOSTER_ART.shuffle} style={styles.boosterArt} />
               <Text style={styles.shuffleLabel} maxFontSizeMultiplier={1.2}>{t('booster.shuffleBtn')}</Text>
               <View style={[styles.shuffleCount, shuffles <= 0 && styles.shuffleCountEmpty]}>
                 <Text style={styles.shuffleCountText} maxFontSizeMultiplier={1.2}>{shuffles > 0 ? shuffles : '🎁'}</Text>
@@ -871,7 +885,7 @@ export default function GameScreen({
           zenBestScore={zenBestScore}
           endlessBest={endlessBest}
           onStart={startPlaying}
-          adBoost={adBoost}
+          adBoost={config.mission?.noBucket ? null : adBoost}
         />
       )}
 
@@ -1182,6 +1196,7 @@ function createStyles(theme) {
     shuffleBtnEmpty: {
       opacity: 0.55,
     },
+    boosterArt: { width: 34, height: 34 },
     shuffleIcon: {
       fontSize: 15,
     },
@@ -1452,6 +1467,7 @@ function createStyles(theme) {
     lineHeight: lineHeightFor(26),
     color: theme.accentOrange,
   },
+  missionLine: { alignSelf: 'center', overflow: 'hidden', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: '#FFF8EC', color: '#3C2D28', fontFamily: DISPLAY_FONT, fontSize: 14, lineHeight: lineHeightFor(14) },
   pausedTitle: {
     fontFamily: DISPLAY_FONT,
     fontSize: 48,

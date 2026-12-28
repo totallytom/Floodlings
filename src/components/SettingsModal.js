@@ -9,6 +9,7 @@ import { CROSS_PROMO_GAMES, SOCIAL_LINKS, storeUrlFor } from '../crossPromo';
 import { useReduceMotion, useAppReduceMotion, useSystemReduceMotion, setAppReduceMotion } from '../hooks/useReduceMotion';
 import { usePopIn } from '../hooks/usePopIn';
 import { useTheme, useThemeMode } from '../hooks/useTheme';
+import { Awning, COZY_THEME } from './Cozy';
 import { t, SUPPORTED_LANGUAGES, deviceLanguage } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 
@@ -207,9 +208,8 @@ function SocialLinks({ styles, visible, reduceMotion }) {
 }
 
 export default function SettingsModal({ visible, onClose, soundEnabled, toggleSound, languageChoice, onChangeLanguage, reminders }) {
-  const theme = useTheme();
   const { mode, toggleTheme } = useThemeMode();
-  const styles = useMemo(() => createStyles(theme), [theme]);
+  const styles = useMemo(() => createStyles(COZY_THEME), []);
   // Padded from the provider's insets rather than a SafeAreaView: inside a
   // sliding Modal, SafeAreaView measures mid-animation, reads 0 and the header
   // ends up under the notch / Dynamic Island.
@@ -229,6 +229,7 @@ export default function SettingsModal({ visible, onClose, soundEnabled, toggleSo
       onRequestClose={onClose}
     >
       <View style={[styles.safe, { paddingTop: Platform.OS === 'ios' ? 0 : insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
+        <Awning />
         <View style={styles.header}>
           <Text accessibilityRole="header" style={styles.title}>⚙️ {t('settings.title')}</Text>
           <TouchableOpacity
@@ -249,8 +250,8 @@ export default function SettingsModal({ visible, onClose, soundEnabled, toggleSo
               label={t('settings.darkMode')}
               value={mode === 'dark'}
               onToggle={toggleTheme}
-              on={{ icon: '🌙', caption: t('settings.on'), color: '#3730A3', lip: '#241F6E' }}
-              off={{ icon: '☀️', caption: t('settings.off'), color: '#B45309', lip: '#7C3A06' }}
+              on={{ icon: '🌙', caption: t('settings.on'), color: '#3E4A73', lip: '#272F4C' }}
+              off={{ icon: '☀️', caption: t('settings.off'), color: '#8A5A1F', lip: '#5C3B12' }}
               index={0}
               visible={visible}
               reduceMotion={reduceMotion}
@@ -260,8 +261,8 @@ export default function SettingsModal({ visible, onClose, soundEnabled, toggleSo
               label={t('settings.sound')}
               value={soundEnabled}
               onToggle={toggleSound}
-              on={{ icon: '🔊', caption: t('settings.on'), color: '#0F766E', lip: '#0A524C' }}
-              off={{ icon: '🔇', caption: t('settings.off'), color: '#4B5563', lip: '#30363F' }}
+              on={{ icon: '🔊', caption: t('settings.on'), color: '#1F6F69', lip: '#134844' }}
+              off={{ icon: '🔇', caption: t('settings.off'), color: '#7A665A', lip: '#54453C' }}
               index={1}
               visible={visible}
               reduceMotion={reduceMotion}
@@ -273,8 +274,8 @@ export default function SettingsModal({ visible, onClose, soundEnabled, toggleSo
                 hint={reminders.blocked ? t('settings.remindersBlocked') : t('settings.remindersHint')}
                 value={reminders.enabled}
                 onToggle={() => (reminders.enabled ? reminders.disable() : reminders.enable())}
-                on={{ icon: '🔔', caption: t('settings.on'), color: '#B45309', lip: '#7C3A06' }}
-                off={{ icon: '🔕', caption: t('settings.off'), color: '#4B5563', lip: '#30363F' }}
+                on={{ icon: '🔔', caption: t('settings.on'), color: '#A8392A', lip: '#75261C' }}
+                off={{ icon: '🔕', caption: t('settings.off'), color: '#7A665A', lip: '#54453C' }}
                 index={2}
                 wide
                 visible={visible}
@@ -290,8 +291,8 @@ export default function SettingsModal({ visible, onClose, soundEnabled, toggleSo
               value={appReduceMotion || systemReduceMotion}
               onToggle={() => setAppReduceMotion(!appReduceMotion)}
               disabled={systemReduceMotion}
-              on={{ icon: '🧘', caption: t('settings.on'), color: '#6D28D9', lip: '#4C1D95' }}
-              off={{ icon: '🐾', caption: t('settings.off'), color: '#4B5563', lip: '#30363F' }}
+              on={{ icon: '🧘', caption: t('settings.on'), color: '#4F6B2A', lip: '#33461A' }}
+              off={{ icon: '🐾', caption: t('settings.off'), color: '#7A665A', lip: '#54453C' }}
               index={2}
               wide
               visible={visible}
@@ -318,9 +319,9 @@ export default function SettingsModal({ visible, onClose, soundEnabled, toggleSo
           <View style={styles.section}>
             <Text accessibilityRole="header" style={styles.sectionLabel}>{t('settings.legal')}</Text>
             <Animated.View style={[styles.card, legalPop]}>
-              <LinkRow styles={styles} label={t('settings.privacy')} icon="🔒" color="#6B21A8" url='https://www.theamuletstudios.com/privacy-policy' />
+              <LinkRow styles={styles} label={t('settings.privacy')} icon="🔒" color="#1F6F69" url='https://www.theamuletstudios.com/privacy-policy' />
               <View style={styles.divider} />
-              <LinkRow styles={styles} label={t('settings.terms')} icon="📜" color="#C2410C" url='https://www.theamuletstudios.com/terms-of-service' />
+              <LinkRow styles={styles} label={t('settings.terms')} icon="📜" color="#A8392A" url='https://www.theamuletstudios.com/terms-of-service' />
             </Animated.View>
           </View>
 
@@ -513,9 +514,9 @@ function createStyles(theme) {
     borderBottomWidth: 3,
   },
   languageChipSelected: {
-    backgroundColor: '#6B21A8',
-    borderColor: '#BF5AF2',
-    borderBottomColor: '#4A1475',
+    backgroundColor: '#A8392A',
+    borderColor: '#6B3E26',
+    borderBottomColor: '#75261C',
   },
   languageName: {
     fontSize: 15,

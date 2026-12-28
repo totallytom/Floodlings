@@ -19,7 +19,7 @@ def load(name):
 
 
 def size_of(name):
-    return 512 if name.split('_')[0] in ('bakery', 'teahouse', 'dock', 'plot', 'house') else 256
+    return 512 if name.split('_')[0] in ('bakery', 'teahouse', 'dock', 'plot', 'house', 'city', 'library', 'store') else 256
 
 
 def measure():

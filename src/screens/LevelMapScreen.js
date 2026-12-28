@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Image, FlatList, TouchableOpacity, StyleSheet, Animated, Easing, useWindowDimensions, Modal } from 'react-native';
+import { BOOSTER_ART } from '../boosterArt';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../hooks/useTheme';
 import { useReduceMotion } from '../hooks/useReduceMotion';
-import { ANIMALS, STARTING_ANIMALS, rescueLevelFor } from '../animals';
+import { ANIMALS, BAKERS, STARTING_ANIMALS, rescueLevelFor } from '../animals';
 import { isHardLevel } from '../constants';
 import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
@@ -17,7 +18,7 @@ const AHEAD = 12; // locked levels shown past the current one
 // level -> roster index of the animal rescued by clearing it.
 const RESCUE_AT = (() => {
   const m = {};
-  for (let i = STARTING_ANIMALS; i < ANIMALS.length; i++) m[rescueLevelFor(i)] = i;
+  for (let i = STARTING_ANIMALS; i < BAKERS; i++) m[rescueLevelFor(i)] = i;
   return m;
 })();
 
@@ -384,8 +385,10 @@ export default function LevelMapScreen({ progress, stars = {}, onBack, onPlayCur
             accessibilityLabel={t('inv.a11y', { buckets, shuffles })}
           >
             <Text style={styles.invHead} allowFontScaling={false}>{t('inv.title')}</Text>
-            <Text style={styles.invText} allowFontScaling={false}>🪣 {buckets}</Text>
-            <Text style={styles.invText} allowFontScaling={false}>🔀 {shuffles}</Text>
+            <Image source={BOOSTER_ART.moves} style={styles.invArtSmall} />
+            <Text style={styles.invText} allowFontScaling={false}>{buckets}</Text>
+            <Image source={BOOSTER_ART.shuffle} style={styles.invArtSmall} />
+            <Text style={styles.invText} allowFontScaling={false}>{shuffles}</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.signWrap} accessible accessibilityRole="header" accessibilityLabel={t('map.title')}>
@@ -412,16 +415,18 @@ export default function LevelMapScreen({ progress, stars = {}, onBack, onPlayCur
         </View>
       </View>
       <Modal visible={itemsOpen} transparent animationType="fade" onRequestClose={() => setItemsOpen(false)}>
-        <View style={styles.invBackdrop}>
+        <View style={[styles.invBackdrop, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}>
           <View style={styles.invSheet}>
             <Text style={styles.invTitle} accessibilityRole="header">{t('inv.title')}</Text>
             {[
-              { icon: '🪣', name: 'inv.buckets', desc: 'inv.bucketsDesc', n: buckets },
-              { icon: '🔀', name: 'inv.shuffles', desc: 'inv.shufflesDesc', n: shuffles },
+              { art: BOOSTER_ART.moves, name: 'inv.buckets', desc: 'inv.bucketsDesc', n: buckets },
+              { art: BOOSTER_ART.shuffle, name: 'inv.shuffles', desc: 'inv.shufflesDesc', n: shuffles },
               { icon: '✨', name: 'inv.special', desc: 'inv.specialDesc' },
             ].map(it => (
               <View key={it.name} style={styles.invRow}>
-                <Text style={styles.invIcon} allowFontScaling={false}>{it.icon}</Text>
+                {it.art
+                  ? <Image source={it.art} style={styles.invArt} />
+                  : <Text style={styles.invIcon} allowFontScaling={false}>{it.icon}</Text>}
                 <View style={{ flex: 1 }}>
                   <Text style={styles.invName} maxFontSizeMultiplier={1.2}>{t(it.name)}{it.n != null ? `  ×${it.n}` : ''}</Text>
                   <Text style={styles.invDesc} maxFontSizeMultiplier={1.2}>{t(it.desc)}</Text>
@@ -494,11 +499,13 @@ function createStyles(theme) {
     invChipFloat: { position: 'absolute', left: 10, elevation: 6, backgroundColor: 'rgba(30, 20, 50, 0.7)', zIndex: 5 },
     invChip: { flexDirection: 'column', alignItems: 'flex-start', gap: 1, backgroundColor: 'rgba(30, 20, 50, 0.78)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.3)' },
     invText: { fontFamily: DISPLAY_FONT, fontSize: 15, lineHeight: lineHeightFor(15), color: '#FFFFFF' },
+    invArtSmall: { width: 22, height: 22 },
+    invArt: { width: 36, height: 36 },
     invBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'center', padding: 24 },
     invSheet: { backgroundColor: theme.background, borderRadius: 24, padding: 18, gap: 12 },
     invTitle: { fontFamily: DISPLAY_FONT, color: theme.textPrimary, fontSize: 24, lineHeight: lineHeightFor(24), textAlign: 'center', letterSpacing: 3 },
     invRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.25)' },
-    invIcon: { fontSize: 30 },
+    invIcon: { fontSize: 30, width: 36, textAlign: 'center' },
     invName: { fontFamily: DISPLAY_FONT, color: '#FFFFFF', fontSize: 18, lineHeight: lineHeightFor(18), letterSpacing: 1 },
     invDesc: { fontFamily: DISPLAY_FONT, color: 'rgba(255,255,255,0.75)', fontSize: 13, lineHeight: lineHeightFor(13) },
     invShop: { alignSelf: 'center', backgroundColor: '#FF9F0A', borderRadius: 16, paddingHorizontal: 22, paddingVertical: 10, borderBottomWidth: 4, borderBottomColor: '#B86A00' },

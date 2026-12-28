@@ -3,8 +3,10 @@ import { Modal, View, Text, Image, ScrollView, TouchableOpacity, StyleSheet, Ani
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ANIMALS, colorForType, iconForType, powerFor, rescueLevelFor } from '../animals';
 import { FLOOD } from '../constants';
+import { extraTiles, withResearch } from '../research';
 import { SPECIAL_BADGE } from './Board';
 import { useReduceMotion } from '../hooks/useReduceMotion';
+import { Awning } from './Cozy';
 import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 
@@ -15,10 +17,18 @@ const OWN = ANIMALS.map((_, i) => i).filter(i => powerFor(i) !== 'blast');
 const BLAST = ANIMALS.map((_, i) => i).filter(i => powerFor(i) === 'blast');
 const PAGES = [...OWN.map(type => ({ key: `a${type}`, type, power: powerFor(type) })), { key: 'blast', type: BLAST[0], power: 'blast', shared: true }];
 
-const PARAMS = {
-  freeze: { n: FLOOD.freezeSeconds },
-  float: { n: FLOOD.floatDrainRows },
-};
+// The numbers in a power's description, with Library research counted.
+function paramsFor(power, research) {
+  const base = { freeze: FLOOD.freezeSeconds, float: FLOOD.floatDrainRows }[power];
+  return base == null ? undefined : { n: withResearch(power, base, research).toLocaleString() };
+}
+
+// What research adds to a blast or row power, or null.
+function researched(power, research) {
+  const level = research?.[power];
+  if (!level || (power !== 'blast' && power !== 'row')) return null;
+  return power === 'row' && level >= 3 ? t('village.research.twoRows') : t('village.research.tiles', { n: extraTiles(level) });
+}
 
 // Mini-board for the demos: 5 x 4 tiles, the power tile in the middle of row 2.
 const COLS = 5;
@@ -204,10 +214,11 @@ function PowerDemo({ styles, type, power, width, active, reduceMotion }) {
   );
 }
 
-function AnimalPage({ styles, page, rescued, width, active, near, reduceMotion }) {
+function AnimalPage({ styles, page, rescued, research, width, active, near, reduceMotion }) {
   const { type, power, shared } = page;
   const locked = !shared && type >= rescued;
   const demoW = Math.min(width - 64, 300);
+  const extra = researched(power, research);
   const who = shared ? t('powers.others') : t('animal.name', { type });
   return (
     <View
@@ -216,8 +227,9 @@ function AnimalPage({ styles, page, rescued, width, active, near, reduceMotion }
       accessibilityLabel={[
         who,
         t(`powers.${power}.name`),
-        t(`powers.${power}.desc`, PARAMS[power]),
-        shared ? '' : locked ? t('zoo.detailLocked', { n: rescueLevelFor(type) }) : t('powers.ready'),
+        t(`powers.${power}.desc`, paramsFor(power, research)),
+        extra ?? '',
+        shared ? '' : locked ? (rescueLevelFor(type) == null ? t('zoo.detailMission') : t('zoo.detailLocked', { n: rescueLevelFor(type) })) : t('powers.ready'),
       ].join('. ')}
     >
       <View style={[styles.card, { borderColor: shared ? '#8E7CC3' : colorForType(type) }]}>
@@ -238,7 +250,8 @@ function AnimalPage({ styles, page, rescued, width, active, near, reduceMotion }
           </View>
         </View>
 
-        <Text style={styles.desc} maxFontSizeMultiplier={1.3}>{t(`powers.${power}.desc`, PARAMS[power])}</Text>
+        <Text style={styles.desc} maxFontSizeMultiplier={1.3}>{t(`powers.${power}.desc`, paramsFor(power, research))}</Text>
+        {extra && <Text style={styles.unlocked} maxFontSizeMultiplier={1.2}>📚 {extra}</Text>}
 
         <View style={styles.demoWrap}>
           {near
@@ -256,14 +269,14 @@ function AnimalPage({ styles, page, rescued, width, active, near, reduceMotion }
             ))}
           </View>
         ) : locked
-          ? <Text style={styles.locked} maxFontSizeMultiplier={1.2}>🔒 {t('zoo.detailLocked', { n: rescueLevelFor(type) })}</Text>
+          ? <Text style={styles.locked} maxFontSizeMultiplier={1.2}>🔒 {rescueLevelFor(type) == null ? t('zoo.detailMission') : t('zoo.detailLocked', { n: rescueLevelFor(type) })}</Text>
           : <Text style={styles.unlocked} maxFontSizeMultiplier={1.2}>✓ {t('powers.ready')}</Text>}
       </View>
     </View>
   );
 }
 
-export default function PowersModal({ visible, onClose, rescued }) {
+export default function PowersModal({ visible, onClose, rescued, research }) {
   const styles = useMemo(createStyles, [visible]);
   // Padded from the provider's insets rather than a SafeAreaView: inside a
   // sliding Modal, SafeAreaView measures mid-animation, reads 0 and the header
@@ -294,6 +307,7 @@ export default function PowersModal({ visible, onClose, rescued }) {
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={[styles.safe, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
+        <Awning />
         <View style={styles.header}>
           <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.2}>⚡ {t('powers.title')}</Text>
           <TouchableOpacity style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('zoo.detailClose')}>
@@ -322,6 +336,7 @@ export default function PowersModal({ visible, onClose, rescued }) {
                 styles={styles}
                 page={page}
                 rescued={rescued}
+                research={research}
                 width={pageW}
                 active={visible && i === index}
                 near={Math.abs(i - index) <= 1}
@@ -367,26 +382,26 @@ export default function PowersModal({ visible, onClose, rescued }) {
 // Built per mount so it picks up the active language's font (see fonts.js).
 function createStyles() {
   return StyleSheet.create({
-    safe: { flex: 1, backgroundColor: '#1B0E33' },
+    safe: { flex: 1, backgroundColor: '#F1DCB6' },
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 10 },
-    title: { flex: 1, fontFamily: DISPLAY_FONT, fontSize: 26, lineHeight: lineHeightFor(26), color: '#FFD60A', letterSpacing: 1 },
-    close: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#E5383B', alignItems: 'center', justifyContent: 'center' },
+    title: { flex: 1, fontFamily: DISPLAY_FONT, fontSize: 26, lineHeight: lineHeightFor(26), color: '#3C2D28', letterSpacing: 1 },
+    close: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#A8392A', alignItems: 'center', justifyContent: 'center' },
     closeText: { fontSize: 20, fontWeight: '900', color: '#FFFFFF' },
     content: { gap: 12 },
-    howBox: { backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 16, padding: 14, gap: 6, marginHorizontal: 16 },
-    howText: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
+    howBox: { backgroundColor: '#FFF8EC', borderWidth: 2, borderColor: '#6B3E26', borderRadius: 16, padding: 14, gap: 6, marginHorizontal: 16 },
+    howText: { fontSize: 15, fontWeight: '700', color: '#3C2D28' },
     page: { paddingHorizontal: 16 },
-    card: { backgroundColor: '#2C1A4D', borderRadius: 22, borderWidth: 3, padding: 16, gap: 12, alignItems: 'stretch' },
+    card: { backgroundColor: '#FFF8EC', borderRadius: 22, borderWidth: 3, padding: 16, gap: 12, alignItems: 'stretch' },
     hero: { flexDirection: 'row', alignItems: 'center', gap: 16 },
     portrait: { alignItems: 'center', justifyContent: 'center' },
     badge: { position: 'absolute', right: -6, bottom: -6, width: 36, height: 36, borderRadius: 18, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
     badgeText: { fontSize: 20 },
     body: { flex: 1, gap: 2 },
-    name: { fontSize: 14, fontWeight: '800', color: '#C9B8EE', textTransform: 'uppercase', letterSpacing: 1 },
-    power: { fontFamily: DISPLAY_FONT, fontSize: 26, lineHeight: lineHeightFor(26), color: '#FFFFFF' },
-    desc: { fontSize: 15, color: '#E4DAFA', textAlign: 'center' },
+    name: { fontSize: 14, fontWeight: '800', color: '#6B564C', textTransform: 'uppercase', letterSpacing: 1 },
+    power: { fontFamily: DISPLAY_FONT, fontSize: 26, lineHeight: lineHeightFor(26), color: '#3C2D28' },
+    desc: { fontSize: 15, color: '#6B564C', textAlign: 'center' },
     demoWrap: { alignItems: 'center' },
-    board: { backgroundColor: 'rgba(0,0,0,0.3)', borderRadius: 14, overflow: 'hidden' },
+    board: { backgroundColor: 'rgba(107,62,38,0.28)', borderRadius: 14, overflow: 'hidden' },
     tile: { position: 'absolute', margin: 2, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
     tileBadge: { position: 'absolute', right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
     tileBadgeText: { fontSize: 12 },
@@ -397,19 +412,19 @@ function createStyles() {
     ice: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(190,235,255,0.35)', borderWidth: 3, borderColor: '#BFEFFF', borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
     iceIcon: { textAlign: 'center' },
     bubble: { position: 'absolute' },
-    locked: { fontSize: 13, fontWeight: '700', color: '#FFB37A', textAlign: 'center' },
-    unlocked: { fontSize: 13, fontWeight: '700', color: '#7CF29A', textAlign: 'center' },
+    locked: { fontSize: 13, fontWeight: '700', color: '#A8392A', textAlign: 'center' },
+    unlocked: { fontSize: 13, fontWeight: '700', color: '#3F6B22', textAlign: 'center' },
     dim: { opacity: 0.4 },
     blastIcon: { fontSize: 64, width: 96, textAlign: 'center' },
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
     nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, gap: 8 },
-    arrow: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
+    arrow: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#6B3E26', alignItems: 'center', justifyContent: 'center' },
     arrowOff: { opacity: 0.3 },
     arrowText: { fontSize: 30, lineHeight: 34, fontWeight: '900', color: '#FFFFFF' },
     dots: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 5 },
-    dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: 'rgba(255,255,255,0.3)' },
+    dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: 'rgba(107,62,38,0.3)' },
     dotOn: { width: 24 },
-    counter: { fontSize: 13, fontWeight: '700', color: '#C9B8EE', textAlign: 'center', marginTop: -6 },
-    note: { fontSize: 13, fontWeight: '700', color: '#9FD0FF', textAlign: 'center', marginHorizontal: 16 },
+    counter: { fontSize: 13, fontWeight: '700', color: '#6B564C', textAlign: 'center', marginTop: -6 },
+    note: { fontSize: 13, fontWeight: '700', color: '#1F6F69', textAlign: 'center', marginHorizontal: 16 },
   });
 }

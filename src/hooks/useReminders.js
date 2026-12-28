@@ -15,6 +15,7 @@ import { track } from '../analytics';
 //   day 2     - "last chance to keep your streak" (missing a 2nd day resets it)
 //   day 3     - one last nudge, then silence - no endless nagging.
 // If today's gift is still unclaimed, there's also one for this evening.
+// With something in the Bakery, one more says when the last oven is done.
 
 const PREF_KEY = 'cf_reminders';   // 'on' | 'off' | absent (never asked)
 const REMIND_HOUR = 19;            // 7 pm local time
@@ -54,13 +55,21 @@ async function ensureChannel() {
   });
 }
 
-async function schedule({ claimedToday, rescued }) {
+async function schedule({ claimedToday, rescued, bakedAt }) {
   await Notifications.cancelAllScheduledNotificationsAsync();
   await ensureChannel();
   const today = dayNumber();
   const plan = [];
   if (!claimedToday && new Date() < at(0)) plan.push({ d: 0, body: 'notif.bodyToday' });
   plan.push({ d: 1, body: 'notif.body' }, { d: 2, body: 'notif.bodyStreak' }, { d: 3, body: 'notif.bodyMiss' });
+
+  // Not for a bake that's over in a moment (the first cinnamon roll).
+  if (bakedAt && bakedAt - Date.now() > 5 * 60000) {
+    await Notifications.scheduleNotificationAsync({
+      content: { title: t('notif.title'), body: t('notif.baking'), sound: false },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(bakedAt), channelId: CHANNEL_ID },
+    });
+  }
 
   for (const { d, body } of plan) {
     const type = featuredAnimalFor(today + d, rescued);
@@ -82,11 +91,13 @@ async function schedule({ claimedToday, rescued }) {
 // `asked` - the player has made a choice (so the gift sheet stops offering it)
 // `enabled` - they said yes AND the OS still allows notifications
 // `blocked` - the OS refuses and won't show the prompt again (settings only)
-export function useReminders({ claimedToday, rescued, language }) {
+export function useReminders({ claimedToday, rescued, language, bakedAt = null }) {
   const [pref, setPref] = useState(undefined); // undefined = loading
   const [perm, setPerm] = useState({ granted: false, canAskAgain: true });
-  const latest = useRef({ claimedToday, rescued });
-  latest.current = { claimedToday, rescued };
+  const latest = useRef({ claimedToday, rescued, bakedAt });
+  latest.current = { claimedToday, rescued, bakedAt };
+  // One rescheduling at a time, or two quick changes would leave doubles.
+  const queue = useRef(Promise.resolve());
 
   const refreshPermission = useCallback(async () => {
     if (!Notifications) return null;
@@ -116,11 +127,11 @@ export function useReminders({ claimedToday, rescued, language }) {
   useEffect(() => {
     if (pref === undefined || !Notifications) return;
     if (enabled) {
-      schedule(latest.current).catch(() => {});
+      queue.current = queue.current.then(() => schedule(latest.current)).catch(() => {});
     } else if (pref === 'off') {
       Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
     }
-  }, [enabled, pref, claimedToday, rescued, language, perm]);
+  }, [enabled, pref, claimedToday, rescued, language, perm, bakedAt]);
 
   const savePref = useCallback((v) => {
     setPref(v);

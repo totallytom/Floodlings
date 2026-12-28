@@ -55,17 +55,28 @@ export function colorForType(type) {
 export const STARTING_ANIMALS = 4;
 const FIRST_RESCUE_LEVEL = 3;
 const RESCUE_EVERY = 3;
+// Levels bring home the first six, the Bakery's bakers. The rest come from
+// rescue missions in the village (see village/account.js).
+export const BAKERS = 6;
 
 // How many animals a player has rescued after clearing up to `levelsCleared`.
 export function rescuedCountFor(levelsCleared) {
+  return Math.min(BAKERS, earnedBeforeMissions(levelsCleared));
+}
+
+// What levels alone brought home before there were missions. Players who had
+// these keep them.
+export function earnedBeforeMissions(levelsCleared) {
   const rescues = levelsCleared >= FIRST_RESCUE_LEVEL
     ? Math.floor((levelsCleared - FIRST_RESCUE_LEVEL) / RESCUE_EVERY) + 1
     : 0;
   return Math.min(ANIMALS.length, STARTING_ANIMALS + rescues);
 }
 
-// The level whose clear rescues animal `index` (0 for the starting ones).
+// The level whose clear rescues animal `index` (0 for the starting ones), or
+// null for one that only a mission brings home.
 export function rescueLevelFor(index) {
+  if (index >= BAKERS) return null;
   if (index < STARTING_ANIMALS) return 0;
   return FIRST_RESCUE_LEVEL + (index - STARTING_ANIMALS) * RESCUE_EVERY;
 }

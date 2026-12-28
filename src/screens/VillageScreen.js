@@ -3,8 +3,10 @@ import { AccessibilityInfo, BackHandler, View, Text, Image, TouchableOpacity, St
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { VILLAGE } from '../village/config';
-import { accrue, boostLeftMs, incomePerMinute, nextResident } from '../village/logic';
+import { accrue, boostLeftMs, cityLevel, incomePerMinute, limits, nextResident } from '../village/logic';
+import { accountLevel, activeGoals, nextMission } from '../village/account';
 import { canStore, placeItems, presentItems } from '../village/grid';
+import { pathKey } from '../village/paths';
 import { ART } from '../village/art';
 import { t } from '../i18n';
 import { track } from '../analytics';
@@ -13,7 +15,11 @@ import WelcomeBack from '../components/village/WelcomeBack';
 import WorkerPicker from '../components/village/WorkerPicker';
 import ResidentsPanel from '../components/village/ResidentsPanel';
 import Field, { viewCentre } from '../components/village/Field';
+import AccountPanel from '../components/village/AccountPanel';
+import BakingPanel from '../components/village/BakingPanel';
 import DecorPanel from '../components/village/DecorPanel';
+import StoreMenu from '../components/village/StoreMenu';
+import TownPanel from '../components/village/TownPanel';
 import ShopPanel from '../components/village/ShopPanel';
 
 function Counter({ styles, icon, value, label }) {
@@ -36,7 +42,7 @@ function rewardText(reward) {
     .join(' ');
 }
 
-export default function VillageScreen({ village, failed, menu, onShown, onCollect, onBuy, canBuy, onAssign, onClaim, onDevGrant, onInvite, onBuyHouse, onMove, onBuyDecor, onTakeOut, onPutAway, adReady = false, onDoubleAd, onBoostAd }) {
+export default function VillageScreen({ village, failed, menu, onShown, onCollect, onBuy, canBuy, onAssign, onClaim, onOpenShop, onRemoveAds, onInvite, onBuyHouse, onMove, onClaimGoal, onOpenMission, onPlayMission, onBake, onTakeBake, canSkipBake = false, onSkipBake, onDrawPaths, onRestorePaths, onBuyDecor, onTakeOut, onPutAway, onUpgradeCity, onResearch, onUpgradeLibrary, packs = [], packProducts = {}, packsBusy = false, onBuyPack, onRestorePurchases, rescued = 0, adReady = false, onDoubleAd, onBoostAd }) {
   const styles = useMemo(createStyles, []);
 
   const win = useWindowDimensions();
@@ -84,11 +90,44 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
   const [selected, setSelected] = useState(null);
   useEffect(() => { if (!arranging) setSelected(null); }, [arranging]);
 
-  // Whether the decoration shop is open.
+  // Drawing paths, inside arrange mode: null, 'lay' or 'erase'.
+  const [pathTool, setPathTool] = useState(null);
+  // The paths as they were before each stroke, newest last.
+  const [history, setHistory] = useState([]);
+  useEffect(() => { if (!arranging) { setPathTool(null); setHistory([]); } }, [arranging]);
+
+  // The store's menu: decorations, the shop and the buildings.
+  const [storeOpen, setStoreOpen] = useState(false);
+
+  // Whether the decorations are open.
   const [decorating, setDecorating] = useState(false);
+
+  // The city hall or library, when its panel is open.
+  const [visiting, setVisiting] = useState(null);
 
   // The shop whose panel is open.
   const [shopOpen, setShopOpen] = useState(null);
+
+  // Whether the account level and goals are open.
+  const [profile, setProfile] = useState(false);
+  const account = village ? accountLevel(village) : null;
+  const mission = village && nextMission(village, rescued);
+  const goalReady = !!village && (activeGoals(village).some(g => g.met) || !!mission?.ready || !!mission?.open);
+  // Says so when the level goes up, not when a save is first counted.
+  const counted = !!village?.account.cleared;
+  const seenLevel = useRef(null);
+  useEffect(() => {
+    if (!counted) return;
+    if (seenLevel.current != null && account > seenLevel.current) {
+      const text = t('village.account.up', { n: account });
+      setNotice(text);
+      AccessibilityInfo.announceForAccessibility(text);
+    }
+    seenLevel.current = account;
+  }, [counted, account]);
+
+  // Whether the Bakery's ovens are open.
+  const [baking, setBaking] = useState(false);
 
   // The shop whose workers are being chosen.
   const [staffing, setStaffing] = useState(null);
@@ -137,29 +176,83 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (meeting) setMeeting(false);
+      else if (visiting) setVisiting(null);
       else if (staffing) setStaffing(null);
+      else if (baking) setBaking(false);
+      else if (profile) setProfile(false);
       else if (shopOpen) setShopOpen(null);
       else if (decorating) setDecorating(false);
+      else if (storeOpen) setStoreOpen(false);
       else if (arranging) setArranging(false);
       else return false;
       return true;
     });
     return () => sub.remove();
-  }, [staffing, meeting, shopOpen, decorating, arranging]);
+  }, [staffing, baking, profile, meeting, visiting, shopOpen, decorating, storeOpen, arranging]);
 
   const ids = village ? presentItems(village) : [];
   // Something can be done for a resident right now.
   const next = village && nextResident(village);
-  const residentsWaiting = !!village && ((next && village.leaves >= next.leaves)
+  const residentsWaiting = !!village && ((next && village.residents.arrived < rescued && village.leaves >= next.leaves)
     || VILLAGE.residents.slice(0, village.residents.arrived).some(r => !village.residents.housed.includes(r.id) && coins >= r.house));
+  const level = cityLevel(village);
   const positions = useMemo(
-    () => (village ? placeItems(ids, village.layout) : {}),
-    [ids.join(), village?.layout],
+    () => (village ? placeItems(ids, village.layout, level) : {}),
+    [ids.join(), village?.layout, level],
   );
+
+  const upgradeCity = () => {
+    const next = onUpgradeCity();
+    if (!next) return;
+    setVisiting(null);
+    setNow(Date.now());
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const text = t(`village.newLand${next}`);
+    setNotice(text);
+    AccessibilityInfo.announceForAccessibility(text);
+  };
+
+  const research = (id) => {
+    if (!onResearch(id)) return;
+    setNow(Date.now());
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    AccessibilityInfo.announceForAccessibility(t('village.research.done', { name: t(`village.research.name.${id}`) }));
+  };
+
+  const upgradeLibrary = () => {
+    const level = onUpgradeLibrary();
+    if (!level) return;
+    setNow(Date.now());
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    AccessibilityInfo.announceForAccessibility(t('village.research.opens', { n: level }));
+  };
 
   const move = (id, cell) => {
     onMove(id, cell);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  };
+
+  const togglePaths = () => {
+    setSelected(null);
+    setPathTool(tool => (tool ? null : 'lay'));
+  };
+
+  const drawStroke = (cells) => {
+    const before = onDrawPaths(cells, pathTool === 'erase');
+    if (before) {
+      setHistory(h => [...h.slice(-19), before]);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    if (pathTool === 'lay' && new Set([...village.paths, ...cells.map(pathKey)]).size > limits(village).pathMax) {
+      const text = t('village.paths.full', { n: limits(village).pathMax });
+      setNotice(text);
+      AccessibilityInfo.announceForAccessibility(text);
+    }
+  };
+
+  const undo = () => {
+    onRestorePaths(history[history.length - 1]);
+    setHistory(h => h.slice(0, -1));
   };
 
   // A new or returning decoration lands in the middle of the view, selected and
@@ -171,6 +264,7 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
     }
     setDecorating(false);
     setMeeting(false);
+    setPathTool(null);
     setArranging(true);
     setSelected(id);
     setNow(Date.now());
@@ -187,6 +281,7 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
     <View style={styles.background} onLayout={(e) => setArea(e.nativeEvent.layout)}>
       <Field
         village={shown}
+        rescued={rescued}
         positions={positions}
         arranging={arranging}
         selected={selected}
@@ -195,10 +290,30 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
         height={height}
         onShop={setShopOpen}
         onResidents={() => setMeeting(true)}
+        onTown={(id) => (id === 'store' ? setStoreOpen(true) : setVisiting(id))}
         onMove={move}
+        pathTool={pathTool}
+        onStroke={drawStroke}
       />
 
-      <View style={[styles.counters, { top: insets.top + 8 }]} pointerEvents="none">
+      {village && !arranging && (
+        <TouchableOpacity
+          style={[styles.badge, { top: insets.top + 56 }]}
+          onPress={() => setProfile(true)}
+          accessibilityRole="button"
+          accessibilityLabel={goalReady ? `${t('village.account.a11y', { n: account })}. ${t('village.account.ready')}` : t('village.account.a11y', { n: account })}
+        >
+          <Image source={ART.account_badge} style={styles.badgeArt} />
+          <Text style={styles.badgeText} allowFontScaling={false}>{account}</Text>
+          {goalReady && <View style={styles.badgeDot} />}
+        </TouchableOpacity>
+      )}
+      <View style={[styles.counters, { top: insets.top + 8 }]} pointerEvents="box-none">
+        {onRemoveAds && !arranging && (
+          <TouchableOpacity style={styles.noAdsBtn} onPress={onRemoveAds} activeOpacity={0.8} accessibilityRole="button">
+            <Text style={styles.noAdsText} maxFontSizeMultiplier={1.2} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.7}>🚫 {t('shop.removeAds')}</Text>
+          </TouchableOpacity>
+        )}
         {village && (
           <>
             <Counter styles={styles} icon={ART.icon_leaf} value={village.leaves} label={t('village.leavesA11y', { n: village.leaves })} />
@@ -219,8 +334,8 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
       )}
 
       {village && (
-        <TouchableOpacity style={[styles.arrangeBtn, { top: insets.top + 108 }]} onPress={() => setDecorating(true)} accessibilityRole="button">
-          <Text style={styles.buyText} maxFontSizeMultiplier={1.2}>🌷 {t('village.decorate')}</Text>
+        <TouchableOpacity style={[styles.arrangeBtn, { top: insets.top + 108 }]} onPress={() => setStoreOpen(true)} accessibilityRole="button">
+          <Text style={styles.buyText} maxFontSizeMultiplier={1.2}>🏪 {t('village.town.store')}</Text>
         </TouchableOpacity>
       )}
 
@@ -241,14 +356,30 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
               <Text style={styles.buyText}>📦 {t('village.putAway')}</Text>
             </TouchableOpacity>
           )}
+          <View style={styles.tools} pointerEvents="box-none">
+            <TouchableOpacity style={[styles.tool, pathTool && styles.arrangeOn]} onPress={togglePaths} accessibilityRole="button" accessibilityState={{ selected: !!pathTool }}>
+              <Text style={styles.buyText} maxFontSizeMultiplier={1.2}>🛤 {t('village.paths.button')}</Text>
+            </TouchableOpacity>
+            {pathTool && (
+              <>
+                <TouchableOpacity style={[styles.tool, pathTool === 'erase' && styles.arrangeOn]} onPress={() => setPathTool(x => (x === 'erase' ? 'lay' : 'erase'))} accessibilityRole="button" accessibilityState={{ selected: pathTool === 'erase' }}>
+                  <Text style={styles.buyText} maxFontSizeMultiplier={1.2}>🧽 {t('village.paths.erase')}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[styles.tool, !history.length && styles.toolOff]} onPress={undo} disabled={!history.length} accessibilityRole="button" accessibilityState={{ disabled: !history.length }}>
+                  <Text style={styles.buyText} maxFontSizeMultiplier={1.2}>↩ {t('village.paths.undo')}</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
           <View style={styles.heading} pointerEvents="none">
-            <Text style={styles.story}>{t('village.arrangeHint')}</Text>
+            <Text style={styles.story}>{pathTool ? t(pathTool === 'erase' ? 'village.paths.eraseHint' : 'village.paths.hint') : t('village.arrangeHint')}</Text>
+            {pathTool && <Text style={styles.story}>{village.paths.length} / {limits(village).pathMax}</Text>}
           </View>
         </View>
       )}
 
       {/* Sits just above the Play button. */}
-      <View style={[styles.footer, { bottom: insets.bottom + 108 }, arranging && styles.gone]} pointerEvents="box-none">
+      <View style={[styles.footer, { bottom: insets.bottom + 84 }, arranging && styles.gone]} pointerEvents="box-none">
         {(failed || (village && !VILLAGE.shops.some(shop => village.shops[shop.id].level > 0))) && (
           <View style={styles.heading}>
             <Text style={styles.story}>{failed ? t('village.loadError') : t('village.story')}</Text>
@@ -266,27 +397,63 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
         )}
       </View>
 
-      {__DEV__ && village && !arranging && (
-        <View style={[styles.devColumn, { top: insets.top + 56 }]} pointerEvents="box-none">
-          <TouchableOpacity style={styles.devBtn} onPress={onDevGrant} accessibilityRole="button" accessibilityLabel="DEV: +100 leaves, +1000 coins">
-            <Text style={styles.devText}>+$</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
       {!arranging && menu}
+
+      {storeOpen && village && (
+        <StoreMenu
+          village={village}
+          onDecorations={() => { setStoreOpen(false); setDecorating(true); }}
+          onShop={onOpenShop ? () => { setStoreOpen(false); onOpenShop(); } : null}
+          onBuilding={(id) => {
+            setStoreOpen(false);
+            if (VILLAGE.shops.some(shop => shop.id === id)) setShopOpen(id);
+            else setVisiting(id);
+          }}
+          onClose={() => setStoreOpen(false)}
+        />
+      )}
 
       {decorating && village && (
         <DecorPanel
           village={shown}
+          packs={packs}
+          packProducts={packProducts}
+          busy={packsBusy}
+          onBuyPack={onBuyPack}
+          onRestore={onRestorePurchases}
           onBuy={(kind) => bringOut(onBuyDecor(kind, viewCentre(width, height)))}
           onPlace={(kind) => bringOut(onTakeOut(kind, viewCentre(width, height)))}
           onClose={() => setDecorating(false)}
         />
       )}
 
-      {shopOpen && !staffing && village && (
-        <ShopPanel village={shown} shopId={shopOpen} canBuy={canBuy} onBuy={buy} onStaff={setStaffing} onClose={() => setShopOpen(null)} />
+      {visiting && village && <TownPanel id={visiting} village={shown} rescued={rescued} onUpgradeCity={upgradeCity} onResearch={research} onUpgradeLibrary={upgradeLibrary} onClose={() => setVisiting(null)} />}
+
+      {shopOpen && !staffing && !baking && village && (
+        <ShopPanel village={shown} shopId={shopOpen} canBuy={canBuy} onBuy={buy} onStaff={setStaffing} onBake={() => setBaking(true)} onClose={() => setShopOpen(null)} />
+      )}
+
+      {profile && village && (
+        <AccountPanel
+          village={village}
+          rescued={rescued}
+          onOpenMission={() => { if (onOpenMission()) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }}
+          onPlayMission={(animal) => { setProfile(false); onPlayMission(animal); }}
+          onClaim={(id) => { if (onClaimGoal(id)) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }}
+          onClose={() => setProfile(false)}
+        />
+      )}
+
+      {baking && village && (
+        <BakingPanel
+          village={village}
+          rescued={rescued}
+          canSkip={canSkipBake}
+          onBake={(id) => { if (onBake(id)) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); }}
+          onCollect={(index) => { if (onTakeBake(index)) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }}
+          onSkip={onSkipBake}
+          onClose={() => setBaking(false)}
+        />
       )}
 
       {staffing && village && (
@@ -296,13 +463,14 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
       {meeting && village && (
         <ResidentsPanel
           village={shown}
+          rescued={rescued}
           onInvite={invite}
           onBuyHouse={(residentId) => bringOut(onBuyHouse(residentId, viewCentre(width, height)))}
           onClose={() => setMeeting(false)}
         />
       )}
 
-      {village?.pending >= 1 && <WelcomeBack amount={village.pending} onCollect={claim} canDouble={adReady} onDouble={onDoubleAd} />}
+      {village?.pending >= 1 && <WelcomeBack amount={village.pending} hours={limits(village).offlineHours} onCollect={claim} canDouble={adReady} onDouble={onDoubleAd} />}
 
       {notice && (
         <View style={[styles.notice, { top: insets.top + 64 }]} pointerEvents="none">
@@ -320,8 +488,14 @@ function createStyles() {
   return StyleSheet.create({
     background: { flex: 1, backgroundColor: '#8DA656', overflow: 'hidden' },
     // Top right, leaving the corner opposite for the menu button.
-    counters: { position: 'absolute', right: 8, flexDirection: 'row', gap: 6 },
-    counter: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: paper, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 6 },
+    counters: { position: 'absolute', left: 58, right: 8, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 6 },
+    badge: { position: 'absolute', left: 4, width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
+    badgeArt: { position: 'absolute', width: 52, height: 52 },
+    badgeText: { fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: lineHeightFor(18), color: ink },
+    badgeDot: { position: 'absolute', top: 2, right: 2, width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: paper, backgroundColor: '#C4402C' },
+    noAdsBtn: { flexShrink: 1, minHeight: 44, justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 14, backgroundColor: paper },
+    noAdsText: { fontFamily: DISPLAY_FONT, fontSize: 12, lineHeight: lineHeightFor(12), color: ink, textAlign: 'center' },
+    counter: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: paper, borderRadius: 18, paddingHorizontal: 10, paddingVertical: 6 },
     counterIcon: { width: 22, height: 22 },
     counterValue: { fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: lineHeightFor(18), color: ink },
     footer: { position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: 6 },
@@ -330,12 +504,12 @@ function createStyles() {
     arrangeBtn: { position: 'absolute', right: 8, minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 22, backgroundColor: paper },
     arrangeOn: { backgroundColor: '#FFD36B' },
     gone: { display: 'none' },
+    tools: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginHorizontal: 8 },
+    tool: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 22, backgroundColor: paper },
+    toolOff: { opacity: 0.45 },
     boostBtn: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 16, backgroundColor: '#FFD36B', marginHorizontal: 16 },
     boostOn: { alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 6, borderRadius: 16, backgroundColor: paper },
     buyText: { fontFamily: DISPLAY_FONT, fontSize: 15, lineHeight: lineHeightFor(15), color: ink },
-    devColumn: { position: 'absolute', left: 8, gap: 6 },
-    devBtn: { width: 44, alignItems: 'center', paddingVertical: 8, borderRadius: 8, backgroundColor: '#3C2D28' },
-    devText: { fontSize: 12, color: paper },
     notice: { position: 'absolute', alignSelf: 'center', backgroundColor: '#FFD36B', borderWidth: 2, borderColor: ink, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 8 },
     noticeText: { fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: lineHeightFor(18), color: ink },
   });

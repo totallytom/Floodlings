@@ -2,9 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, View, Text, Image, TouchableOpacity, StyleSheet, ScrollView, Animated, Easing, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../hooks/useReduceMotion';
-import { useTheme } from '../hooks/useTheme';
 import { usePopIn } from '../hooks/usePopIn';
 import { iconForType } from '../animals';
+import { Awning, COZY_THEME } from './Cozy';
 import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 
@@ -14,9 +14,9 @@ const COUNT_UP_MS = 900;
 // AA), so they read the same in light and dark themes. Mascots reuse the board
 // animals: tiger/flamingo/panda/peacock = types 0/2/1/3.
 const MODES = [
-  { key: 'levels', color: '#6B21A8', lip: '#4A1475', mascot: 0 },
-  { key: 'zen', color: '#0F766E', lip: '#0A524C', mascot: 1 },
-  { key: 'rescue', color: '#B0102E', lip: '#7A0B20', mascot: 3 },
+  { key: 'levels', color: '#A8392A', lip: '#75261C', mascot: 0 },
+  { key: 'zen', color: '#1F6F69', lip: '#134844', mascot: 1 },
+  { key: 'rescue', color: '#8A5A1F', lip: '#5C3B12', mascot: 3 },
 ];
 
 // Counts from 0 to `value` each time the modal opens.
@@ -130,8 +130,7 @@ export default function StatsModal({
   rescueBestScore, rescueBestLevel,
   levelsStars = {}, rescueStars = {},
 }) {
-  const theme = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
+  const styles = useMemo(() => createStyles(COZY_THEME), []);
   // Padded from the provider's insets rather than a SafeAreaView: inside a
   // sliding Modal, SafeAreaView measures mid-animation, reads 0 and the header
   // ends up under the notch / Dynamic Island.
@@ -161,6 +160,7 @@ export default function StatsModal({
       onRequestClose={onClose}
     >
       <View style={[styles.safe, { paddingTop: Platform.OS === 'ios' ? 0 : insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
+        <Awning />
         <View style={styles.header}>
           <Text accessibilityRole="header" style={styles.title}>🏆 {t('stats.title')}</Text>
           <TouchableOpacity
@@ -304,14 +304,14 @@ function createStyles(theme) {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    backgroundColor: '#2A1050',
+    backgroundColor: '#6B3E26',
     borderRadius: 24,
     paddingVertical: 20,
     paddingHorizontal: 18,
     borderBottomWidth: 5,
-    borderBottomColor: '#160828',
+    borderBottomColor: '#4A2A18',
     overflow: 'hidden',
-    shadowColor: '#BF5AF2',
+    shadowColor: '#000000',
     shadowOpacity: 0.45,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
@@ -341,7 +341,7 @@ function createStyles(theme) {
     fontFamily: DISPLAY_FONT,
     fontSize: 14,
     lineHeight: lineHeightFor(14),
-    color: '#D9C6F5',
+    color: '#F7E6CC',
     letterSpacing: 2,
   },
   heroValueRow: {
@@ -358,7 +358,7 @@ function createStyles(theme) {
     fontFamily: DISPLAY_FONT,
     fontSize: 22,
     lineHeight: lineHeightFor(22),
-    color: '#B9A3DC',
+    color: '#F7E6CC',
   },
   heroTrack: {
     height: 12,
@@ -368,7 +368,7 @@ function createStyles(theme) {
     fontFamily: DISPLAY_FONT,
     fontSize: 13,
     lineHeight: lineHeightFor(13),
-    color: '#D9C6F5',
+    color: '#F7E6CC',
     letterSpacing: 2,
     marginTop: 4,
   },

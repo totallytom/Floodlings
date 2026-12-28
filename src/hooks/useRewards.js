@@ -22,16 +22,30 @@ import { FLOOD } from '../constants';
 // Rows of water the drain booster removes - same as the rewarded-ad Continue.
 export const BOOSTER_DRAIN_ROWS = FLOOD.reviveDrainRows;
 
-// One entry per day of the cycle.
+// One entry per day of the cycle. Boosters go in this inventory; leaves and
+// coins are village money and are handed to the village.
 export const GIFTS = [
   { shuffle: 1 },
+  { leaves: 30 },
   { moves: 1 },
-  { shuffle: 2 },
-  { moves: 1 },
+  { coins: 500 },
   { shuffle: 2 },
   { moves: 2 },
-  { shuffle: 3, moves: 3 },
+  { shuffle: 2, moves: 2, leaves: 100, coins: 2000 },
 ];
+
+const CURRENCIES = ['leaves', 'coins'];
+
+// Adds a gift's boosters to an inventory, and returns its village money apart.
+export function splitGift(inventory, gift) {
+  const inv = { ...inventory };
+  const money = {};
+  for (const k of Object.keys(gift)) {
+    if (CURRENCIES.includes(k)) money[k] = gift[k];
+    else inv[k] = (inv[k] || 0) + gift[k];
+  }
+  return { inv, money };
+}
 
 const EMPTY = { day: 0, last: null, inv: { shuffle: 0, moves: 0 } };
 
@@ -58,7 +72,7 @@ export function giftStatus(data, today = dayNumber()) {
   return { available: true, next: 1, claimedUpTo: 0, reset: data.day > 0 };
 }
 
-export function useRewards() {
+export function useRewards({ onMoney } = {}) {
   const [data, setData] = useState(EMPTY);
   const [loaded, setLoaded] = useState(false);
   const [today, setToday] = useState(dayNumber);
@@ -104,9 +118,9 @@ export function useRewards() {
     const st = giftStatus(dataRef.current, now);
     if (!st.available) return null;
     const gift = GIFTS[st.next - 1];
-    const inv = { ...dataRef.current.inv };
-    for (const k of Object.keys(gift)) inv[k] = (inv[k] || 0) + gift[k];
+    const { inv, money } = splitGift(dataRef.current.inv, gift);
     save({ day: st.next, last: now, inv });
+    onMoney?.(money);
     track.giftClaim(st.next);
     setToday(now);
     return gift;
@@ -124,9 +138,9 @@ export function useRewards() {
   // daily gift fills, so everything that spends boosters works with them.
   const grant = useCallback((items) => {
     const cur = dataRef.current;
-    const inv = { ...cur.inv };
-    for (const k of Object.keys(items)) inv[k] = (inv[k] || 0) + items[k];
+    const { inv, money } = splitGift(cur.inv, items);
     save({ ...cur, inv });
+    onMoney?.(money);
   }, [save]);
 
   return { loaded, status, inventory: data.inv, claim, spend, grant, today };

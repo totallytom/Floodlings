@@ -1,10 +1,14 @@
 // Village rules as plain functions: no React, no storage, so they run under
 // Node (see scripts/test-village.js).
 import { VILLAGE } from './config.js';
+import { accountLevel, cleanAccount } from './account.js';
+import { cleanBaking } from './baking.js';
+import { RESEARCH_COSTS, RESEARCH_MAX, TRACKS } from '../research.js';
 
-// 2 added villager wishes, 3 replaced them with residents. A build that only
-// knows an older version leaves a newer save alone.
-export const SAVE_VERSION = 3;
+// 2 added villager wishes, 3 replaced them with residents, 4 added City Hall
+// levels, 5 Library research, 6 paths, 7 baking,
+// 8 account. A build that only knows an older version leaves a newer save alone.
+export const SAVE_VERSION = 8;
 
 const count = (value) => {
   const n = Number(value);
@@ -27,6 +31,9 @@ export function newVillage(completedLevels = 0) {
   return {
     version: SAVE_VERSION,
     opened: false,
+    cityLevel: 1,
+    libraryLevel: 1,
+    research: cleanResearch(),
     leaves: 0,
     coins: startingCoins(completedLevels),
     paidUntil: null, // time (ms) income has been paid up to
@@ -37,7 +44,76 @@ export function newVillage(completedLevels = 0) {
     residents: cleanResidents(),
     layout: {}, // where the player has put things: id -> grid cell
     decor: cleanDecor(),
+    paths: [], // laid squares, "i,j" (see paths.js)
+    baking: cleanBaking(),
+    account: cleanAccount(),
   };
+}
+
+// City Hall's level, and the limits that come with it.
+export const cityLevel = (village) => Math.min(VILLAGE.cityLevels.length, Math.max(1, Math.floor(count(village?.cityLevel))));
+export const limits = (village) => VILLAGE.cityLevels[cityLevel(village) - 1];
+
+// The level City Hall could be upgraded to, or null at the top.
+export function nextCity(village) {
+  const next = VILLAGE.cityLevels[cityLevel(village)];
+  if (!next) return null;
+  // `locked`: the account level isn't there yet.
+  const locked = accountLevel(village) < next.account;
+  return { level: cityLevel(village) + 1, ...next, locked, affordable: !locked && village.coins >= next.cost };
+}
+
+// Upgrades City Hall if the coins are there. The time before is paid under the
+// old level's offline limit.
+export function buyCity(village, now) {
+  const paid = accrue(village, now);
+  const next = nextCity(paid);
+  if (!next?.affordable) return { village: paid, bought: false };
+  return { village: { ...paid, coins: paid.coins - next.cost, cityLevel: next.level }, bought: true };
+}
+
+export const libraryLevel = (village) => Math.min(VILLAGE.libraryLevels.length, Math.max(1, Math.floor(count(village?.libraryLevel))));
+export const researchLevel = (village, id) => Math.min(RESEARCH_MAX, Math.floor(count(village?.research?.[id])));
+
+// Tracks this build doesn't know about are carried through.
+function cleanResearch(saved) {
+  const out = { ...saved };
+  for (const { id } of TRACKS) out[id] = researchLevel({ research: saved }, id);
+  return out;
+}
+
+// The next step of a track, or null if it's fully researched. `lock` says what
+// is in the way besides the price: the animal isn't rescued yet ('animal') or
+// the Library is too low ('library'). `rescued` counts the rescued animals.
+export function nextResearch(village, id, rescued) {
+  const track = TRACKS.find(x => x.id === id);
+  const level = researchLevel(village, id) + 1;
+  if (!track || level > RESEARCH_MAX) return null;
+  const cost = RESEARCH_COSTS[level - 1];
+  const lock = track.animal != null && !(rescued > track.animal) ? 'animal'
+    : level > VILLAGE.libraryLevels[libraryLevel(village) - 1].researchMax ? 'library'
+    : null;
+  return { level, cost, lock, affordable: !lock && village.leaves >= cost };
+}
+
+export function buyResearch(village, id, rescued) {
+  const next = nextResearch(village, id, rescued);
+  if (!next?.affordable) return village;
+  return { ...village, leaves: village.leaves - next.cost, research: { ...village.research, [id]: next.level } };
+}
+
+export function nextLibrary(village) {
+  const next = VILLAGE.libraryLevels[libraryLevel(village)];
+  if (!next) return null;
+  const locked = accountLevel(village) < next.account;
+  return { level: libraryLevel(village) + 1, ...next, locked, affordable: !locked && village.coins >= next.cost };
+}
+
+export function buyLibrary(village, now) {
+  const paid = accrue(village, now);
+  const next = nextLibrary(paid);
+  if (!next?.affordable) return { village: paid, bought: false };
+  return { village: { ...paid, coins: paid.coins - next.cost, libraryLevel: next.level }, bought: true };
 }
 
 const residentConfig = (id) => VILLAGE.residents.find(r => r.id === id);
@@ -100,6 +176,9 @@ export function cleanVillage(saved) {
     ...saved,
     version: SAVE_VERSION,
     opened: saved.opened === true,
+    cityLevel: cityLevel(saved),
+    libraryLevel: libraryLevel(saved),
+    research: cleanResearch(saved.research),
     leaves: Math.floor(count(saved.leaves)),
     coins: count(saved.coins),
     paidUntil: count(saved.paidUntil) || null,
@@ -108,6 +187,9 @@ export function cleanVillage(saved) {
     floodlings,
     shops,
     decor: cleanDecor(saved.decor),
+    baking: cleanBaking(saved.baking),
+    account: cleanAccount(saved.account),
+    paths: [...new Set(Array.isArray(saved.paths) ? saved.paths.filter(k => typeof k === 'string' && /^-?\d+,-?\d+$/.test(k)) : [])],
     // Spots are checked when they're drawn (see grid.js).
     layout: saved.layout && typeof saved.layout === 'object' ? { ...saved.layout } : {},
     residents,
@@ -154,11 +236,11 @@ export function incomePerMinute(village) {
 }
 
 // Pays the income earned since the last payment, at the current rate, for at
-// most offlineCapHours. If the clock moved backwards nothing is paid and the
+// most City Hall's offline hours. If the clock moved backwards nothing is paid and the
 // count restarts from the new time. Call it before anything changes the rate.
 export function accrue(village, now) {
   const since = village.paidUntil ?? now;
-  const ms = Math.max(0, Math.min(now - since, VILLAGE.offlineCapHours * 3600000));
+  const ms = Math.max(0, Math.min(now - since, limits(village).offlineHours * 3600000));
   // A boost can never have longer left than a fresh one, whatever the clock says.
   const boostUntil = village.boostUntil && Math.min(village.boostUntil, now + boostMs());
   const boosted = boostUntil ? Math.max(0, Math.min(since + ms, boostUntil) - since) : 0;
@@ -188,13 +270,17 @@ export function nextPurchase(village, shopId) {
   const unlock = level === 0;
   const currency = unlock ? 'leaves' : 'coins';
   const cost = unlock ? shop.unlockLeaves : shop.levels[next - 1].upgradeCost;
+  const needs = shop.levels[next - 1].account ?? 1;
+  const locked = accountLevel(village) < needs;
   return {
     level: next,
+    needs,
+    locked,
     unlock,
     currency,
     cost,
     reward: VILLAGE.upgradeRewards[next] ?? null,
-    affordable: village[currency] >= cost,
+    affordable: !locked && village[currency] >= cost,
   };
 }
 
@@ -242,14 +328,17 @@ export function setJob(village, id, shopId, now) {
   return withJob(next, id, shopId);
 }
 
-// The next resident who could come home, or null when everyone has.
+// The next resident who could come home, or null when the town has no more room
+// for now.
 export function nextResident(village) {
-  return VILLAGE.residents[village.residents.arrived] ?? null;
+  const { arrived } = village.residents;
+  return arrived < limits(village).residents ? VILLAGE.residents[arrived] : null;
 }
 
-export function inviteResident(village) {
+// An animal has to be in the zoo (`rescued` counts it) before it can move in.
+export function inviteResident(village, rescued = Infinity) {
   const next = nextResident(village);
-  if (!next || village.leaves < next.leaves) return village;
+  if (!next || village.residents.arrived >= rescued || village.leaves < next.leaves) return village;
   return { ...village, leaves: village.leaves - next.leaves, residents: { ...village.residents, arrived: village.residents.arrived + 1 } };
 }
 

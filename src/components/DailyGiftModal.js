@@ -1,39 +1,39 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, View, Text, Image, TouchableOpacity, StyleSheet, Animated, Easing, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { GIFTS, BOOSTER_DRAIN_ROWS } from '../hooks/useRewards';
 import { colorForType, iconForType } from '../animals';
+import { ART } from '../village/art';
+import { BOOSTER_ART } from '../boosterArt';
+import { Awning, COZY } from './Cozy';
 import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 
-// Fixed palette in both themes - the Zoo's jungle green with gold, so the gift
-// reads as part of the same "come back for your animals" loop.
-const C = {
-  scrim: 'rgba(0, 0, 0, 0.6)',
-  card: '#143A2B',
-  cardLip: '#0B2219',
-  box: '#1D4D39',
-  boxLip: '#0F3022',
-  claimed: '#2E7D57',
-  gold: '#FFD60A',
-  goldLip: '#C9A400',
-  text: '#FFFFFF',
-  soft: '#BFE5C9',
-  dim: 'rgba(191, 229, 201, 0.55)',
-  btnText: '#2A2100',
-};
-
-export const BOOSTER_ICON = { shuffle: '🔀', moves: '🪣' };
-
-function itemsText(gift) {
-  return Object.keys(gift).map(k => `${BOOSTER_ICON[k]}×${gift[k]}`).join('  ');
-}
+// What each kind of reward looks like, in the order it's listed.
+const REWARD_ART = { ...BOOSTER_ART, leaves: ART.icon_leaf, coins: ART.icon_coin };
 
 function itemsA11y(gift) {
-  return Object.keys(gift)
-    .map(k => t('gift.itemA11y', { n: gift[k], name: t(k === 'shuffle' ? 'booster.shuffle' : 'booster.moves', { n: BOOSTER_DRAIN_ROWS }) }))
-    .join(', ');
+  return Object.keys(gift).map((k) => {
+    if (k === 'leaves') return t('village.leavesA11y', { n: gift[k] });
+    if (k === 'coins') return t('village.coinsA11y', { n: gift[k] });
+    return t('gift.itemA11y', { n: gift[k], name: t(k === 'shuffle' ? 'booster.shuffle' : 'booster.moves', { n: BOOSTER_DRAIN_ROWS }) });
+  }).join(', ');
+}
+
+// A gift as pictures with their amounts.
+function Items({ styles, gift, big = false }) {
+  return (
+    <View style={styles.items}>
+      {Object.keys(gift).map(k => (
+        <View key={k} style={styles.item}>
+          <Image source={REWARD_ART[k]} style={big ? styles.itemArtBig : styles.itemArt} resizeMode="contain" />
+          <Text style={big ? styles.itemNBig : styles.itemN} allowFontScaling={false}>{gift[k]}</Text>
+        </View>
+      ))}
+    </View>
+  );
 }
 
 function GiftBox({ styles, day, state, wide, reduceMotion }) {
@@ -70,13 +70,14 @@ function GiftBox({ styles, day, state, wide, reduceMotion }) {
       accessibilityLabel={`${t('gift.day', { n: day })}: ${itemsA11y(gift)}. ${stateLabel}`}
     >
       <Text style={[styles.boxDay, isToday && styles.boxDayToday]} maxFontSizeMultiplier={1.2}>{t('gift.day', { n: day })}</Text>
-      <Text style={styles.boxIcon} allowFontScaling={false}>{state === 'claimed' ? '✅' : day === 7 ? '🏆' : '🎁'}</Text>
-      <Text style={styles.boxItems} allowFontScaling={false}>{itemsText(gift)}</Text>
+      <Items styles={styles} gift={gift} />
+      {state === 'claimed' && <Text style={styles.tick} allowFontScaling={false}>✓</Text>}
     </Animated.View>
   );
 }
 
 export default function DailyGiftModal({ visible, onClose, status, inventory, onClaim, reminders, featuredAnimal, adBoost = null }) {
+  const insets = useSafeAreaInsets();
   const styles = useMemo(createStyles, []);
   const reduceMotion = useReduceMotion();
   // The gift just claimed this time the sheet was open, to show what was added.
@@ -112,8 +113,9 @@ export default function DailyGiftModal({ visible, onClose, status, inventory, on
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.scrim}>
+      <View style={[styles.scrim, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.card}>
+          <Awning />
           <ScrollView contentContainerStyle={styles.cardContent} showsVerticalScrollIndicator={false} bounces={false}>
             <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.2}>🎁 {t('gift.title')}</Text>
             <Text style={styles.sub} maxFontSizeMultiplier={1.3}>
@@ -133,7 +135,7 @@ export default function DailyGiftModal({ visible, onClose, status, inventory, on
                 accessibilityLiveRegion="polite"
                 accessibilityLabel={`${t('gift.got')} ${itemsA11y(justGot)}`}
               >
-                <Text style={styles.gotItems} allowFontScaling={false}>{itemsText(justGot)}</Text>
+                <Items styles={styles} gift={justGot} big />
                 <Text style={styles.gotText} maxFontSizeMultiplier={1.3}>{t('gift.got')}</Text>
               </Animated.View>
             ) : null}
@@ -210,14 +212,14 @@ export default function DailyGiftModal({ visible, onClose, status, inventory, on
             <View style={styles.inventory}>
               <Text style={styles.invTitle} maxFontSizeMultiplier={1.2}>{t('gift.inventory')}</Text>
               <View style={styles.invRow}>
-                <Text style={styles.invIcon} allowFontScaling={false}>{BOOSTER_ICON.shuffle}</Text>
+                <Image source={BOOSTER_ART.shuffle} style={styles.invIcon} />
                 <View style={styles.invBody}>
                   <Text style={styles.invName} maxFontSizeMultiplier={1.3}>{t('booster.shuffle')} ×{inventory.shuffle}</Text>
                   <Text style={styles.invHint} maxFontSizeMultiplier={1.3}>{t('booster.shuffleHint')}</Text>
                 </View>
               </View>
               <View style={styles.invRow}>
-                <Text style={styles.invIcon} allowFontScaling={false}>{BOOSTER_ICON.moves}</Text>
+                <Image source={BOOSTER_ART.moves} style={styles.invIcon} />
                 <View style={styles.invBody}>
                   <Text style={styles.invName} maxFontSizeMultiplier={1.3}>{t('booster.moves', { n: BOOSTER_DRAIN_ROWS })} ×{inventory.moves}</Text>
                   <Text style={styles.invHint} maxFontSizeMultiplier={1.3}>{t('booster.movesHint', { n: BOOSTER_DRAIN_ROWS })}</Text>
@@ -247,246 +249,52 @@ export default function DailyGiftModal({ visible, onClose, status, inventory, on
 
 // Built per mount so it picks up the active language's font (see fonts.js).
 function createStyles() {
+  const text = { fontFamily: DISPLAY_FONT, color: COZY.ink };
+  const small = { ...text, fontSize: 13, lineHeight: lineHeightFor(13), color: COZY.soft };
+  const framed = { borderWidth: 2, borderColor: COZY.timber, borderRadius: 16, backgroundColor: COZY.panel };
+  const button = { alignSelf: 'stretch', alignItems: 'center', borderRadius: 16, borderWidth: 2, borderColor: COZY.timber, borderBottomWidth: 5 };
   return StyleSheet.create({
-    scrim: {
-      flex: 1,
-      backgroundColor: C.scrim,
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: 18,
-    },
-    card: {
-      width: '100%',
-      maxWidth: 420,
-      maxHeight: '92%',
-      backgroundColor: C.card,
-      borderRadius: 28,
-      borderBottomWidth: 6,
-      borderBottomColor: C.cardLip,
-      borderWidth: 2,
-      borderColor: 'rgba(255, 214, 10, 0.35)',
-      overflow: 'hidden',
-    },
-    cardContent: {
-      padding: 20,
-      gap: 14,
-      alignItems: 'center',
-    },
-    title: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 30,
-      lineHeight: lineHeightFor(30),
-      color: C.gold,
-      letterSpacing: 3,
-    },
-    sub: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 16,
-      lineHeight: lineHeightFor(16),
-      color: C.soft,
-      textAlign: 'center',
-      marginTop: -6,
-    },
-    grid: {
-      width: '100%',
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      justifyContent: 'center',
-      gap: 8,
-    },
-    box: {
-      width: '22.5%',
-      alignItems: 'center',
-      gap: 2,
-      paddingVertical: 8,
-      borderRadius: 16,
-      backgroundColor: C.box,
-      borderBottomWidth: 4,
-      borderBottomColor: C.boxLip,
-      borderWidth: 2,
-      borderColor: 'transparent',
-    },
-    boxWide: {
-      width: '47%',
-    },
-    boxClaimed: {
-      backgroundColor: C.claimed,
-      opacity: 0.75,
-    },
-    boxToday: {
-      borderColor: C.gold,
-      backgroundColor: '#24603F',
-      shadowColor: C.gold,
-      shadowOpacity: 0.6,
-      shadowRadius: 8,
-      shadowOffset: { width: 0, height: 0 },
-      elevation: 6,
-    },
-    boxLater: {
-      opacity: 0.8,
-    },
-    boxDay: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 13,
-      lineHeight: lineHeightFor(13),
-      color: C.soft,
-      letterSpacing: 1,
-    },
-    boxDayToday: {
-      color: C.gold,
-    },
-    boxIcon: {
-      fontSize: 26,
-    },
-    boxItems: {
-      fontSize: 12,
-      color: C.text,
-      fontWeight: '700',
-    },
-    got: {
-      alignItems: 'center',
-      gap: 2,
-    },
-    gotItems: {
-      fontSize: 30,
-      color: C.text,
-      fontWeight: '800',
-    },
-    gotText: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 18,
-      lineHeight: lineHeightFor(18),
-      color: C.gold,
-    },
-    claimBtn: {
-      alignSelf: 'stretch',
-      alignItems: 'center',
-      paddingVertical: 14,
-      borderRadius: 18,
-      backgroundColor: C.gold,
-      borderBottomWidth: 5,
-      borderBottomColor: C.goldLip,
-    },
-    claimText: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 22,
-      lineHeight: lineHeightFor(22),
-      color: C.btnText,
-      letterSpacing: 3,
-    },
-    tomorrow: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 16,
-      lineHeight: lineHeightFor(16),
-      color: C.soft,
-      textAlign: 'center',
-    },
-    remindBtn: {
-      alignSelf: 'stretch',
-      alignItems: 'center',
-      gap: 2,
-      paddingVertical: 10,
-      borderRadius: 18,
-      borderWidth: 2,
-      borderColor: C.gold,
-      backgroundColor: 'rgba(255, 214, 10, 0.1)',
-    },
-    remindText: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 18,
-      lineHeight: lineHeightFor(18),
-      color: C.gold,
-      letterSpacing: 1,
-    },
-    remindSub: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 13,
-      lineHeight: lineHeightFor(13),
-      color: C.soft,
-    },
-    star: {
-      alignSelf: 'stretch',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      padding: 12,
-      borderRadius: 18,
-      backgroundColor: 'rgba(255, 214, 10, 0.12)',
-      borderWidth: 1,
-      borderColor: 'rgba(255, 214, 10, 0.4)',
-    },
-    starPortrait: {
-      width: 56,
-      height: 56,
-      borderRadius: 16,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderBottomWidth: 3,
-      borderBottomColor: 'rgba(0, 0, 0, 0.25)',
-    },
-    starIcon: {
-      width: 42,
-      height: 42,
-    },
-    starName: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 20,
-      lineHeight: lineHeightFor(20),
-      color: C.text,
-    },
-    inventory: {
-      alignSelf: 'stretch',
-      gap: 8,
-      padding: 12,
-      borderRadius: 18,
-      backgroundColor: 'rgba(0, 0, 0, 0.22)',
-    },
-    invTitle: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 14,
-      lineHeight: lineHeightFor(14),
-      color: C.dim,
-      letterSpacing: 2,
-    },
-    invRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-    },
-    invIcon: {
-      fontSize: 24,
-    },
-    invBody: {
-      flex: 1,
-    },
-    invName: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 17,
-      lineHeight: lineHeightFor(17),
-      color: C.text,
-    },
-    invHint: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 13,
-      lineHeight: lineHeightFor(13),
-      color: C.soft,
-    },
-    rule: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 13,
-      lineHeight: lineHeightFor(13),
-      color: C.dim,
-      textAlign: 'center',
-    },
-    closeX: {
-      position: 'absolute',
-      top: 12,
-      right: 14,
-      padding: 4,
-    },
-    closeXText: {
-      fontSize: 22,
-      color: C.soft,
-    },
+    scrim: { flex: 1, backgroundColor: COZY.scrim, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
+    card: { width: '100%', maxWidth: 420, maxHeight: '100%', backgroundColor: COZY.paper, borderRadius: 24, borderWidth: 4, borderColor: COZY.timber, overflow: 'hidden' },
+    cardContent: { padding: 16, gap: 12, alignItems: 'center' },
+    title: { ...text, fontSize: 28, lineHeight: lineHeightFor(28), letterSpacing: 3 },
+    sub: { ...text, fontSize: 15, lineHeight: lineHeightFor(15), color: COZY.soft, textAlign: 'center', marginTop: -6 },
+    grid: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
+    box: { ...framed, width: '22.5%', alignItems: 'center', gap: 4, paddingVertical: 6 },
+    boxWide: { width: '47%' },
+    boxClaimed: { opacity: 0.55 },
+    boxToday: { borderColor: COZY.roof, borderWidth: 3, backgroundColor: '#FFE3A8' },
+    boxLater: {},
+    boxDay: { ...small, letterSpacing: 1 },
+    boxDayToday: { color: COZY.roof },
+    tick: { position: 'absolute', top: 14, right: 4, fontSize: 22, fontWeight: '900', color: COZY.leaf },
+    items: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 4 },
+    item: { alignItems: 'center' },
+    itemArt: { width: 32, height: 32 },
+    itemArtBig: { width: 48, height: 48 },
+    itemN: { fontSize: 12, fontWeight: '800', color: COZY.ink },
+    itemNBig: { fontSize: 18, fontWeight: '800', color: COZY.ink },
+    got: { alignItems: 'center', gap: 2 },
+    gotText: { ...text, fontSize: 18, lineHeight: lineHeightFor(18), color: COZY.leaf },
+    claimBtn: { ...button, paddingVertical: 12, backgroundColor: COZY.roof },
+    claimText: { ...text, fontSize: 22, lineHeight: lineHeightFor(22), color: '#FFFFFF', letterSpacing: 3 },
+    tomorrow: { ...text, fontSize: 16, lineHeight: lineHeightFor(16), color: COZY.soft, textAlign: 'center' },
+    remindBtn: { ...button, gap: 2, paddingVertical: 8, backgroundColor: COZY.amber },
+    remindText: { ...text, fontSize: 18, lineHeight: lineHeightFor(18), letterSpacing: 1 },
+    remindSub: { ...small, color: COZY.ink },
+    star: { ...framed, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 },
+    starPortrait: { width: 56, height: 56, borderRadius: 16, borderWidth: 2, borderColor: COZY.timber, alignItems: 'center', justifyContent: 'center' },
+    starIcon: { width: 42, height: 42 },
+    starName: { ...text, fontSize: 20, lineHeight: lineHeightFor(20) },
+    inventory: { ...framed, alignSelf: 'stretch', gap: 8, padding: 10 },
+    invTitle: { ...text, fontSize: 14, lineHeight: lineHeightFor(14), color: COZY.timber, letterSpacing: 2 },
+    invRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    invIcon: { width: 40, height: 40 },
+    invBody: { flex: 1 },
+    invName: { ...text, fontSize: 17, lineHeight: lineHeightFor(17) },
+    invHint: small,
+    rule: { ...small, textAlign: 'center' },
+    closeX: { position: 'absolute', top: 30, right: 10, padding: 4 },
+    closeXText: { fontSize: 22, color: COZY.timber },
   });
 }

@@ -3,16 +3,37 @@
 // Distances are in world units; the screen scales the whole field.
 
 import { VILLAGE } from './config.js';
-import { accrue } from './logic.js';
+import { accrue, cityLevel, limits } from './logic.js';
 
 export const WORLD = {
-  width: 1000,
-  height: 1600,
+  originX: 500, // where cell [0, 0] is; land added later never moves it
   cellW: 80, // one grid square, corner to corner across
   cellH: 40, // and top to bottom
-  left: 40, right: 960, top: 100, // cells must sit inside these
-  riverTop: 1420,
+  riverTop: 2020, // at City Hall level 1; see riverTop()
 };
+
+// The river runs further south at each City Hall level, so the town gets taller
+// and nothing already placed ends up in the water.
+const RIVER_TOPS = [2020, 2420, 2820];
+export const riverTop = (level = 1) => RIVER_TOPS[Math.min(3, Math.max(1, level)) - 1];
+
+// The animals' meadow, on the land City Hall level 2 opens to the east.
+export const SANCTUARY = { left: 1040, right: 1640, top: 300, bottom: 960 };
+
+// The bridge over the river, there once the town reaches across it. Only paths
+// go on it.
+export const BRIDGE = { left: 440, right: 560, top: RIVER_TOPS[2], bottom: RIVER_TOPS[2] + 200 };
+
+// The land at each City Hall level: the size of the field and the areas things
+// can stand in. Each level is taller; level 2 also widens the town and level 3
+// crosses the river.
+export function land(level = 1) {
+  const width = level >= 2 ? 1700 : 1000;
+  const town = { left: 40, right: width - 40, top: 100, bottom: riverTop(level) };
+  return level >= 3
+    ? { width, height: 3700, areas: [town, { left: 40, right: width - 40, top: BRIDGE.bottom, bottom: 3660 }] }
+    : { width, height: riverTop(level) + 180, areas: [town] };
+}
 
 // Everything that can be on the field. `cells` is the side of its square
 // footprint, `at` the point (world units) its footprint is centred on until the
@@ -24,10 +45,16 @@ export const ITEMS = {
   tree1: { kind: 'decor', cells: 1, at: [780, 300], art: 190, picture: 'tree' },
   tree2: { kind: 'decor', cells: 1, at: [180, 780], art: 190, picture: 'tree' },
   tree3: { kind: 'decor', cells: 1, at: [800, 1100], art: 190, picture: 'tree' },
+  // The town's own buildings: there from the start, movable, never put away.
+  city_hall: { kind: 'town', cells: 3, at: [560, 300], art: 390, picture: 'city_hall_1' },
+  library: { kind: 'town', cells: 3, at: [350, 760], art: 390, picture: 'library_1' },
+  store: { kind: 'town', cells: 3, at: [650, 1100], art: 390, picture: 'store' },
 };
 
+export const TOWN = Object.keys(ITEMS).filter(id => ITEMS[id].kind === 'town');
+
 // Picture size of each decoration the player can buy.
-const DECOR_ART = { flowers: 130, fence: 120, tree: 190, lantern: 130, bench: 130, mailbox: 110, picnic: 140, fountain: 150 };
+const DECOR_ART = { flowers: 130, fence: 120, tree: 190, lantern: 130, bench: 130, mailbox: 110, picnic: 140, fountain: 150, snowman: 140, snowpine: 190, sled: 130, igloo: 160 };
 
 // Where residents wait until they have a house.
 const GUEST_SPOTS = [[500, 620], [780, 940], [660, 1330], [200, 960], [720, 480], [600, 1000]];
@@ -40,9 +67,9 @@ export function itemFor(id) {
   const n = Number(id.slice(cut + 1));
   // A resident waiting for a house, and the house once bought.
   if (kind === 'guest') return { kind, cells: 1, at: GUEST_SPOTS[(n - 1) % GUEST_SPOTS.length], art: 120, resident: `resident_${n}` };
-  if (kind === 'house') return { kind, cells: 2, at: [WORLD.width / 2, WORLD.height / 2], art: 260, resident: `resident_${n}` };
+  if (kind === 'house') return { kind, cells: 2, at: [WORLD.originX, 800], art: 260, resident: `resident_${n}` };
   if (!DECOR_ART[kind]) return null;
-  return { kind: 'decor', cells: 1, at: [WORLD.width / 2, WORLD.height / 2], art: DECOR_ART[kind], picture: kind };
+  return { kind: 'decor', cells: 1, at: [WORLD.originX, 800], art: DECOR_ART[kind], picture: kind };
 }
 
 const halfW = WORLD.cellW / 2;
@@ -51,7 +78,7 @@ const halfH = WORLD.cellH / 2;
 // A cell is [i, j]: i runs down to the right, j down to the left. An item is
 // placed by the top cell of its footprint.
 export function footprint([i, j], cells) {
-  const x = WORLD.width / 2 + (i - j) * halfW;
+  const x = WORLD.originX + (i - j) * halfW;
   const top = (i + j) * halfH;
   return { x, top, y: top + cells * halfH, bottom: top + cells * WORLD.cellH, width: cells * WORLD.cellW, height: cells * WORLD.cellH };
 }
@@ -59,37 +86,46 @@ export function footprint([i, j], cells) {
 // The cell whose footprint is centred nearest to a world point.
 export function cellNear(x, y, cells) {
   const sum = y / halfH - cells;
-  const diff = (x - WORLD.width / 2) / halfW;
+  const diff = (x - WORLD.originX) / halfW;
   return [Math.round((sum + diff) / 2), Math.round((sum - diff) / 2)];
 }
 
-export function inField(cell, cells) {
+export function inField(cell, cells, level = 1) {
+  const { areas } = land(level);
   for (let a = 0; a < cells; a++) {
     for (let b = 0; b < cells; b++) {
       const { x, y } = footprint([cell[0] + a, cell[1] + b], 1);
-      if (x < WORLD.left || x > WORLD.right || y < WORLD.top || y > WORLD.riverTop) return false;
+      if (!areas.some(r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)) return false;
     }
   }
   return true;
 }
 
+// Whether a square can have path on it: open land, or the bridge.
+export function canPave(cell, level = 1) {
+  if (inField(cell, 1, level)) return true;
+  if (level < 3) return false;
+  const { x, y } = footprint(cell, 1);
+  return x >= BRIDGE.left && x <= BRIDGE.right && y > BRIDGE.top && y < BRIDGE.bottom;
+}
+
 const overlap = (a, n, b, m) => a[0] < b[0] + m && b[0] < a[0] + n && a[1] < b[1] + m && b[1] < a[1] + n;
 
 // Whether `id` can stand at `cell` among the already placed `positions`.
-export function fits(positions, id, cell) {
+export function fits(positions, id, cell, level = 1) {
   const n = itemFor(id).cells;
-  return inField(cell, n)
+  return inField(cell, n, level)
     && Object.entries(positions).every(([other, at]) => other === id || !overlap(cell, n, at, itemFor(other).cells));
 }
 
 // The free cell closest to `want`.
-function nearestFree(positions, id, want) {
+function nearestFree(positions, id, want, level) {
   for (let r = 0; r < 60; r++) {
     for (let a = -r; a <= r; a++) {
       for (let b = -r; b <= r; b++) {
         if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue;
         const cell = [want[0] + a, want[1] + b];
-        if (fits(positions, id, cell)) return cell;
+        if (fits(positions, id, cell, level)) return cell;
       }
     }
   }
@@ -118,43 +154,76 @@ const isCell = (c) => Array.isArray(c) && c.length === 2 && c.every(Number.isInt
 
 // Where everything in `ids` stands: saved spots first, so a later arrival can
 // never push aside something the player placed.
-export function placeItems(ids, saved = {}) {
+export function placeItems(ids, saved = {}, level = 1) {
   const positions = {};
   const rest = [];
   for (const id of ids) {
-    if (isCell(saved[id]) && fits(positions, id, saved[id])) positions[id] = saved[id];
+    if (isCell(saved[id]) && fits(positions, id, saved[id], level)) positions[id] = saved[id];
     else rest.push(id);
   }
   for (const id of rest) {
     const { at, cells } = itemFor(id);
-    positions[id] = nearestFree(positions, id, cellNear(at[0], at[1], cells));
+    positions[id] = nearestFree(positions, id, cellNear(at[0], at[1], cells), level);
   }
   return positions;
 }
 
+// Gives each town building a saved spot, on open ground. A village that was
+// arranged before they existed keeps everything where it was; only if there's no
+// room at all do decorations go to storage until there is.
+export function settleTown(village) {
+  let next = village;
+  for (const id of TOWN) {
+    if (isCell(next.layout[id])) continue;
+    const { at, cells } = itemFor(id);
+    for (;;) {
+      const ids = presentItems(next).filter(x => !TOWN.includes(x) || isCell(next.layout[x]));
+      const level = cityLevel(next);
+      const positions = placeItems(ids, next.layout, level);
+      const cell = nearestFree(positions, id, cellNear(at[0], at[1], cells), level);
+      const spare = ids.filter(canStore).pop();
+      if (fits(positions, id, cell, level) || !spare) {
+        next = { ...next, layout: { ...next.layout, [id]: cell } };
+        break;
+      }
+      next = storeDecor(next, spare);
+    }
+  }
+  return next;
+}
+
 // Saves a new spot for an item, if it fits there.
 export function moveItem(village, ids, id, cell) {
-  if (!ids.includes(id) || !fits(placeItems(ids, village.layout), id, cell)) return village;
+  const level = cityLevel(village);
+  if (!ids.includes(id) || !fits(placeItems(ids, village.layout, level), id, cell, level)) return village;
   return { ...village, layout: { ...village.layout, [id]: cell } };
 }
 
 // Stands `id` on the free spot nearest to the world point `near`, or returns
 // null if the field has no room.
 function setDown(village, id, near) {
-  const positions = placeItems(presentItems(village).filter(x => x !== id), village.layout);
+  const level = cityLevel(village);
+  const positions = placeItems(presentItems(village).filter(x => x !== id), village.layout, level);
   const { cells } = itemFor(id);
-  const cell = nearestFree(positions, id, cellNear(near[0], near[1], cells));
-  return fits(positions, id, cell) ? { ...village, layout: { ...village.layout, [id]: cell } } : null;
+  const cell = nearestFree(positions, id, cellNear(near[0], near[1], cells), level);
+  return fits(positions, id, cell, level) ? { ...village, layout: { ...village.layout, [id]: cell } } : null;
+}
+
+// What a decoration costs: its coin price, or nothing for an item of an owned
+// pack. Null if it isn't for sale. `packs` lists the owned product ids.
+function priceOf(kind, packs) {
+  if (VILLAGE.packs.some(p => packs.includes(p.product) && p.items.includes(kind))) return 0;
+  return VILLAGE.decorations.list.find(d => d.id === kind)?.cost ?? null;
 }
 
 // Buys a decoration and stands it near `near`. `id` is null if it wasn't bought.
-export function buyDecor(village, kind, near, now) {
+export function buyDecor(village, kind, near, now, packs = []) {
   const paid = accrue(village, now);
-  const item = VILLAGE.decorations.list.find(d => d.id === kind);
-  if (!item || paid.coins < item.cost || ownedDecor(paid, kind).length >= VILLAGE.decorations.max) return { village: paid, id: null };
+  const cost = priceOf(kind, packs);
+  if (cost == null || paid.coins < cost || ownedDecor(paid, kind).length >= limits(paid).decorMax) return { village: paid, id: null };
   const n = (paid.decor.bought[kind] ?? 0) + 1;
   const id = `${kind}_${n}`;
-  const next = { ...paid, coins: paid.coins - item.cost, decor: { ...paid.decor, bought: { ...paid.decor.bought, [kind]: n } } };
+  const next = { ...paid, coins: paid.coins - cost, decor: { ...paid.decor, bought: { ...paid.decor.bought, [kind]: n } } };
   const placed = setDown(next, id, near);
   return placed ? { village: placed, id } : { village: paid, id: null };
 }

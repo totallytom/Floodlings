@@ -22,6 +22,51 @@ export const ART = {
   tree: require('../../assets/village/tree.png'),
   lantern: require('../../assets/village/lantern.png'),
   flowers: require('../../assets/village/flowers.png'),
+  city_hall_1: require('../../assets/village/city_hall_1.png'),
+  city_hall_2: require('../../assets/village/city_hall_2.png'),
+  city_hall_3: require('../../assets/village/city_hall_3.png'),
+  library_1: require('../../assets/village/library_1.png'),
+  library_2: require('../../assets/village/library_2.png'),
+  library_3: require('../../assets/village/library_3.png'),
+  store: require('../../assets/village/store.png'),
+  path_0: require('../../assets/village/path_0.png'),
+  path_1: require('../../assets/village/path_1.png'),
+  path_2: require('../../assets/village/path_2.png'),
+  path_3: require('../../assets/village/path_3.png'),
+  path_4: require('../../assets/village/path_4.png'),
+  path_5: require('../../assets/village/path_5.png'),
+  path_6: require('../../assets/village/path_6.png'),
+  path_7: require('../../assets/village/path_7.png'),
+  path_8: require('../../assets/village/path_8.png'),
+  path_9: require('../../assets/village/path_9.png'),
+  path_10: require('../../assets/village/path_10.png'),
+  path_11: require('../../assets/village/path_11.png'),
+  path_12: require('../../assets/village/path_12.png'),
+  path_13: require('../../assets/village/path_13.png'),
+  path_14: require('../../assets/village/path_14.png'),
+  path_15: require('../../assets/village/path_15.png'),
+  item_roll: require('../../assets/village/item_roll.png'),
+  item_bun: require('../../assets/village/item_bun.png'),
+  item_macaron: require('../../assets/village/item_macaron.png'),
+  item_tart: require('../../assets/village/item_tart.png'),
+  item_cake: require('../../assets/village/item_cake.png'),
+  item_cookie: require('../../assets/village/item_cookie.png'),
+  account_badge: require('../../assets/village/account_badge.png'),
+  animal_0: require('../../assets/img/zoo/tiger.png'),
+  animal_1: require('../../assets/img/zoo/panda.png'),
+  animal_2: require('../../assets/img/zoo/flaming.png'),
+  animal_3: require('../../assets/img/zoo/peacock.png'),
+  animal_4: require('../../assets/img/zoo/zebra.png'),
+  animal_5: require('../../assets/img/zoo/chameleon.png'),
+  animal_6: require('../../assets/img/zoo/lion.png'),
+  animal_7: require('../../assets/img/zoo/penguin.png'),
+  animal_8: require('../../assets/img/zoo/pig.png'),
+  animal_9: require('../../assets/img/zoo/giraffe.png'),
+  // Winter pack. Placeholders until final art.
+  snowman: require('../../assets/village/snowman.png'),
+  snowpine: require('../../assets/village/snowpine.png'),
+  sled: require('../../assets/village/sled.png'),
+  igloo: require('../../assets/village/igloo.png'),
   // Placeholders: replace the PNG of the same name with final art.
   fence: require('../../assets/village/fence.png'),
   bench: require('../../assets/village/bench.png'),
@@ -38,6 +83,10 @@ export const ART = {
   villager_4: require('../../assets/village/villager_4.png'),
   villager_5: require('../../assets/village/villager_5.png'),
   villager_6: require('../../assets/village/villager_6.png'),
+  villager_7: require('../../assets/village/villager_7.png'),
+  villager_8: require('../../assets/village/villager_8.png'),
+  villager_9: require('../../assets/village/villager_9.png'),
+  villager_10: require('../../assets/village/villager_10.png'),
 };
 
 // Where each shop picture's smoke rises from, as a fraction of its width and
@@ -51,7 +100,7 @@ export const CHIMNEYS = {
   teahouse_5: { x: 0.20, y: 0.33 },
 };
 
-// A resident's face: villager_1 for resident_1, and so on.
+// A resident is a zoo animal: resident_1 is the first in the roster (tiger).
 export function residentArt(id) {
-  return `villager_${id.slice(id.lastIndexOf('_') + 1)}`;
+  return `animal_${Number(id.slice(id.lastIndexOf('_') + 1)) - 1}`;
 }

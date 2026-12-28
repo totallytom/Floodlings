@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Image } from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -19,6 +19,8 @@ import { track } from './src/analytics';
 import ShopModal from './src/components/ShopModal';import useGame from './src/hooks/useGame';
 import { useAdCaps } from './src/hooks/useAdCaps';
 import { useVillage } from './src/hooks/useVillage';
+import { allReadyAt } from './src/village/baking';
+import { withResearch } from './src/research';
 import VillageScreen from './src/screens/VillageScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import LevelMapScreen, { MAP_IMAGES } from './src/screens/LevelMapScreen';
@@ -30,6 +32,7 @@ const DEV_PRODUCTS = {
   buckets_small: { priceString: '$0.99' },
   buckets_large: { priceString: '$2.99' },
   starter_pack_v2: { priceString: '$1.99' },
+  winter_pack_v1: { priceString: '$1.99' },
 };
 
 export default function App() {
@@ -56,7 +59,10 @@ export default function App() {
       Image.prefetch(Image.resolveAssetSource(src).uri).catch(() => {});
     }
   }, []);
-  const rewards = useRewards();
+  // The village is created further down, so gifts reach it through this ref.
+  const earnRef = useRef(null);
+  const onMoney = useCallback((money) => earnRef.current?.(money), []);
+  const rewards = useRewards({ onMoney });
   const purchases = usePurchases({ grant: rewards.grant });
   const [shopOpen, setShopOpen] = useState(false);
   // Remote Config: apply last session's fetched values once at launch. The shop
@@ -90,22 +96,31 @@ export default function App() {
   // The village is created after the game (it needs the level progress), so the
   // game reaches it through this ref.
   const addLeavesRef = useRef(null);
+  const researchRef = useRef(null);
   const game = useGame({
     onLeaves: (n) => addLeavesRef.current?.(n),
+    getResearch: () => researchRef.current,
     soundEnabled: settings.soundEnabled,
     adsReady,
     adsRemoved: purchases.adsRemoved,
     rewards,
   });
   useBackgroundMusic({ soundEnabled: settings.soundEnabled, screen: game.screen, mode: game.mode, panic: game.panic });
+  const featuredAnimal = featuredAnimalFor(rewards.today, game.zoo.rescued);
+  const village = useVillage({ completedLevels: game.completedLevels, cleared: game.cleared, rescued: game.zoo.rescued });
   const reminders = useReminders({
     claimedToday: rewards.loaded && !rewards.status.available,
     rescued: game.zoo.rescued,
     language: language.active,
+    bakedAt: allReadyAt(village.village, Date.now()),
   });
-  const featuredAnimal = featuredAnimalFor(rewards.today, game.zoo.rescued);
-  const village = useVillage({ completedLevels: game.completedLevels });
   addLeavesRef.current = village.addLeaves;
+  earnRef.current = village.earn;
+  researchRef.current = village.village?.research ?? null;
+  // What a bucket drains on the board being played.
+  const bucketRows = game.mode === 'levels' || game.mode === 'rescue'
+    ? withResearch('bucket', FLOOD.bucketDrainRows, researchRef.current)
+    : FLOOD.bucketDrainRows;
 
   // Game Over offers (never both, never to someone who already owns it): the
   // Starter Pack after losing the same level as many times as the quiet assist
@@ -249,6 +264,14 @@ export default function App() {
             village={village.village}
             failed={village.failed}
             onShown={village.markOpened}
+            onUpgradeCity={village.upgradeCity}
+            onResearch={(id) => {
+              const level = village.research(id, game.zoo.rescued);
+              if (level) track.researched(id, level);
+              return level;
+            }}
+            onUpgradeLibrary={village.upgradeLibrary}
+            rescued={game.zoo.rescued}
             onCollect={village.collect}
             onAssign={village.assign}
             onClaim={(multiplier) => {
@@ -265,17 +288,38 @@ export default function App() {
               track.adCompleted('income_boost');
               village.boost();
             })}
-            onDevGrant={village.devGrant}
+            onOpenShop={shopVisible ? () => openShop('home') : null}
+            onRemoveAds={shopVisible && !purchases.adsRemoved ? () => openShop('remove_ads') : null}
             onMove={village.move}
             onPutAway={village.putAway}
+            onClaimGoal={village.takeGoal}
+            onOpenMission={() => village.startRescue(game.zoo.rescued)}
+            onPlayMission={game.startMission}
+            onBake={(id) => village.bake(id, game.zoo.rescued)}
+            onTakeBake={village.takeBake}
+            canSkipBake={game.rewLoaded && caps.canUse('bakeSkip')}
+            onSkipBake={(index) => game.watchAd(() => {
+              caps.markUsed('bakeSkip');
+              track.bonusAd('bake_skip');
+              village.skipBake(index);
+            })}
+            onDrawPaths={village.paint}
+            onRestorePaths={village.restorePaths}
             onTakeOut={village.takeOut}
+            packs={purchases.packs}
+            // Packs on sale: empty if the store is off or hasn't loaded.
+            // Development builds also offer it before the product exists.
+            packProducts={__DEV__ ? { winter_pack_v1: DEV_PRODUCTS.winter_pack_v1, ...shopProducts } : shopVisible ? shopProducts : {}}
+            packsBusy={purchases.busy}
+            onBuyPack={purchases.buy}
+            onRestorePurchases={shopVisible ? purchases.restore : null}
             onBuyDecor={(kind, near) => {
-              const id = village.buyDecoration(kind, near);
+              const id = village.buyDecoration(kind, near, purchases.packs);
               if (id) track.decorBought(kind);
               return id;
             }}
             onInvite={() => {
-              const id = village.invite();
+              const id = village.invite(game.zoo.rescued);
               if (id) track.residentInvited(id);
               return id;
             }}
@@ -298,7 +342,6 @@ export default function App() {
               <HomeScreen
                 onOpenMap={() => setMapOpen(true)}
                 onPlayEndless={game.startEndlessGame}
-                onRemoveAds={shopVisible && !purchases.adsRemoved ? () => openShop('remove_ads') : null}
                 endlessBest={game.endlessBest}
                 onOpenShop={shopVisible ? () => openShop('home') : null}
                 highScore={game.highScore}
@@ -331,6 +374,7 @@ export default function App() {
                 onGiftAutoShown={() => setGiftAutoShown(true)}
                 reminders={reminders}
                 featuredAnimal={featuredAnimal}
+                research={village.village?.research}
               />
             }
           />
@@ -343,6 +387,7 @@ export default function App() {
             board={game.board}
             flood={game.flood}
             levelScore={game.levelScore}
+            missionBlasts={game.missionBlasts}
             rescueCount={game.rescueCount}
             freeTimeLeft={game.freeTimeLeft}
             freeBestScore={game.freeBestScore}
@@ -358,6 +403,7 @@ export default function App() {
             shuffles={rewards.inventory.shuffle}
             onShuffle={game.applyShuffle}
             buckets={game.buckets}
+            bucketRows={bucketRows}
             bucketMeter={game.bucketMeter}
             giftBuckets={rewards.inventory.moves}
             onBucket={game.pourBucket}
@@ -397,12 +443,13 @@ export default function App() {
             }
             level={game.level}
             leavesEarned={game.leavesEarned}
-            onPlayAgain={game.mode === 'endless' ? game.startEndlessGame : game.mode === 'free' ? game.startFreeGame : game.mode === 'rescue' ? game.startRescueGame : game.startGame}
+            mission={!!game.config.mission && game.mode === 'rescue'}
+            onPlayAgain={game.config.mission && game.mode === 'rescue' ? () => game.startMission(game.config.mission.animal) : game.mode === 'endless' ? game.startEndlessGame : game.mode === 'free' ? game.startFreeGame : game.mode === 'rescue' ? game.startRescueGame : game.startGame}
             onHome={() => game.setScreen('home')}
             onContinue={game.onContinue}
-            canContinue={(game.mode === 'levels' || game.mode === 'rescue' || game.mode === 'endless') && game.canContinue && game.rewLoaded}
+            canContinue={!(game.mode === 'rescue' && game.config.mission?.noBucket) && (game.mode === 'levels' || game.mode === 'rescue' || game.mode === 'endless') && game.canContinue && game.rewLoaded}
             runSeconds={game.runSeconds}
-            boosterMoves={(game.mode === 'levels' || game.mode === 'rescue' || game.mode === 'endless') ? rewards.inventory.moves : 0}
+            boosterMoves={!(game.mode === 'rescue' && game.config.mission?.noBucket) && (game.mode === 'levels' || game.mode === 'rescue' || game.mode === 'endless') ? rewards.inventory.moves : 0}
             onUseBoosterMoves={game.continueWithBooster}
             offer={gameOverOffer}
             onOffer={gameOverOffer ? () => openShop(gameOverOffer === 'starter' ? 'starter_offer' : 'remove_ads_offer') : null}

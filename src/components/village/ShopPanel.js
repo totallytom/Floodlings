@@ -3,12 +3,13 @@ import { Text, Image, View, TouchableOpacity, StyleSheet } from 'react-native';
 import Sheet from './Sheet';
 import { jobSlots, nextPurchase, shopArtName, shopIncome, workersAt } from '../../village/logic';
 import { workerArt, workerName } from './names';
+import { readyCount } from '../../village/baking';
 import { ART } from '../../village/art';
 import { t } from '../../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
 // One shop: what it earns, who works there, and unlocking or upgrading it.
-export default function ShopPanel({ village, shopId, canBuy, onBuy, onStaff, onClose }) {
+export default function ShopPanel({ village, shopId, canBuy, onBuy, onStaff, onBake, onClose }) {
   const styles = useMemo(createStyles, []);
   const level = village.shops[shopId].level;
   const name = t(`village.shop.${shopId}`);
@@ -26,6 +27,13 @@ export default function ShopPanel({ village, shopId, canBuy, onBuy, onStaff, onC
           {t('common.levelN', { n: level })} · {t('village.perMin', { n: shopIncome(shopId, level, workers.length).toLocaleString() })}
         </Text>
       )}
+      {shopId === 'bakery' && level > 0 && (
+        <TouchableOpacity style={styles.bake} onPress={onBake} accessibilityRole="button">
+          <Text style={styles.bakeText}>🧁 {t('village.bake.button')}</Text>
+          {readyCount(village, Date.now()) > 0 && <Text style={styles.bakeText}>✓ {readyCount(village, Date.now())}</Text>}
+        </TouchableOpacity>
+      )}
+      {next?.locked && <Text style={styles.body}>🔒 {t('village.account.needs', { n: next.needs })}</Text>}
       {next ? (
         <TouchableOpacity
           style={[styles.button, !enabled && styles.buttonOff]}
@@ -83,6 +91,8 @@ function createStyles() {
     body: { fontFamily: DISPLAY_FONT, fontSize: 15, lineHeight: lineHeightFor(15), color: ink, textAlign: 'center' },
     button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 48, paddingHorizontal: 12, borderRadius: 16, backgroundColor: '#FFD36B' },
     buttonOff: { opacity: 0.45 },
+    bake: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 60, borderRadius: 16, borderWidth: 2, borderColor: '#6B3E26', borderBottomWidth: 6, backgroundColor: '#C4402C' },
+    bakeText: { fontFamily: DISPLAY_FONT, fontSize: 22, lineHeight: lineHeightFor(22), color: '#FFFFFF' },
     name: { fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: lineHeightFor(18), color: ink },
     icon: { width: 20, height: 20 },
     workers: { flexDirection: 'row', justifyContent: 'center', gap: 8 },

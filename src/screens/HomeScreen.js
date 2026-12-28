@@ -10,6 +10,7 @@ import { useTheme } from '../hooks/useTheme';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { featuredPromo, storeUrlFor } from '../crossPromo';
 import { iconForType } from '../animals';
+import { Awning } from '../components/Cozy';
 import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 
@@ -24,7 +25,7 @@ const DEV_NOTES = [
     'Combo rush: quick matches fill the bucket meter up to 1.6x faster.',
     'Surge waves (from level 10): make a 4+ match or cascade in 5 s to block.',
     'Driftwood (from level 14): pins a tile until you match next to it.',
-    'Endless Flood mode in Other Modes, with a local best score and time.',
+    'Endless Flood mode, with a local best score and time.',
   ] },
   { title: 'Rising Flood', items: [
     'Water rises over time; a bad swipe makes it jump. Matches never lower it.',
@@ -35,7 +36,7 @@ const DEV_NOTES = [
     'Free Mode was removed from the menu; Zen has no water.',
   ] },
   { title: 'Home and map', items: [
-    'Home has two buttons: Play Level (opens the map) and Other Modes (Zen, Species Rescue, Endless Flood).',
+    'Home is the village. Play Level shows the modes: Levels, Zen, Species Rescue, Endless Flood.',
     'Level map: habitat backgrounds (meadow, arctic), wooden title sign, items box, red back button, Shop button, next-world teaser.',
     'Background music + calm water ambience; music loop restart fix.',
   ] },
@@ -51,7 +52,7 @@ const DEV_NOTES = [
 ];
 
 export default function HomeScreen({
-  onRemoveAds, onPlayEndless, endlessBest, onOpenShop, highScore, onPlay, onOpenMap, onRestart, bestLevel, levelsProgress, levelsStars,
+  onPlayEndless, endlessBest, onOpenShop, highScore, onPlay, onOpenMap, onRestart, bestLevel, levelsProgress, levelsStars,
   freeBestScore, onPlayFree,
   zenBestScore, onPlayZen,
   rescueBestScore, onPlayRescue, onRestartRescue, rescueBestLevel, rescueProgress, rescueStars,
@@ -59,7 +60,7 @@ export default function HomeScreen({
   settingsOpen, setSettingsOpen, languageChoice, onChangeLanguage,
   zooRescued, zooTotal,
   rewards, giftAutoShown, onGiftAutoShown, adBoost,
-  reminders, featuredAnimal,
+  reminders, featuredAnimal, research,
 }) {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -116,6 +117,8 @@ export default function HomeScreen({
 
   const [menuOpen, setMenuOpen] = useState(false);
   const insets = useSafeAreaInsets();
+  // Keeps the pop-ups clear of the notch and home bar.
+  const safe = { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 };
   const [modesOpen, setModesOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const pickMode = (fn) => { setModesOpen(false); fn?.(); };
@@ -155,19 +158,16 @@ export default function HomeScreen({
         <Animated.View style={[styles.playShadow, { transform: [{ scale: playScale }] }]}>
           <TouchableOpacity
             style={styles.playBtn}
-            onPress={onOpenMap || onPlay}
+            onPress={() => { setMenuOpen(false); setModesOpen(true); }}
             activeOpacity={0.85}
             accessibilityRole="button"
             accessibilityLabel={hasLevelsProgress ? t('home.continueA11y', { n: levelsProgress.level }) : t('home.playA11y')}
-            accessibilityHint={hasLevelsProgress ? t('home.continueHint') : t('home.playHint')}
+            accessibilityHint={t('modes.openHint')}
           >
-            <View pointerEvents="none" style={styles.btnGloss} />
-            <View style={styles.playIconCircle}>
-              <Text style={styles.playIcon} allowFontScaling={false}>▶</Text>
-            </View>
+            <Text style={styles.playIcon} allowFontScaling={false}>▶</Text>
             <View style={styles.playLabels}>
               <Text style={styles.playText} maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit>{t('home.playLevel')}</Text>
-              <Text style={styles.playSubtext} maxFontSizeMultiplier={1.2}>⭐ {t('common.levelN', { n: levelsProgress.level })}</Text>
+              <Text style={styles.playSubtext} maxFontSizeMultiplier={1.2}>{t('common.levelN', { n: levelsProgress.level })}</Text>
             </View>
           </TouchableOpacity>
         </Animated.View>
@@ -192,13 +192,11 @@ export default function HomeScreen({
       {menuOpen && (
         <View style={[styles.menuPanel, { top: insets.top + 56 }]}>
           {row('🎁', t('gift.open'), () => setGiftVisible(true), giftReady && <View style={styles.rowDot} />)}
-          {row('🎮', t('home.otherModes'), () => setModesOpen(true))}
           {row('🐾', t('zoo.open'), () => setZooVisible(true),
             <Text style={styles.menuCount} allowFontScaling={false}>{zooRescued}/{zooTotal}</Text>)}
           {row('⚡', t('powers.title'), () => setPowersVisible(true))}
           {row('🏆', t('home.stats'), () => setStatsVisible(true))}
           {onOpenShop && row('🛒', t('home.shopA11y'), onOpenShop)}
-          {onRemoveAds && row('🚫', t('shop.removeAds'), onRemoveAds)}
           {row('⚙️', t('home.settings'), () => setSettingsOpen(true))}
           {__DEV__ && row('🛠️', 'DEV NOTES', () => setNotesOpen(true))}
         </View>
@@ -207,8 +205,9 @@ export default function HomeScreen({
       {__DEV__ && (
         <>
           <Modal visible={notesOpen} transparent animationType="fade" onRequestClose={() => setNotesOpen(false)}>
-            <View style={styles.modesBackdrop}>
-              <View style={[styles.modesSheet, { maxHeight: '85%' }]}>
+            <View style={[styles.modesBackdrop, safe]}>
+              <View style={[styles.modesSheet, { maxHeight: '100%' }]}>
+                <Awning inset={14} />
                 <Text style={styles.modesTitle} accessibilityRole="header">DEVELOPER NOTES</Text>
                 <ScrollView>
                   {DEV_NOTES.map(group => (
@@ -228,23 +227,44 @@ export default function HomeScreen({
       )}
 
       <Modal visible={modesOpen} transparent animationType="fade" onRequestClose={() => setModesOpen(false)}>
-        <View style={styles.modesBackdrop}>
+        <View style={[styles.modesBackdrop, safe]}>
           <View style={styles.modesSheet}>
-            <Text style={styles.modesTitle} accessibilityRole="header">{t('home.otherModes')}</Text>
+            <Awning inset={14} />
+            <Text style={styles.modesTitle} accessibilityRole="header">{t('modes.title')}</Text>
+            {/* Scrolls if a small phone can't fit every card. */}
+            <ScrollView style={styles.modesScroll} contentContainerStyle={styles.modesList}>
 
             <TouchableOpacity
-              style={[styles.modeCard, { backgroundColor: '#0E2F2A', borderColor: '#5EEAD4' }]}
+              style={styles.modeCard}
+              onPress={() => pickMode(onOpenMap || onPlay)}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={t('modes.levels')}
+              accessibilityHint={hasLevelsProgress ? t('home.continueHint') : t('home.playHint')}
+            >
+              <View style={[styles.modeCardArt, { backgroundColor: '#A8392A' }]}>
+                <Text style={styles.modeCardEmoji} allowFontScaling={false}>⭐</Text>
+              </View>
+              <View style={styles.modeCardBody}>
+                <Text style={styles.modeCardName} maxFontSizeMultiplier={1.2}>{t('modes.levels')}</Text>
+                <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('modes.levelsDesc')}</Text>
+                <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('common.levelN', { n: levelsProgress.level })}</Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.modeCard}
               onPress={() => pickMode(onPlayZen)}
               activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel={t('home.zenA11y')}
               accessibilityHint={t('home.zenHint')}
             >
-              <View style={[styles.modeCardArt, { backgroundColor: '#2DB8A6' }]}>
+              <View style={[styles.modeCardArt, { backgroundColor: '#2A8C84' }]}>
                 <Text style={styles.modeCardEmoji} allowFontScaling={false}>🌸</Text>
               </View>
               <View style={styles.modeCardBody}>
-                <Text style={[styles.modeCardName, { color: '#5EEAD4' }]} maxFontSizeMultiplier={1.2}>{t('home.zen')}</Text>
+                <Text style={styles.modeCardName} maxFontSizeMultiplier={1.2}>{t('home.zen')}</Text>
                 <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('modes.zenDesc')}</Text>
                 {zenBestScore > 0 && (
                   <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('home.bestLine', { score: zenBestScore.toLocaleString() })}</Text>
@@ -253,18 +273,18 @@ export default function HomeScreen({
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.modeCard, { backgroundColor: '#33290A', borderColor: '#FFD60A' }]}
+              style={styles.modeCard}
               onPress={() => pickMode(onPlayRescue)}
               activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel={hasRescueProgress ? t('home.rescueContinueA11y', { n: rescueProgress.level }) : t('home.rescueA11y')}
               accessibilityHint={t('home.rescueHint')}
             >
-              <View style={[styles.modeCardArt, { backgroundColor: '#E5B400' }]}>
+              <View style={[styles.modeCardArt, { backgroundColor: '#D9922E' }]}>
                 <Image source={iconForType(0)} style={styles.modeCardImage} resizeMode="contain" />
               </View>
               <View style={styles.modeCardBody}>
-                <Text style={[styles.modeCardName, { color: '#FFD60A' }]} maxFontSizeMultiplier={1.2}>{t('home.rescue')}</Text>
+                <Text style={styles.modeCardName} maxFontSizeMultiplier={1.2}>{t('home.rescue')}</Text>
                 <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('modes.rescueDesc')}</Text>
                 {(rescueBestScore > 0 || hasRescueProgress) && (
                   <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('home.rescueInfo', { n: rescueProgress.level, score: rescueBestScore.toLocaleString() })}</Text>
@@ -273,18 +293,18 @@ export default function HomeScreen({
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.modeCard, { backgroundColor: '#0B2545', borderColor: '#4DA3FF' }]}
+              style={styles.modeCard}
               onPress={() => pickMode(onPlayEndless)}
               activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel={t('endless.title')}
               accessibilityHint={t('endless.hint')}
             >
-              <View style={[styles.modeCardArt, { backgroundColor: '#1E6EDC' }]}>
+              <View style={[styles.modeCardArt, { backgroundColor: '#3D74A8' }]}>
                 <Text style={styles.modeCardEmoji} allowFontScaling={false}>🌊</Text>
               </View>
               <View style={styles.modeCardBody}>
-                <Text style={[styles.modeCardName, { color: '#7FC0FF' }]} maxFontSizeMultiplier={1.2}>{t('endless.title')}</Text>
+                <Text style={styles.modeCardName} maxFontSizeMultiplier={1.2}>{t('endless.title')}</Text>
                 <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('endless.desc')}</Text>
                 {endlessBest?.score > 0 && (
                   <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('home.bestLine', { score: endlessBest.score.toLocaleString() })}</Text>
@@ -310,6 +330,7 @@ export default function HomeScreen({
                 </View>
               </TouchableOpacity>
             )}
+            </ScrollView>
 
             {(hasLevelsProgress || hasRescueProgress) && (
               <TouchableOpacity
@@ -367,6 +388,7 @@ export default function HomeScreen({
         visible={powersVisible}
         onClose={() => setPowersVisible(false)}
         rescued={zooRescued}
+        research={research}
       />
       <StatsModal
         visible={statsVisible}
@@ -396,7 +418,7 @@ function createStyles(theme) {
     menuLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: lineHeightFor(18), color: '#3C2D28' },
     menuCount: { fontFamily: DISPLAY_FONT, fontSize: 14, lineHeight: lineHeightFor(14), color: '#8A6D1D' },
     rowDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#D9503F' },
-    bottom: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
+    bottom: { position: 'absolute', right: 12, alignItems: 'flex-end' },
     // "A gift is waiting" dot on the 🎁 button.
     giftDot: {
       position: 'absolute',
@@ -418,79 +440,18 @@ function createStyles(theme) {
       lineHeight: lineHeightFor(17),
       color: '#FFD60A',
     },
-    // Chunky "candy" buttons: a darker lip underneath, a bright rim, and a soft
-    // gloss strip across the top. The shadow sits on a wrapper because
-    // overflow: hidden (which clips the gloss) would cut a shadow off on iOS.
-    playShadow: {
-      borderRadius: 28,
-      shadowColor: theme.purple,
-      shadowOpacity: 0.8,
-      shadowRadius: 22,
-      shadowOffset: { width: 0, height: 6 },
-      elevation: 12,
-    },
-    playBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 14,
-      backgroundColor: theme.purple,
-      minWidth: 270,
-      paddingLeft: 16,
-      paddingRight: 30,
-      paddingVertical: 12,
-      borderRadius: 28,
-      borderWidth: 2.5,
-      borderColor: 'rgba(255, 255, 255, 0.4)',
-      borderBottomWidth: 7,
-      borderBottomColor: 'rgba(0, 0, 0, 0.32)',
-      overflow: 'hidden',
-    },
-    btnGloss: {
-      position: 'absolute',
-      top: 0,
-      left: 0,
-      right: 0,
-      height: '48%',
-      backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    },
-    playIconCircle: {
-      width: 52,
-      height: 52,
-      borderRadius: 26,
-      backgroundColor: '#FFFFFF',
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderBottomWidth: 3,
-      borderBottomColor: 'rgba(0, 0, 0, 0.2)',
-    },
-    playIcon: {
-      fontSize: 24,
-      color: theme.purple,
-      marginLeft: 4,
-    },
-    playLabels: {
-      alignItems: 'flex-start',
-    },
-    playText: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 26,
-      lineHeight: lineHeightFor(26),
-      color: '#FFFFFF',
-      letterSpacing: 6,
-    },
-    playSubtext: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 16,
-      lineHeight: lineHeightFor(16),
-      color: '#FFFFFF',
-      letterSpacing: 3,
-      opacity: 0.95,
-    },
+    // Play, in the village's look: the store's red with a timber frame.
+    playShadow: { borderRadius: 18, shadowColor: '#000000', shadowOpacity: 0.3, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
+    playBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 210, minHeight: 56, paddingHorizontal: 16, paddingVertical: 6, borderRadius: 18, borderWidth: 3, borderColor: '#6B3E26', borderBottomWidth: 6, backgroundColor: '#C4402C' },
+    playIcon: { fontSize: 20, color: '#FFF8EC' },
+    playLabels: { flexShrink: 1, alignItems: 'flex-start' },
+    playText: { fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: lineHeightFor(18), color: '#FFFFFF', letterSpacing: 2 },
+    playSubtext: { fontFamily: DISPLAY_FONT, fontSize: 13, lineHeight: lineHeightFor(13), color: '#FBE3B8' },
     startOverText: {
       fontFamily: DISPLAY_FONT,
       fontSize: 14,
       lineHeight: lineHeightFor(14),
-      color: theme.textSecondary,
+      color: '#6B3E26',
       letterSpacing: 3,
       textDecorationLine: 'underline',
     },
@@ -503,9 +464,9 @@ function createStyles(theme) {
       paddingVertical: 8,
       paddingHorizontal: 10,
       borderRadius: 18,
-      backgroundColor: theme.card,
+      backgroundColor: '#FFF8EC',
       borderWidth: 1,
-      borderColor: theme.border,
+      borderColor: '#6B3E26',
       borderBottomWidth: 3,
     },
     promoIcon: {
@@ -520,7 +481,7 @@ function createStyles(theme) {
       fontFamily: DISPLAY_FONT,
       fontSize: 11,
       lineHeight: lineHeightFor(11),
-      color: theme.textOnCard,
+      color: '#6B564C',
       opacity: 0.85,
       letterSpacing: 1.5,
     },
@@ -528,7 +489,7 @@ function createStyles(theme) {
       fontFamily: DISPLAY_FONT,
       fontSize: 19,
       lineHeight: lineHeightFor(19),
-      color: theme.textOnCard,
+      color: '#3C2D28',
     },
     promoCta: {
       backgroundColor: '#30D158',
@@ -546,38 +507,25 @@ function createStyles(theme) {
       color: '#0A2E14',
       letterSpacing: 2,
     },
-    modesBackdrop: {
-      flex: 1,
-      backgroundColor: 'rgba(0, 0, 0, 0.72)',
-      justifyContent: 'center',
-      padding: 20,
-    },
-    modesSheet: {
-      backgroundColor: theme.background,
-      borderRadius: 24,
-      padding: 18,
-      gap: 12,
-    },
+    modesBackdrop: { flex: 1, backgroundColor: 'rgba(40, 28, 22, 0.6)', justifyContent: 'center', paddingHorizontal: 20 },
+    modesScroll: { flexGrow: 0, flexShrink: 1 },
+    modesList: { gap: 12 },
+    modesSheet: { maxHeight: '100%', backgroundColor: '#FFF8EC', borderRadius: 24, borderWidth: 4, borderColor: '#6B3E26', paddingHorizontal: 14, paddingBottom: 14, gap: 12, overflow: 'hidden' },
     modesTitle: {
       fontFamily: DISPLAY_FONT,
-      color: theme.textPrimary,
+      color: '#3C2D28',
       fontSize: 26,
       lineHeight: lineHeightFor(26),
       textAlign: 'center',
       letterSpacing: 3,
     },
-    modeCard: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 14,
-      padding: 12,
-      borderRadius: 20,
-      borderWidth: 2.5,
-    },
+    modeCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 10, borderRadius: 18, borderWidth: 2, borderColor: '#6B3E26', borderBottomWidth: 5, backgroundColor: '#F7E6CC' },
     modeCardArt: {
       width: 76,
       height: 76,
       borderRadius: 18,
+      borderWidth: 2,
+      borderColor: '#6B3E26',
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -597,23 +545,24 @@ function createStyles(theme) {
       fontSize: 22,
       lineHeight: lineHeightFor(22),
       letterSpacing: 2,
+      color: '#3C2D28',
     },
     modeCardDesc: {
       fontFamily: DISPLAY_FONT,
-      color: 'rgba(255, 255, 255, 0.85)',
+      color: '#6B564C',
       fontSize: 15,
       lineHeight: lineHeightFor(15),
     },
     modeCardBest: {
       fontFamily: DISPLAY_FONT,
-      color: 'rgba(255, 255, 255, 0.6)',
+      color: '#6B3E26',
       fontSize: 13,
       lineHeight: lineHeightFor(13),
       marginTop: 2,
     },
     modesClose: {
       fontFamily: DISPLAY_FONT,
-      color: theme.textSecondary,
+      color: '#6B3E26',
       fontSize: 16,
       lineHeight: lineHeightFor(16),
       textAlign: 'center',
@@ -622,8 +571,8 @@ function createStyles(theme) {
     },
     devNoteBtn: { position: 'absolute', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.55)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
     devNoteBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11, lineHeight: lineHeightFor(11), color: '#FFD60A', letterSpacing: 2 },
-    devNoteHead: { fontFamily: DISPLAY_FONT, fontSize: 17, lineHeight: lineHeightFor(17), color: '#FFD60A', letterSpacing: 1, marginBottom: 2 },
-    devNoteItem: { fontFamily: DISPLAY_FONT, fontSize: 14, lineHeight: lineHeightFor(14) + 2, color: theme.textPrimary },
+    devNoteHead: { fontFamily: DISPLAY_FONT, fontSize: 17, lineHeight: lineHeightFor(17), color: '#A8392A', letterSpacing: 1, marginBottom: 2 },
+    devNoteItem: { fontFamily: DISPLAY_FONT, fontSize: 14, lineHeight: lineHeightFor(14) + 2, color: '#3C2D28' },
     hint: {
       fontFamily: DISPLAY_FONT,
       color: theme.textSecondary,

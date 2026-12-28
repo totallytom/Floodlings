@@ -4,9 +4,9 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { usePopIn } from '../hooks/usePopIn';
-import { useTheme } from '../hooks/useTheme';
 import { useSway } from '../hooks/useSway';
 import { ANIMALS, colorForType, iconForType, rescueLevelFor, DEV_PREVIEW_INDEX } from '../animals';
+import { Awning, COZY_THEME } from './Cozy';
 import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 
@@ -53,14 +53,14 @@ function AnimalTile({ styles, index, rescued, visible, reduceMotion, sway, featu
       activeOpacity={0.75}
       accessibilityRole="button"
       accessibilityHint={t('zoo.tapHint')}
-      accessibilityLabel={t('zoo.lockedA11y', { n: unlockLevel })}
+      accessibilityLabel={unlockLevel == null ? t('zoo.missionA11y') : (unlockLevel == null ? t('zoo.missionA11y') : t('zoo.lockedA11y', { n: unlockLevel }))}
     >
       <View style={[styles.portrait, styles.portraitLocked]}>
         <Image source={iconForType(index)} style={[styles.portraitIcon, styles.silhouette]} resizeMode="contain" />
         <Text style={styles.question} allowFontScaling={false}>?</Text>
       </View>
       <Text style={[styles.name, styles.nameLocked]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-        {t('zoo.locked', { n: unlockLevel })}
+        {unlockLevel == null ? t('zoo.mission') : t('zoo.locked', { n: unlockLevel })}
       </Text>
     </AnimatedTouchable>
   );
@@ -92,8 +92,8 @@ function AnimalDetail({ styles, index, rescued, featured, sway, reduceMotion, on
 
   const name = rescued ? t('animal.name', { type: index }) : '???';
   const caption = !rescued
-    ? t('zoo.detailLocked', { n: unlockLevel })
-    : unlockLevel === 0 ? t('zoo.detailStarter') : t('zoo.detailRescued', { n: unlockLevel });
+    ? (unlockLevel == null ? t('zoo.detailMission') : t('zoo.detailLocked', { n: unlockLevel }))
+    : unlockLevel === 0 ? t('zoo.detailStarter') : unlockLevel == null ? t('zoo.detailMissionDone') : t('zoo.detailRescued', { n: unlockLevel });
 
   return (
     <Pressable
@@ -155,8 +155,7 @@ function AnimalDetail({ styles, index, rescued, featured, sway, reduceMotion, on
 }
 
 export default function ZooModal({ visible, onClose, rescued, featured = null }) {
-  const theme = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
+  const styles = useMemo(() => createStyles(COZY_THEME), []);
   // Padded from the provider's insets rather than a SafeAreaView: inside a
   // sliding Modal, SafeAreaView measures mid-animation, reads 0 and the header
   // ends up under the notch / Dynamic Island.
@@ -198,6 +197,7 @@ export default function ZooModal({ visible, onClose, rescued, featured = null })
       onRequestClose={onClose}
     >
       <View style={[styles.safe, { paddingTop: Platform.OS === 'ios' ? 0 : insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
+        <Awning />
         <View style={styles.header}>
           <Text accessibilityRole="header" style={styles.title}>🐾 {t('zoo.title')}</Text>
           <TouchableOpacity
@@ -224,7 +224,7 @@ export default function ZooModal({ visible, onClose, rescued, featured = null })
               />
             </View>
             <Text style={styles.heroNext} maxFontSizeMultiplier={1.3}>
-              {allRescued ? t('zoo.allRescued') : t('zoo.next', { n: rescueLevelFor(rescued) })}
+              {allRescued ? t('zoo.allRescued') : rescueLevelFor(rescued) == null ? t('zoo.detailMission') : t('zoo.next', { n: rescueLevelFor(rescued) })}
             </Text>
           </Animated.View>
 
@@ -311,10 +311,10 @@ function createStyles(theme) {
   // Hero: fixed jungle-green card (the zoo's colour, shared with Species
   // Rescue), so its light text works in both themes.
   hero: {
-    backgroundColor: '#143A2B',
+    backgroundColor: '#6B3E26',
     borderRadius: 24,
     borderBottomWidth: 5,
-    borderBottomColor: '#0B2219',
+    borderBottomColor: '#4A2A18',
     paddingVertical: 18,
     paddingHorizontal: 20,
     gap: 10,
@@ -343,7 +343,7 @@ function createStyles(theme) {
     fontFamily: DISPLAY_FONT,
     fontSize: 15,
     lineHeight: lineHeightFor(15),
-    color: '#BFE5C9',
+    color: '#F7E6CC',
     textAlign: 'center',
   },
 
@@ -380,11 +380,11 @@ function createStyles(theme) {
     paddingBottom: 20,
     paddingHorizontal: 20,
     borderRadius: 32,
-    backgroundColor: '#143A2B',
+    backgroundColor: '#FFF8EC',
     borderBottomWidth: 6,
-    borderBottomColor: '#0B2219',
+    borderBottomColor: '#4A2A18',
     borderWidth: 2,
-    borderColor: 'rgba(255, 214, 10, 0.35)',
+    borderColor: '#6B3E26',
   },
   detailStar: {
     top: -12,
@@ -420,21 +420,21 @@ function createStyles(theme) {
     fontFamily: DISPLAY_FONT,
     fontSize: 34,
     lineHeight: lineHeightFor(34),
-    color: '#FFFFFF',
+    color: '#3C2D28',
     letterSpacing: 2,
   },
   detailCaption: {
     fontFamily: DISPLAY_FONT,
     fontSize: 17,
     lineHeight: lineHeightFor(17),
-    color: '#BFE5C9',
+    color: '#6B564C',
     textAlign: 'center',
   },
   detailTapHint: {
     fontFamily: DISPLAY_FONT,
     fontSize: 13,
     lineHeight: lineHeightFor(13),
-    color: 'rgba(191, 229, 201, 0.6)',
+    color: '#6B564C',
     marginTop: 6,
   },
   howTo: {

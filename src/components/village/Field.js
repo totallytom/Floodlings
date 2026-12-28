@@ -4,32 +4,46 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Shimmer, Smoke, FloatingCoin } from './Effects';
-import { nextPurchase, shopArtName } from '../../village/logic';
+import { cityLevel, jobOf, nextCity, nextPurchase, shopArtName, libraryLevel, nextLibrary, nextResearch } from '../../village/logic';
+import { TRACKS } from '../../research';
 import { VILLAGE } from '../../village/config';
-import { WORLD, cellNear, fits, footprint, itemFor } from '../../village/grid';
+import { WORLD, canPave, cellNear, fits, footprint, itemFor, land, riverTop } from '../../village/grid';
+import { readyCount } from '../../village/baking';
+import { between, pathCell, pathKey, pathMask } from '../../village/paths';
 import { ART, residentArt } from '../../village/art';
 import { residentName } from './names';
 import Walker from './Walker';
+import { SanctuaryAnimals, SanctuaryGround } from './Sanctuary';
+import { workerArt, workerName } from './names';
 import { anchorOf, walkers } from '../../village/walk';
 import { t } from '../../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
-const MAX_ZOOM = 1.3;
-const RIVER = [[90, 1520], [260, 1470], [430, 1540], [590, 1485], [760, 1550], [910, 1500]];
+const MAX_ZOOM = 1.75;
+// Buildings and decorations are drawn at this share of their listed size, so
+// more of the village shows at once. Their squares on the field don't change.
+const ART_SCALE = 0.75;
+// Glints on the water: x, and how far below the near bank.
+const RIVER = [[90, 100], [260, 50], [430, 120], [590, 65], [760, 130], [910, 80]];
+const WIDE_RIVER = [...RIVER, [1090, 110], [1270, 60], [1450, 125], [1610, 75]];
+// The view first shown is this big, however tall the field is.
+const HOME_VIEW = { width: 1000, height: 1600 };
+const BRIDGE_X = 500;
 // Where the view was left, so coming back from a level doesn't move it.
 let savedCamera = null;
 
 // The world point in the middle of the view.
 export function viewCentre(width, height) {
   const c = savedCamera;
-  return c ? [(width / 2 - c.x) / c.zoom, (height / 2 - c.y) / c.zoom] : [WORLD.width / 2, WORLD.height / 2];
+  return c ? [(width / 2 - c.x) / c.zoom, (height / 2 - c.y) / c.zoom] : [WORLD.originX, 800];
 }
 
 // The square a picture is drawn in: standing on its footprint.
 function pictureBox(id, cell) {
-  const { cells, art, kind } = itemFor(id);
+  const { cells, art: listed, kind } = itemFor(id);
+  const art = listed * ART_SCALE;
   const f = footprint(cell, cells);
-  return { left: f.x - art / 2, top: f.bottom - art * (kind === 'shop' ? 0.86 : 0.85), width: art, height: art };
+  return { left: f.x - art / 2, top: f.bottom - art * (kind === 'shop' || kind === 'town' ? 0.86 : 0.85), width: art, height: art };
 }
 
 // A diamond covering a footprint: a square turned 45 degrees and squashed.
@@ -45,21 +59,40 @@ function Diamond({ cell, cells, style }) {
 }
 
 // Both sets of grid lines, shown while arranging.
-const GridLines = React.memo(function GridLines() {
+const GridLines = React.memo(function GridLines({ width, top, bottom }) {
   const slope = WORLD.cellH / WORLD.cellW;
-  const length = WORLD.width * Math.hypot(1, slope);
+  // Lines are centred on a whole number of cells from the origin, so they fall
+  // on cell edges however wide the field is.
+  const cx = WORLD.originX + WORLD.cellW * Math.round((width / 2 - WORLD.originX) / WORLD.cellW);
+  const half = Math.max(cx, width - cx);
+  const length = 2 * half * Math.hypot(1, slope);
   const angle = `${(Math.atan(slope) * 180) / Math.PI}deg`;
   const lines = [];
-  const reach = (WORLD.width / 2) * slope;
-  for (let y = -Math.ceil(reach / WORLD.cellH) * WORLD.cellH; y <= WORLD.riverTop + reach; y += WORLD.cellH) {
+  const reach = half * slope;
+  for (let y = Math.floor((top - reach) / WORLD.cellH) * WORLD.cellH; y <= bottom + reach; y += WORLD.cellH) {
     for (const turn of [angle, `-${angle}`]) {
-      lines.push(<View key={`${y}${turn}`} style={[styles.line, { left: (WORLD.width - length) / 2, top: y, width: length, transform: [{ rotate: turn }] }]} />);
+      lines.push(<View key={`${y}${turn}`} style={[styles.line, { left: cx - length / 2, top: y - top, width: length, transform: [{ rotate: turn }] }]} />);
     }
   }
-  return <View style={styles.lines} pointerEvents="none">{lines}</View>;
+  return <View style={[styles.lines, { top, height: bottom - top }]} pointerEvents="none">{lines}</View>;
 });
 
-function Item({ id, cell, village, arranging, lifted, coinDelay, onShop, onResidents }) {
+// One laid square. The picture overlaps its neighbours a hair so no seams show.
+const Tile = React.memo(function Tile({ i, j, mask }) {
+  const f = footprint([i, j], 1);
+  return <Image source={ART[`path_${mask}`]} style={[styles.abs, { left: f.x - f.width / 2 - 1, top: f.top - 0.5, width: f.width + 2, height: f.height + 1 }]} />;
+});
+
+// All the laid paths. Only redrawn when they change.
+const Paths = React.memo(function Paths({ paths }) {
+  const laid = new Set(paths);
+  return paths.map((key) => {
+    const [i, j] = pathCell(key);
+    return <Tile key={key} i={i} j={j} mask={pathMask(laid, [i, j])} />;
+  });
+});
+
+function Item({ id, cell, village, arranging, lifted, coinDelay, rescued, onShop, onResidents, onTown }) {
   const item = itemFor(id);
   // Depth: further down the field is in front, and a lifted item above all.
   const zIndex = lifted ? 100000 : Math.round(footprint(cell, item.cells).y);
@@ -77,7 +110,7 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, onShop, onResid
         accessibilityRole="button"
         accessibilityLabel={t('village.guestA11y', { name: residentName(item.resident) })}
       >
-        <View style={styles.bubble}>
+        <View style={[styles.bubble, { transform: [{ scale: ART_SCALE }] }]}>
           <Image source={ART[residentArt(item.resident)]} style={styles.bubbleArt} />
           <View style={styles.bang}><Text style={styles.bangText} allowFontScaling={false}>!</Text></View>
         </View>
@@ -100,10 +133,42 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, onShop, onResid
     );
   }
 
+  // The city hall, library and store.
+  if (item.kind === 'town') {
+    const name = t(`village.town.${id}`);
+    // City Hall's and the Library's pictures grow with their level, and they
+    // say when there's something to buy.
+    const picture = id === 'city_hall' ? `city_hall_${cityLevel(village)}`
+      : id === 'library' ? `library_${libraryLevel(village)}`
+      : item.picture;
+    const ready = id === 'city_hall' ? !!nextCity(village)?.affordable
+      : id === 'library' && (!!nextLibrary(village)?.affordable
+        || TRACKS.some(track => nextResearch(village, track.id, rescued)?.affordable));
+    return (
+      <TouchableOpacity
+        style={[styles.abs, box]}
+        activeOpacity={0.85}
+        onPress={() => onTown(id)}
+        disabled={arranging}
+        accessibilityRole="button"
+        accessibilityLabel={name}
+      >
+        <Image source={ART[picture]} style={styles.fill} resizeMode="contain" />
+        <View style={styles.chipRow}>
+          <View style={[styles.chip, ready && styles.chipReady]}>
+            <Text style={styles.chipName} allowFontScaling={false}>{name}</Text>
+            {ready && <Text style={styles.chipName} allowFontScaling={false}>⬆</Text>}
+          </View>
+        </View>
+      </TouchableOpacity>
+    );
+  }
+
   const level = village.shops[id].level;
   const art = shopArtName(id, level);
   const name = t(`village.shop.${id}`);
   const next = nextPurchase(village, id);
+  const baked = id === 'bakery' && readyCount(village, Date.now()) > 0;
   return (
     <TouchableOpacity
       style={[styles.abs, box]}
@@ -114,10 +179,10 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, onShop, onResid
       accessibilityLabel={art ? `${name}. ${t('common.levelN', { n: level })}` : name}
     >
       <Image source={ART[art ?? 'plot_empty']} style={styles.fill} resizeMode="contain" />
-      {art && <Smoke art={art} size={item.art} />}
-      {art && !arranging && <FloatingCoin delay={coinDelay} size={item.art} />}
+      {art && <Smoke art={art} size={box.width} />}
+      {art && !arranging && <FloatingCoin delay={coinDelay} size={box.width} />}
       <View style={styles.chipRow}>
-        <View style={[styles.chip, next?.affordable && styles.chipReady]}>
+        <View style={[styles.chip, (next?.affordable || baked) && styles.chipReady]}>
           <Text style={styles.chipName} allowFontScaling={false}>{name}</Text>
           {!art && next && (
             <>
@@ -126,23 +191,28 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, onShop, onResid
             </>
           )}
           {art && next?.affordable && <Text style={styles.chipName} allowFontScaling={false}>⬆</Text>}
+          {baked && <Text style={styles.chipName} allowFontScaling={false}>🧁</Text>}
         </View>
       </View>
     </TouchableOpacity>
   );
 }
 
-export default function Field({ village, positions, arranging, selected, width, height, onShop, onResidents, onMove, onSelect }) {
-  const minZoom = Math.max(width / WORLD.width, height / WORLD.height);
+export default function Field({ village, rescued = 0, positions, arranging, selected, width, height, onShop, onResidents, onTown, onMove, onSelect, pathTool = null, onStroke }) {
+  const level = village ? cityLevel(village) : 1;
+  const world = land(level);
+  const minZoom = Math.max(width / world.width, height / world.height);
   const maxZoom = Math.max(MAX_ZOOM, minZoom);
   // The camera: a world point p is on screen at p * zoom + (x, y).
   const clamp = ({ x, y, zoom }) => {
     const z = Math.min(maxZoom, Math.max(minZoom, zoom));
-    return { zoom: z, x: Math.min(0, Math.max(width - WORLD.width * z, x)), y: Math.min(0, Math.max(height - WORLD.height * z, y)) };
+    return { zoom: z, x: Math.min(0, Math.max(width - world.width * z, x)), y: Math.min(0, Math.max(height - world.height * z, y)) };
   };
   const camera = useRef(null);
   if (!camera.current) {
-    camera.current = clamp(savedCamera ?? { zoom: minZoom, x: (width - WORLD.width * minZoom) / 2, y: (height - WORLD.height * minZoom) / 2 });
+    // First shown: the original town, however much land has been added.
+    const zoom = Math.max(width / HOME_VIEW.width, height / HOME_VIEW.height);
+    camera.current = clamp(savedCamera ?? { zoom, x: width / 2 - WORLD.originX * zoom, y: height / 2 - 800 * zoom });
   }
   // Animated values, so dragging doesn't re-render the village.
   const anim = useMemo(() => ({ x: new Animated.Value(0), y: new Animated.Value(0), zoom: new Animated.Value(1) }), []);
@@ -150,11 +220,11 @@ export default function Field({ village, positions, arranging, selected, width, 
     camera.current = next;
     savedCamera = next;
     // The view is scaled about its centre, so shift by what that moves.
-    anim.x.setValue(next.x - (WORLD.width / 2) * (1 - next.zoom));
-    anim.y.setValue(next.y - (WORLD.height / 2) * (1 - next.zoom));
+    anim.x.setValue(next.x - (world.width / 2) * (1 - next.zoom));
+    anim.y.setValue(next.y - (world.height / 2) * (1 - next.zoom));
     anim.zoom.setValue(next.zoom);
   };
-  useEffect(() => { show(clamp(camera.current)); }, [width, height]);
+  useEffect(() => { show(clamp(camera.current)); }, [width, height, level]);
 
   // The item being moved: { id, cell, ok }.
   const [drag, setDrag] = useState(null);
@@ -162,9 +232,17 @@ export default function Field({ village, positions, arranging, selected, width, 
   const setDragging = (next) => { dragRef.current = next; setDrag(next); };
   useEffect(() => { if (!arranging) setDragging(null); }, [arranging]);
 
+  // The path stroke under the finger: its squares, in the order touched.
+  const [stroke, setStrokeState] = useState([]);
+  const strokeRef = useRef([]);
+  const lastRef = useRef(null);
+  const setStroke = (next) => { strokeRef.current = next; setStrokeState(next); };
+  const dropStroke = () => { lastRef.current = null; if (strokeRef.current.length) setStroke([]); };
+  useEffect(() => { if (!pathTool) dropStroke(); }, [pathTool]);
+
   // The handlers are created once; this is what they read.
   const live = useRef(null);
-  live.current = { arranging, positions, onMove, onSelect, clamp };
+  live.current = { arranging, positions, onMove, onSelect, clamp, level, show, pathTool, onStroke };
 
   const responder = useMemo(() => {
     let base = null; // where the current finger (or pair) started
@@ -183,8 +261,26 @@ export default function Field({ village, positions, arranging, selected, width, 
       .find(({ box }) => point.x > box.left + box.width * 0.2 && point.x < box.left + box.width * 0.8
         && point.y > box.top + box.height * 0.25 && point.y < box.top + box.height * 0.95);
 
+    // Adds the square under the finger, and any it skipped over, to the stroke.
+    const paintAt = (p) => {
+      const point = toWorld(p);
+      const cell = cellNear(point.x, point.y, 1);
+      const from = lastRef.current ?? cell;
+      lastRef.current = cell;
+      const seen = new Set(strokeRef.current.map(pathKey));
+      const added = between(from, cell).filter(c => !seen.has(pathKey(c)) && canPave(c, live.current.level));
+      if (added.length) setStroke([...strokeRef.current, ...added]);
+    };
+
     const start = (p, pick = false) => {
       base = { ...p, camera: camera.current, grab: null };
+      if (live.current.pathTool) {
+        // One finger draws; a second one turns the gesture into moving the view.
+        if (p.count === 2) dropStroke();
+        else if (pick) paintAt(p);
+        base.drawing = p.count === 1 && pick;
+        return;
+      }
       if (pick && p.count === 1 && live.current.arranging) {
         const point = toWorld(p);
         const hit = itemAt(point);
@@ -202,23 +298,30 @@ export default function Field({ village, positions, arranging, selected, width, 
         start(p);
         return;
       }
+      if (live.current.pathTool && p.count === 1) {
+        // Left over from a pinch, a lone finger draws nothing until lifted.
+        if (base.drawing) paintAt(p);
+        return;
+      }
       if (base.grab && dragRef.current) {
         const { id, cell } = dragRef.current;
         const point = toWorld(p);
         const next = cellNear(point.x - base.grab.dx, point.y - base.grab.dy, itemFor(id).cells);
-        if (next[0] !== cell[0] || next[1] !== cell[1]) setDragging({ id, cell: next, ok: fits(live.current.positions, id, next) });
+        if (next[0] !== cell[0] || next[1] !== cell[1]) setDragging({ id, cell: next, ok: fits(live.current.positions, id, next, live.current.level) });
         return;
       }
       const from = base.camera;
       const zoom = p.count === 2 && base.gap > 0 ? from.zoom * (p.gap / base.gap) : from.zoom;
       const z = live.current.clamp({ ...from, zoom }).zoom;
       // Keep what was under the fingers under the fingers.
-      show(live.current.clamp({ zoom: z, x: p.x - ((base.x - from.x) / from.zoom) * z, y: p.y - ((base.y - from.y) / from.zoom) * z }));
+      live.current.show(live.current.clamp({ zoom: z, x: p.x - ((base.x - from.x) / from.zoom) * z, y: p.y - ((base.y - from.y) / from.zoom) * z }));
     };
     const release = () => {
       const moved = dragRef.current;
       if (moved?.ok) live.current.onMove(moved.id, moved.cell);
       setDragging(null);
+      if (strokeRef.current.length) live.current.onStroke(strokeRef.current);
+      dropStroke();
       base = null;
     };
     return PanResponder.create({
@@ -226,10 +329,10 @@ export default function Field({ village, positions, arranging, selected, width, 
       onStartShouldSetPanResponder: () => true,
       // Takes over from a button once the finger travels, so taps still work.
       onMoveShouldSetPanResponderCapture: (e, g) => g.numberActiveTouches > 1 || Math.hypot(g.dx, g.dy) > 8,
-      onPanResponderGrant: (e) => { base = null; start(fingers(e), true); },
+      onPanResponderGrant: (e) => { base = null; lastRef.current = null; start(fingers(e), true); },
       onPanResponderMove: move,
       onPanResponderRelease: release,
-      onPanResponderTerminate: () => { setDragging(null); base = null; },
+      onPanResponderTerminate: () => { setDragging(null); dropStroke(); base = null; },
       onPanResponderTerminationRequest: () => false,
     });
   }, []);
@@ -244,18 +347,28 @@ export default function Field({ village, positions, arranging, selected, width, 
     <View style={StyleSheet.absoluteFill} {...responder.panHandlers}>
       <Animated.View
         pointerEvents={arranging ? 'none' : 'box-none'}
-        style={[styles.world, { transform: [{ translateX: anim.x }, { translateY: anim.y }, { scale: anim.zoom }] }]}
+        style={[styles.world, { width: world.width, height: world.height, transform: [{ translateX: anim.x }, { translateY: anim.y }, { scale: anim.zoom }] }]}
       >
         <Image source={ART.ground_grass} style={styles.fill} resizeMode="repeat" />
-        <View style={styles.river} pointerEvents="none">
+        <View style={[styles.river, { top: riverTop(level) }]} pointerEvents="none">
           <Image source={ART.water_tile} style={styles.fill} resizeMode="repeat" />
         </View>
-        <Shimmer points={RIVER} />
-        {arranging && <GridLines />}
+        <Shimmer points={(level >= 2 ? WIDE_RIVER : RIVER).map(([x, y]) => [x, riverTop(level) + y])} />
+        {level >= 3 && (
+          <View style={[styles.bridge, { top: riverTop(level) - 20 }]} pointerEvents="none">
+            {Array.from({ length: 9 }, (_, i) => <View key={i} style={styles.plank} />)}
+          </View>
+        )}
+        {level >= 2 && <SanctuaryGround />}
+        {village && <Paths paths={village.paths} />}
+        {arranging && world.areas.map(area => (
+          <GridLines key={area.top} width={world.width} top={area.top < 200 ? 0 : area.top - 20} bottom={area.bottom} />
+        ))}
         {arranging && Object.entries(positions).map(([id, cell]) => (
           drag?.id === id ? null : <Diamond key={id} cell={cell} cells={itemFor(id).cells} style={id === selected ? styles.picked : styles.taken} />
         ))}
         {drag && <Diamond cell={drag.cell} cells={itemFor(drag.id).cells} style={drag.ok ? styles.free : styles.blocked} />}
+        {stroke.map(cell => <Diamond key={pathKey(cell)} cell={cell} cells={1} style={pathTool === 'erase' ? styles.blocked : styles.picked} />)}
         {village && order.map(([id, cell]) => (
           <Item
             key={id}
@@ -267,13 +380,20 @@ export default function Field({ village, positions, arranging, selected, width, 
             coinDelay={itemFor(id).kind === 'shop' ? shops++ * 1200 : 0}
             onShop={onShop}
             onResidents={onResidents}
+            onTown={onTown}
+            rescued={rescued}
           />
         ))}
         {/* Out of the way while arranging. */}
         {village && !arranging && walkers(village, positions).map(({ id, near }, index) => {
           const anchor = anchorOf(positions, near);
-          return <Walker key={`${id}:${anchor.x},${anchor.y}`} id={id} village={village} positions={positions} anchor={anchor} index={index} />;
+          const job = jobOf(village, id);
+          const doing = job
+            ? t('village.atShop', { name: t(`village.shop.${job}`) })
+            : t(VILLAGE.floodlings.includes(id) ? 'village.free' : 'village.lookingForWork');
+          return <Walker key={`${id}:${anchor.x},${anchor.y}`} source={ART[workerArt(id)]} name={workerName(id)} doing={doing} positions={positions} anchor={anchor} index={index} areas={world.areas} paths={village.paths} />;
         })}
+        {village && !arranging && level >= 2 && <SanctuaryAnimals rescued={rescued} positions={positions} />}
       </Animated.View>
     </View>
   );
@@ -282,12 +402,14 @@ export default function Field({ village, positions, arranging, selected, width, 
 const paper = '#FFF8EC';
 const ink = '#3C2D28';
 const styles = StyleSheet.create({
-  world: { position: 'absolute', left: 0, top: 0, width: WORLD.width, height: WORLD.height },
+  world: { position: 'absolute', left: 0, top: 0 },
   abs: { position: 'absolute' },
   fill: { width: '100%', height: '100%' },
   centre: { alignItems: 'center', justifyContent: 'center' },
-  river: { position: 'absolute', left: 0, right: 0, top: WORLD.riverTop, bottom: 0, overflow: 'hidden', borderTopWidth: 14, borderColor: '#B98E5A' },
-  lines: { position: 'absolute', left: 0, right: 0, top: 0, height: WORLD.riverTop, overflow: 'hidden' },
+  river: { position: 'absolute', left: 0, right: 0, height: 180, overflow: 'hidden', borderTopWidth: 14, borderBottomWidth: 14, borderColor: '#B98E5A' },
+  bridge: { position: 'absolute', left: BRIDGE_X - 80, width: 160, height: 220, justifyContent: 'space-between', backgroundColor: '#7A522D', paddingVertical: 4, paddingHorizontal: 10 },
+  plank: { height: 18, borderRadius: 4, backgroundColor: '#C69A66' },
+  lines: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
   line: { position: 'absolute', height: 2, backgroundColor: 'rgba(255, 255, 255, 0.35)' },
   taken: { backgroundColor: 'rgba(255, 255, 255, 0.28)' },
   picked: { backgroundColor: 'rgba(255, 211, 107, 0.85)' },

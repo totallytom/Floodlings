@@ -7,11 +7,11 @@ import { BOOSTER_DRAIN_ROWS } from '../hooks/useRewards';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 import LeafReward from '../components/village/LeafReward';
 
-export default function GameOverScreen({ mode = 'levels', score, highScore, level, onPlayAgain, onHome, onContinue, canContinue, boosterMoves = 0, onUseBoosterMoves, runSeconds = 0, offer = null, onOffer = null, leavesEarned = 0 }) {
+export default function GameOverScreen({ mode = 'levels', score, highScore, level, onPlayAgain, onHome, onContinue, canContinue, boosterMoves = 0, onUseBoosterMoves, runSeconds = 0, offer = null, onOffer = null, leavesEarned = 0, mission = false }) {
   const styles = useMemo(createStyles, []);
   const isNewRecord = score > 0 && score >= highScore;
   // Levels/Rescue keep a checkpoint, so "again" means this level, not level 1.
-  const isLevelBased = mode === 'levels' || mode === 'rescue';
+  const isLevelBased = !mission && (mode === 'levels' || mode === 'rescue');
   const headingRef = useRef(null);
 
   useEffect(() => {
@@ -57,7 +57,7 @@ export default function GameOverScreen({ mode = 'levels', score, highScore, leve
               <View accessible={false} style={styles.divider} />
             </>
           )}
-          {(mode === 'levels' || mode === 'rescue') && (
+          {isLevelBased && (
             <>
               <View accessible={true} accessibilityLabel={t('over.levelReachedA11y', { n: level })} style={styles.stat}>
                 <Text accessible={false} style={styles.statLabel}>{t('over.levelReached')}</Text>

@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { ScrollView, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import Sheet from './Sheet';
 import { VILLAGE } from '../../village/config';
-import { jobOf, nextResident } from '../../village/logic';
+import { cityLevel, jobOf, limits, nextResident } from '../../village/logic';
 import { ART, residentArt } from '../../village/art';
 import { residentName } from './names';
 import { t } from '../../i18n';
@@ -26,7 +26,7 @@ function Price({ styles, icon, cost, enabled, onPress, label, text }) {
 }
 
 // Who has come home, what they still need, and who could be next.
-export default function ResidentsPanel({ village, onInvite, onBuyHouse, onClose }) {
+export default function ResidentsPanel({ village, rescued = Infinity, onInvite, onBuyHouse, onClose }) {
   const styles = useMemo(createStyles, []);
   const { arrived, housed } = village.residents;
   const next = nextResident(village);
@@ -34,7 +34,7 @@ export default function ResidentsPanel({ village, onInvite, onBuyHouse, onClose 
   return (
     <Sheet>
       <Text style={styles.title} accessibilityRole="header">{t('village.residents')}</Text>
-      <Text style={styles.body}>{t('village.residentCount', { n: arrived, max: VILLAGE.residents.length })}</Text>
+      <Text style={styles.body}>{t('village.residentCount', { n: arrived, max: limits(village).residents })}</Text>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.list}>
         {VILLAGE.residents.slice(0, arrived).map(({ id, house }) => {
           const name = residentName(id);
@@ -57,11 +57,13 @@ export default function ResidentsPanel({ village, onInvite, onBuyHouse, onClose 
           );
         })}
       </ScrollView>
-      {next ? (
+      {next && arrived >= rescued ? (
+        <Text style={styles.body}>🔒 {t('village.residentFirst')}</Text>
+      ) : next ? (
         <Price styles={styles} icon={ART.icon_leaf} cost={next.leaves} enabled={village.leaves >= next.leaves} onPress={onInvite}
           text={t('village.invite')} label={t('village.inviteA11y', { n: next.leaves })} />
       ) : (
-        <Text style={styles.body}>{t('village.allHome')}</Text>
+        <Text style={styles.body}>{t(cityLevel(village) < VILLAGE.cityLevels.length ? 'village.moreHomes' : 'village.allHome')}</Text>
       )}
       <TouchableOpacity style={styles.plain} onPress={onClose} accessibilityRole="button">
         <Text style={styles.label}>{t('modes.close')}</Text>

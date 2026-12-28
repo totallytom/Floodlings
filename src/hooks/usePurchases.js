@@ -25,6 +25,8 @@ const CONFIGURED = !!(Purchases && API_KEY);
 const NO_ADS_ENTITLEMENT = 'no_ads';
 const ADS_REMOVED_KEY = 'cf_ads_removed';
 const STARTER_KEY = 'cf_starter_bought';
+// JSON list of owned decoration pack product ids, so they work offline.
+const PACKS_KEY = 'cf_packs';
 
 // What each store product gives. `moves` is the inventory key buckets live under.
 export const PRODUCTS = {
@@ -35,6 +37,9 @@ export const PRODUCTS = {
   // restore it on any device. Items are granted on the purchase only, never on
   // a restore or a launch-time check.
   starter_pack_v2: { kind: 'items', items: { moves: 8, shuffle: 3 }, once: true },
+  // Village decorations (VILLAGE.packs). Non-consumable: owning it is all that
+  // matters, so a restore brings it back.
+  winter_pack_v1: { kind: 'pack' },
 };
 export const PRODUCT_IDS = Object.keys(PRODUCTS);
 
@@ -50,12 +55,24 @@ export function usePurchases({ grant }) {
   const [adsRemoved, setAdsRemoved] = useState(false);
   const [starterBought, setStarterBought] = useState(false);
   const [products, setProducts] = useState({}); // id -> StoreProduct
+  const [packs, setPacks] = useState([]); // owned pack product ids
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const grantRef = useRef(grant);
   grantRef.current = grant;
 
+  // Only ever adds: an offline or partial answer must not take a pack away.
+  const ownedRef = useRef([]);
+  const ownPacks = useCallback((ids, save = true) => {
+    const added = ids.filter(id => PRODUCTS[id]?.kind === 'pack' && !ownedRef.current.includes(id));
+    if (!added.length) return;
+    ownedRef.current = [...ownedRef.current, ...added];
+    setPacks(ownedRef.current);
+    if (save) AsyncStorage.setItem(PACKS_KEY, JSON.stringify(ownedRef.current));
+  }, []);
+
   const applyInfo = useCallback((info) => {
+    ownPacks(info?.allPurchasedProductIdentifiers ?? []);
     if (info?.allPurchasedProductIdentifiers?.includes('starter_pack_v2')) {
       setStarterBought(true);
       AsyncStorage.setItem(STARTER_KEY, '1');
@@ -63,7 +80,7 @@ export function usePurchases({ grant }) {
     const removed = hasNoAds(info);
     setAdsRemoved(removed);
     AsyncStorage.setItem(ADS_REMOVED_KEY, removed ? '1' : '0');
-  }, []);
+  }, [ownPacks]);
 
   // Fetches the store products. Runs at launch and again whenever the shop is
   // opened with nothing loaded (offline launch, slow store), so a failed first
@@ -89,6 +106,9 @@ export function usePurchases({ grant }) {
       if (ads === '1') setAdsRemoved(true);
       if (starter === '1') setStarterBought(true);
     });
+    AsyncStorage.getItem(PACKS_KEY).then(raw => {
+      try { ownPacks(JSON.parse(raw) ?? [], false); } catch (e) {}
+    });
     if (!Purchases || !API_KEY) return;
     let listener = null;
     try {
@@ -99,18 +119,25 @@ export function usePurchases({ grant }) {
     } catch (e) {}
     reload();
     return () => { try { if (listener) Purchases.removeCustomerInfoUpdateListener(listener); } catch (e) {} };
-  }, [applyInfo, reload]);
+  }, [applyInfo, reload, ownPacks]);
 
   // Resolves to 'ok' | 'cancelled' | 'error'.
   const buy = useCallback(async (id) => {
     const product = products[id];
     const def = PRODUCTS[id];
+    // Development builds only: a pack the store can't sell yet unlocks free and
+    // unsaved, so it can be tried before the product exists.
+    if (__DEV__ && !product && def?.kind === 'pack') {
+      ownPacks([id], false);
+      return 'ok';
+    }
     if (!Purchases || !product || !def || busy) return 'error';
     setBusy(true);
     try {
       const { customerInfo } = await Purchases.purchaseStoreProduct(product);
       track.purchase(id);
       if (def.kind === 'noads') applyInfo(customerInfo);
+      else if (def.kind === 'pack') ownPacks([id]);
       else grantRef.current(def.items);
       if (def.once) {
         setStarterBought(true);
@@ -122,7 +149,7 @@ export function usePurchases({ grant }) {
     } finally {
       setBusy(false);
     }
-  }, [products, busy, applyInfo]);
+  }, [products, busy, applyInfo, ownPacks]);
 
   // Required by Apple: lets a player re-claim remove_ads_v2 on a new device.
   const restore = useCallback(async () => {
@@ -138,5 +165,5 @@ export function usePurchases({ grant }) {
     }
   }, [busy, applyInfo]);
 
-  return { configured: CONFIGURED, available, loading, adsRemoved, starterBought, products, busy, buy, restore, reload };
+  return { configured: CONFIGURED, available, loading, adsRemoved, starterBought, packs, products, busy, buy, restore, reload };
 }

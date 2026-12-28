@@ -6,6 +6,7 @@ this can't wipe art you've swapped in.
 
     python scripts/make-village-placeholders.py
 """
+import math
 import os
 import sys
 
@@ -135,6 +136,110 @@ def flowers():
     save('flowers', image)
 
 
+def winter():
+    """The Winter pack's four decorations."""
+    white, blue = (245, 250, 255, 255), (200, 228, 245, 255)
+    image, d = canvas(256, 256)
+    d.ellipse((60, 130, 196, 240), fill=white, outline=INK, width=4)
+    d.ellipse((84, 60, 172, 146), fill=white, outline=INK, width=4)
+    d.rectangle((96, 22, 160, 66), fill=INK)
+    for x in (112, 138):
+        d.ellipse((x, 88, x + 9, 97), fill=INK)
+    d.polygon([(126, 104), (166, 112), (126, 118)], fill=(240, 140, 50, 255), outline=INK)
+    d.rectangle((90, 138, 166, 154), fill=(210, 80, 80, 255), outline=INK, width=3)
+    save('snowman', image)
+
+    image, d = canvas(256, 256)
+    d.rectangle((114, 190, 142, 240), fill=(130, 95, 70, 255), outline=INK, width=4)
+    for top, half, bottom in ((88, 92, 200), (52, 72, 146), (16, 52, 94)):
+        d.polygon([(128 - half, bottom), (128, top), (128 + half, bottom)], fill=(80, 140, 105, 255), outline=INK, width=4)
+        d.polygon([(128 - half // 3, top + (bottom - top) // 3), (128, top), (128 + half // 3, top + (bottom - top) // 3)], fill=white)
+    save('snowpine', image)
+
+    image, d = canvas(256, 256)
+    d.rounded_rectangle((40, 120, 200, 160), 10, fill=(205, 70, 70, 255), outline=INK, width=4)
+    for x in (66, 160):
+        d.line((x, 160, x, 196), fill=INK, width=8)
+    d.line((30, 198, 196, 198), fill=(130, 95, 70, 255), width=10)
+    d.arc((170, 142, 230, 200), 270, 90, fill=(130, 95, 70, 255), width=10)
+    save('sled', image)
+
+    image, d = canvas(256, 256)
+    d.chord((24, 62, 232, 270), 180, 360, fill=white, outline=INK, width=4)
+    for y in (100, 134):
+        d.line((52, y, 204, y), fill=blue, width=5)
+    d.chord((94, 118, 162, 214), 180, 360, fill=(90, 120, 150, 255), outline=INK, width=4)
+    save('igloo', image)
+
+
+def path_tile(mask):
+    """One square of path, shaped by which neighbours it joins.
+
+    Bits of `mask`: 1 up-left, 2 up-right, 4 down-right, 8 down-left. A side
+    with no neighbour gets a darker kerb, and where two such sides meet the
+    corner is rounded, so streets end, turn and join neatly.
+    """
+    ss = 3
+    w, h = 164 * ss, 84 * ss
+    dirt, kerb = (214, 180, 132, 255), (176, 138, 94, 255)
+    image = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    px = image.load()
+    left, up, right, down = (not mask & bit for bit in (1, 2, 4, 8))  # open sides
+    radius, edge, bleed = 0.45, 0.11, 0.03
+    for y in range(h):
+        for x in range(w):
+            nx = (x / ss - 82) / 80
+            ny = (y / ss - 2) / 40
+            u, v = (ny + nx) / 2, (ny - nx) / 2
+            # Distance inside each open side; joined sides run past the edge.
+            sides = [u if left else 9, v if up else 9, 1 - u if right else 9, 1 - v if down else 9]
+            if (u < (0 if left else -bleed) or v < (0 if up else -bleed)
+                    or u > 1 + (0 if right else bleed) or v > 1 + (0 if down else bleed)):
+                continue
+            depth = min(sides)
+            for a, b in ((0, 1), (1, 2), (2, 3), (3, 0)):
+                if sides[a] < radius and sides[b] < radius:
+                    depth = min(depth, radius - math.hypot(radius - sides[a], radius - sides[b]))
+            if depth < 0:
+                continue
+            px[x, y] = kerb if depth < edge else dirt
+    d = ImageDraw.Draw(image)
+    for x, y, r in ((70, 34, 4), (100, 46, 3), (80, 54, 3)):
+        d.ellipse(((x - r) * ss, (y - r) * ss, (x + r) * ss, (y + r) * ss), fill=(190, 154, 108, 255))
+    save('path_%d' % mask, image.resize((164, 84), Image.LANCZOS))
+
+
+def baked(item):
+    """The Bakery's six items, as simple shapes."""
+    image, d = canvas(256, 256)
+    edge = (107, 62, 38, 255)
+    if item == 'roll':
+        d.ellipse((30, 60, 226, 210), fill=(214, 150, 82, 255), outline=edge, width=8)
+        d.arc((70, 90, 186, 180), 30, 330, fill=edge, width=10)
+        d.arc((102, 112, 154, 158), 200, 120, fill=edge, width=10)
+    elif item == 'bun':
+        d.pieslice((28, 56, 228, 256), 180, 360, fill=(240, 222, 180, 255), outline=edge, width=8)
+        for x in (90, 128, 166):
+            d.line((x, 84, x, 128), fill=(120, 160, 80, 255), width=10)
+    elif item == 'macaron':
+        d.rounded_rectangle((36, 56, 220, 128), 40, fill=(240, 130, 150, 255), outline=edge, width=8)
+        d.rounded_rectangle((36, 140, 220, 212), 40, fill=(240, 130, 150, 255), outline=edge, width=8)
+        d.rectangle((48, 124, 208, 144), fill=(255, 240, 220, 255))
+    elif item == 'tart':
+        d.polygon([(28, 112), (228, 112), (196, 212), (60, 212)], fill=(214, 160, 90, 255), outline=edge)
+        for x, y in ((72, 100), (112, 84), (152, 90), (188, 104), (128, 112)):
+            d.ellipse((x - 24, y - 24, x + 24, y + 24), fill=(80, 90, 180, 255), outline=edge, width=5)
+    elif item == 'cake':
+        d.rectangle((48, 100, 208, 216), fill=(245, 222, 170, 255), outline=edge, width=8)
+        d.ellipse((48, 70, 208, 130), fill=(130, 80, 50, 255), outline=edge, width=8)
+        d.line((60, 172, 196, 150), fill=(130, 80, 50, 255), width=16)
+    else:
+        d.ellipse((32, 32, 224, 224), fill=(235, 190, 110, 255), outline=edge, width=8)
+        for k, c in enumerate(((216, 74, 53), (242, 201, 60), (80, 160, 90), (70, 120, 200))):
+            d.ellipse((60 + k * 14, 60 + k * 14, 196 - k * 14, 196 - k * 14), outline=c + (255,), width=12)
+    save('item_' + item, image)
+
+
 os.makedirs(OUT, exist_ok=True)
 background()
 water()
@@ -152,3 +257,19 @@ icon('icon_waterdrop', (90, 175, 225, 255), [(48, 6), (78, 54), (74, 76), (48, 9
 tree()
 lantern()
 flowers()
+winter()
+for mask in range(16):
+    path_tile(mask)
+for item in ('roll', 'bun', 'macaron', 'tart', 'cake', 'cookie'):
+    baked(item)
+
+
+def account_badge():
+    image, d = canvas(256, 256)
+    edge = (107, 62, 38, 255)
+    d.polygon([(128, 8), (232, 60), (232, 160), (128, 248), (24, 160), (24, 60)], fill=(255, 201, 51, 255), outline=edge)
+    d.ellipse((60, 60, 196, 196), fill=(255, 248, 236, 255), outline=edge, width=10)
+    save('account_badge', image)
+
+
+account_badge()

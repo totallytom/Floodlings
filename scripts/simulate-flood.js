@@ -27,6 +27,7 @@
 // swipe 8% of the time. Buckets are poured when the water gets within 2.5 rows.
 // Aim for ~70-85% wins on "aware". Think times are assumptions - playtest them.
 import { generateBoard, swapCells, findMatches, resolveBoard, tilesCleared } from '../src/gameLogic.js';
+import { withResearch } from '../src/research.js';
 import { FLOOD, getLevelConfig, getRescueLevelConfig, RUSH, rushSpeed, surgesOn } from '../src/constants.js';
 
 if (process.env.FLOOD) Object.assign(FLOOD, JSON.parse(process.env.FLOOD));
@@ -44,6 +45,10 @@ const POWERS = process.env.POWERS || 'mixed';
 const MIXED = ['blast', 'row', 'freeze', 'float'];
 const powerOf = POWERS === 'off' ? () => null : POWERS === 'blast' ? () => 'blast' : (type) => MIXED[type % MIXED.length];
 const MAX_SECONDS = 600;
+// RESEARCH=0..3 gives every Library track that level.
+const R = Number(process.env.RESEARCH) || 0;
+const only = process.env.TRACKS?.split(',');
+const research = Object.fromEntries(['blast', 'bucket', 'row', 'freeze', 'float'].map(id => [id, !only || only.includes(id) ? R : 0]));
 
 function validSwaps(board) {
   const out = [];
@@ -62,7 +67,7 @@ function validSwaps(board) {
 }
 
 function resolveWith(board, a, b, types, water) {
-  const opts = { swap: { a, b }, waterRows: Math.floor(water), powerOf };
+  const opts = { swap: { a, b }, waterRows: Math.floor(water), powerOf, research };
   return resolveBoard(swapCells(board, a, b), types, opts);
 }
 
@@ -108,7 +113,7 @@ function playGame(cfg, types, objective, bot, level) {
   const floats = () => {
     if (!floatSave) return false;
     floatSave = false; lastChance = false;
-    water = Math.max(FLOOD.floorRows, trigger - FLOOD.floatDrainRows);
+    water = Math.max(FLOOD.floorRows, trigger - withResearch('float', FLOOD.floatDrainRows, research));
     return true;
   };
   const elapse = (sec) => {
@@ -128,13 +133,14 @@ function playGame(cfg, types, objective, bot, level) {
     return false;
   };
   const pour = () => {
-    if (buckets > 0) {
+    if (buckets > 0 && !cfg.noBucket) {
       buckets--;
-      water = Math.max(FLOOD.floorRows, water - FLOOD.bucketDrainRows);
+      water = Math.max(FLOOD.floorRows, water - withResearch('bucket', FLOOD.bucketDrainRows, research));
       lastChance = false;
     }
   };
 
+  let fired = 0;
   while (t < MAX_SECONDS) {
     if (buckets > 0 && (lastChance || FLOOD.animalRow - water <= 2.5)) pour();
     if (elapse(think)) return false;
@@ -149,12 +155,13 @@ function playGame(cfg, types, objective, bot, level) {
     const res = pickMove(bot, board, types, objective, water);
     board = res.finalBoard;
     progress += objective.gain(res);
+    fired += res.steps.reduce((n, st) => n + st.fired.length, 0);
     t += ANIM;
     for (const st of res.steps) {
-      if (st.effects.includes('freeze')) frozen = FLOOD.freezeSeconds;
+      if (st.effects.includes('freeze')) frozen = withResearch('freeze', FLOOD.freezeSeconds, research);
       if (st.effects.includes('float')) floatSave = true;
     }
-    if (progress >= objective.target) return true;
+    if (progress >= objective.target && fired >= (cfg.blasts ?? 0)) return true;
     chain = think <= RUSH.combo.windowSeconds ? chain + 1 : 1;
     meter += Math.round(tilesCleared(res.steps) * Math.min(RUSH.combo.maxMultiplier, 1 + RUSH.combo.step * (chain - 1)));
     while (meter >= FLOOD.bucketTiles) {
@@ -188,11 +195,31 @@ function run(label, cfgFor, objectiveFor) {
   }
 }
 
-const only = process.argv[4] === 'all' ? undefined : process.argv[4];
-if (!only || only === 'levels') {
+// Rescue missions (village). Run with POWERS=blast: a player meets these before
+// having the animals whose powers differ.
+async function runMissions() {
+  const { VILLAGE } = await import('../src/village/config.js');
+  console.log('\nMISSIONS\nanimal  casual  aware   good');
+  for (const [i, m] of VILLAGE.missions.entries()) {
+    const base = getRescueLevelConfig(m.board);
+    const cfg = { ...base, riseScale: base.riseScale * (m.rise ?? 1), blasts: m.blasts, noBucket: m.noBucket };
+    const types = Array.from({ length: cfg.numTypes }, (_, k) => k);
+    const objective = { target: m.target, gain: res => res.totalTypeCounts[0] || 0 };
+    const row = Object.keys(BOTS).map(bot => {
+      let wins = 0;
+      for (let g = 0; g < GAMES; g++) if (playGame(cfg, types, objective, bot, m.board)) wins++;
+      return `${Math.round((wins / GAMES) * 100)}%`.padStart(6);
+    });
+    console.log(`${String(i + 7).padStart(6)}  ${row.join('  ')}`);
+  }
+}
+
+const mode = process.argv[4] === 'all' ? undefined : process.argv[4];
+if (mode === 'missions') await runMissions();
+if (!mode || mode === 'levels') {
   run('LEVELS', getLevelConfig, cfg => ({ target: cfg.targetScore, gain: res => res.totalScore }));
 }
-if (!only || only === 'rescue') {
+if (!mode || mode === 'rescue') {
   run('RESCUE', getRescueLevelConfig, (cfg, types) => {
     const targetType = types[cfg.targetSlot];
     return { target: cfg.targetCount, gain: res => res.totalTypeCounts[targetType] || 0 };

@@ -1,3 +1,5 @@
+import { extraCells } from './research.js';
+
 // Seeded from the clock, not 0 - a Fast Refresh reload during development
 // re-runs this module and would otherwise reset the counter to 0 while tiles
 // from before the reload (with those same low ids) are still sitting in
@@ -207,9 +209,10 @@ function scoreForRuns(runs, cascadeIndex) {
 //   'float'  a one-time float that saves you  (effect, no extra tiles)
 //
 // opts: { swap: {a, b} (the swapped cells, to place the new special where the
-//         player moved), waterRows (whole rows underwater), powerOf }
+//         player moved), waterRows (whole rows underwater), powerOf,
+//         research (Library levels that widen 'blast' and 'row') }
 export function resolveBoard(board, types, opts = {}) {
-  const { swap = null, waterRows = 0, powerOf = () => 'blast' } = opts;
+  const { swap = null, waterRows = 0, powerOf = () => 'blast', research = null } = opts;
   const rows = board.length;
   const cols = board[0].length;
   let current = board;
@@ -269,6 +272,9 @@ export function resolveBoard(board, types, opts = {}) {
         for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) addCell(r + dr, c + dc);
       } else {
         effects.push(cell.special);
+      }
+      if (cell.special === 'row' || cell.special === 'blast') {
+        for (const [rr, cc] of extraCells(cell.special, research, r, c, rows, cols)) addCell(rr, cc);
       }
     }
 
