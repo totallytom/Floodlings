@@ -1,11 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, BackHandler, View, Text, Image, ImageBackground, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { VILLAGE } from '../village/config';
-import { accrue, floodlingAt, nextPurchase, shopArtName, shopIncome } from '../village/logic';
+import { accrue, boostLeftMs, floodlingAt, incomePerMinute, nextPurchase, shopArtName, shopIncome } from '../village/logic';
 import { ART } from '../village/art';
 import { t } from '../i18n';
+import { track } from '../analytics';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 import WelcomeBack from '../components/village/WelcomeBack';
 import FloodlingPicker from '../components/village/FloodlingPicker';
@@ -17,6 +18,11 @@ function Counter({ styles, icon, value, label }) {
       <Text style={styles.counterValue} maxFontSizeMultiplier={1.3}>{value.toLocaleString()}</Text>
     </View>
   );
+}
+
+function clock(ms) {
+  const seconds = Math.ceil(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 function rewardText(reward) {
@@ -85,11 +91,15 @@ function Shop({ styles, shop, village, canBuy, onBuy, onStaff }) {
   );
 }
 
-export default function VillageScreen({ village, failed, onBack, onShown, onCollect, onBuy, canBuy, onAssign, onClaim, onDevGrant }) {
+export default function VillageScreen({ village, failed, onBack, onShown, onCollect, onBuy, canBuy, onAssign, onClaim, onDevGrant, adReady = false, onDoubleAd, onBoostAd }) {
   const styles = useMemo(createStyles, []);
 
   const loaded = !!village;
-  useEffect(() => { if (loaded) onShown?.(); }, [loaded]);
+  useEffect(() => {
+    if (!loaded) return;
+    track.villageOpened();
+    onShown?.();
+  }, [loaded]);
 
   // Bank the income on the way in and on the way out.
   useEffect(() => {
@@ -106,6 +116,17 @@ export default function VillageScreen({ village, failed, onBack, onShown, onColl
   }, []);
   const shown = village && accrue(village, Math.max(now, village.paidUntil ?? now));
   const coins = shown ? Math.floor(shown.coins) : 0;
+
+  // The 2x income ad: offered only with an ad in hand, something to double and
+  // no boost already running.
+  const boostLeft = shown ? boostLeftMs(shown, now) : 0;
+  const canBoost = adReady && !!shown && incomePerMinute(shown) > 0 && boostLeft === 0 && !(village.pending >= 1);
+  const boostLogged = useRef(false);
+  useEffect(() => {
+    if (!canBoost || boostLogged.current) return;
+    boostLogged.current = true;
+    track.adOffered('income_boost');
+  }, [canBoost]);
 
   // The shop whose Floodling is being chosen.
   const [staffing, setStaffing] = useState(null);
@@ -124,12 +145,12 @@ export default function VillageScreen({ village, failed, onBack, onShown, onColl
   };
 
   const claim = () => {
-    onClaim();
+    onClaim(1);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
   const buy = (shopId) => {
-    const reward = onBuy(shopId);
+    const { reward } = onBuy(shopId);
     setNow(Date.now());
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     if (reward) {
@@ -175,6 +196,17 @@ export default function VillageScreen({ village, failed, onBack, onShown, onColl
             <Image source={ART.tree} style={styles.tree} resizeMode="contain" />
           </View>
 
+          {canBoost && (
+            <TouchableOpacity style={styles.boostBtn} onPress={onBoostAd} accessibilityRole="button">
+              <Text style={styles.buyText}>📺 {t('village.boostOffer', { multiplier: VILLAGE.incomeBoost.multiplier, minutes: VILLAGE.incomeBoost.minutes })}</Text>
+            </TouchableOpacity>
+          )}
+          {boostLeft > 0 && (
+            <View style={styles.boostOn} accessible>
+              <Text style={styles.buyText}>✨ {t('village.boostActive', { multiplier: VILLAGE.incomeBoost.multiplier, time: clock(boostLeft) })}</Text>
+            </View>
+          )}
+
           {village && (
             <View style={styles.shops}>
               {VILLAGE.shops.map(shop => (
@@ -205,7 +237,7 @@ export default function VillageScreen({ village, failed, onBack, onShown, onColl
           <FloodlingPicker village={village} shopId={staffing} onAssign={assign} onClose={() => setStaffing(null)} />
         )}
 
-        {village?.pending >= 1 && <WelcomeBack amount={village.pending} onCollect={claim} />}
+        {village?.pending >= 1 && <WelcomeBack amount={village.pending} onCollect={claim} canDouble={adReady} onDouble={onDoubleAd} />}
 
         {notice && (
           <View style={styles.notice} pointerEvents="none">
@@ -244,6 +276,8 @@ function createStyles() {
     sign: { backgroundColor: paper, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4, alignItems: 'center', maxWidth: '92%' },
     shopName: { fontFamily: DISPLAY_FONT, fontSize: 17, lineHeight: lineHeightFor(17), color: ink },
     signText: { alignItems: 'center' },
+    boostBtn: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 16, backgroundColor: '#FFD36B', marginHorizontal: 16 },
+    boostOn: { alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 6, borderRadius: 16, backgroundColor: paper },
     worker: { position: 'absolute', right: -8, bottom: 4, width: 52, height: 52, borderRadius: 26, backgroundColor: paper, borderWidth: 2, borderColor: '#E0A100', alignItems: 'center', justifyContent: 'center' },
     workerArt: { width: 44, height: 44 },
     workerAdd: { fontSize: 28, lineHeight: 32, color: ink },

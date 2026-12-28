@@ -451,6 +451,9 @@ const strings = {
   'village.floodling.baker': 'Panadero',
   'village.floodling.tea': 'Maestro del té',
   'village.floodling.boat': 'Barquero',
+  'village.doubleOffer': 'Ver anuncio: recoger el doble',
+  'village.boostOffer': 'Ver anuncio: ingresos {multiplier}× por {minutes} min',
+  'village.boostActive': 'Ingresos {multiplier}× · quedan {time}',
 };
 
 export default { strings, animals };

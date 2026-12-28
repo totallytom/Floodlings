@@ -457,6 +457,9 @@ const strings = {
   'village.floodling.baker': '제빵사',
   'village.floodling.tea': '찻집지기',
   'village.floodling.boat': '뱃사공',
+  'village.doubleOffer': '광고 보고 2배 받기',
+  'village.boostOffer': '광고 보고 {minutes}분간 수입 {multiplier}배',
+  'village.boostActive': '수입 {multiplier}배 · {time} 남음',
 };
 
 export default { strings, animals };

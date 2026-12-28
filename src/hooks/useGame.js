@@ -722,13 +722,26 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
   }, [setFloodState, playDrain, resetChain]);
 
   const onContinue = useCallback(() => {
+    const placement = screen === 'gameover' ? 'revive_gameover' : 'revive';
     showRewarded(() => {
+      track.adCompleted(placement);
       track.reviveAd(modeRef.current, levelRef.current);
       // Levels / Rescue: once per level. Endless Flood: as often as an ad is ready.
       if (modeRef.current !== 'endless') setCanContinue(false);
       resumeWithDrain(FLOOD.reviveDrainRows);
     });
-  }, [showRewarded, resumeWithDrain]);
+  }, [showRewarded, resumeWithDrain, screen]);
+
+  // The Game Over screen's revive button, logged once each time it appears.
+  const gameOverOfferLogged = useRef(false);
+  useEffect(() => {
+    if (screen !== 'gameover') { gameOverOfferLogged.current = false; return; }
+    const revivable = modeRef.current === 'levels' || modeRef.current === 'rescue' || modeRef.current === 'endless';
+    if (!gameOverOfferLogged.current && revivable && canContinue && rewLoaded) {
+      gameOverOfferLogged.current = true;
+      track.adOffered('revive_gameover');
+    }
+  }, [screen, canContinue, rewLoaded]);
 
   // Endless Flood, out of buckets mid-run: watch an ad to drain. The game pauses
   // so the water can't rise behind the ad; closing it early leaves it paused.
@@ -843,6 +856,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     // playing?" offer before heading to Game Over.
     const offer = (canContinueRef.current && rewLoadedRef.current) || (rewardsRef.current?.inventory?.moves ?? 0) > 0;
     setRevivePrompt(offer);
+    if (canContinueRef.current && rewLoadedRef.current) track.adOffered('revive');
     clearTimeout(failTimerRef.current);
     failTimerRef.current = setTimeout(() => {
       setRevivePrompt(false);

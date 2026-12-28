@@ -250,11 +250,29 @@ export default function App() {
             onShown={village.markOpened}
             onCollect={village.collect}
             onAssign={village.assign}
-            onClaim={village.claimPending}
+            onClaim={(multiplier) => {
+              const coins = village.claimPending(multiplier);
+              if (coins > 0) track.offlineCollected(coins, multiplier > 1);
+            }}
+            adReady={game.rewLoaded}
+            onDoubleAd={() => game.watchAd(() => {
+              track.adCompleted('offline_double');
+              const coins = village.claimPending(2);
+              if (coins > 0) track.offlineCollected(coins, true);
+            })}
+            onBoostAd={() => game.watchAd(() => {
+              track.adCompleted('income_boost');
+              village.boost();
+            })}
             onDevGrant={village.devGrant}
             canBuy={rewards.loaded}
             onBuy={(shopId) => {
-              const reward = village.buy(shopId);
+              const before = village.village.shops[shopId].level;
+              const { level, reward } = village.buy(shopId);
+              if (level > before) {
+                if (level === 1) track.shopUnlocked(shopId);
+                else track.shopUpgraded(shopId, level);
+              }
               if (reward) rewards.grant(reward);
               return reward;
             }}

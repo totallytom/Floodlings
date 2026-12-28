@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { accrue, assignFloodling, buyNext, collectPending, comeBack, isVillageUnlocked } from '../village/logic';
+import { accrue, assignFloodling, buyNext, collectPending, comeBack, isVillageUnlocked, startBoost } from '../village/logic';
 import { loadVillage, VILLAGE_KEY } from '../village/store';
 
 // The village's state and save. `completedLevels` is null until the level
@@ -72,23 +72,36 @@ export function useVillage({ completedLevels }) {
     update(v => ({ ...v, leaves: v.leaves + n }));
   }, [update]);
 
-  // Unlocks or upgrades a shop. Returns the boosters that level gives, if any.
+  // Unlocks or upgrades a shop. Returns the shop's level afterwards and the
+  // boosters that level gives, if any.
   const buy = useCallback((shopId) => {
+    let level = 0;
     let reward = null;
     update(v => {
       const result = buyNext(v, shopId, Date.now());
       reward = result.reward;
+      level = result.village.shops[shopId].level;
       return result.bought ? result.village : v;
     });
-    return reward;
+    return { level, reward };
   }, [update]);
 
   const assign = useCallback((floodlingId, shopId) => {
     update(v => assignFloodling(v, floodlingId, shopId, Date.now()));
   }, [update]);
 
-  const claimPending = useCallback(() => {
-    update(collectPending);
+  // Returns the coins collected (0 if there was nothing left to collect).
+  const claimPending = useCallback((multiplier = 1) => {
+    let amount = 0;
+    update(v => {
+      amount = Math.floor(v.pending * multiplier);
+      return collectPending(v, multiplier);
+    });
+    return amount;
+  }, [update]);
+
+  const boost = useCallback(() => {
+    update(v => startBoost(v, Date.now()));
   }, [update]);
 
   // Development builds only: a shortcut for trying the shops.
@@ -100,5 +113,5 @@ export function useVillage({ completedLevels }) {
   // Once opened it stays open, even after "Start over".
   const unlocked = village?.opened === true || isVillageUnlocked(completedLevels);
 
-  return { village, failed, unlocked, markOpened, collect, buy, addLeaves, assign, claimPending, devGrant };
+  return { village, failed, unlocked, markOpened, collect, buy, addLeaves, assign, claimPending, boost, devGrant };
 }

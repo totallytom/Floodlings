@@ -1,6 +1,5 @@
 // Every village number lives here: costs, income, rewards and limits.
 //
-// The income boost (stage 5) isn't wired up yet.
 
 export const VILLAGE = {
   // The village opens once this level has been cleared (Levels or Species Rescue).

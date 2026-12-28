@@ -442,6 +442,9 @@ const strings = {
   'village.floodling.baker': 'パン職人',
   'village.floodling.tea': 'お茶職人',
   'village.floodling.boat': '船頭さん',
+  'village.doubleOffer': '広告を見て2倍受け取る',
+  'village.boostOffer': '広告を見て{minutes}分間収入{multiplier}倍',
+  'village.boostActive': '収入{multiplier}倍・残り{time}',
 };
 
 export default { strings, animals };

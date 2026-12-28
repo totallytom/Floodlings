@@ -61,5 +61,13 @@ export const track = {
   // Optional rewarded offers: gift_double | start_bucket.
   bonusAd: (placement) => log('bonus_ad', { placement }),
   reviveAd: (mode, level) => log('revive_ad', { mode, level: level || 0 }),
+  // Village.
+  villageOpened: () => log('village_opened'),
+  shopUnlocked: (shop) => log('shop_unlocked', { shop }),
+  shopUpgraded: (shop, level) => log('shop_upgraded', { shop, level }),
+  offlineCollected: (coins, doubled) => log('offline_collected', { coins, doubled: doubled ? 1 : 0 }),
+  // Rewarded ads: offline_double | income_boost | revive | revive_gameover.
+  adOffered: (placement) => log('ad_offered', { placement }),
+  adCompleted: (placement) => log('ad_completed', { placement }),
   reminders: (enabled) => log('reminders_toggle', { enabled: enabled ? 1 : 0 }),
 };

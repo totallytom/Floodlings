@@ -29,6 +29,7 @@ export function newVillage(completedLevels = 0) {
     coins: startingCoins(completedLevels),
     paidUntil: null, // time (ms) income has been paid up to
     pending: 0, // coins earned while away, waiting to be collected
+    boostUntil: null, // time (ms) the ad's income boost ends
     floodlings: Object.fromEntries(VILLAGE.floodlings.map(f => [f, null])), // shop id or null
     shops: Object.fromEntries(VILLAGE.shops.map(s => [s.id, { level: 0 }])),
   };
@@ -59,6 +60,7 @@ export function cleanVillage(saved) {
     coins: count(saved.coins),
     paidUntil: count(saved.paidUntil) || null,
     pending: count(saved.pending),
+    boostUntil: count(saved.boostUntil) || null,
     floodlings,
     shops,
   };
@@ -94,7 +96,23 @@ export function incomePerMinute(village) {
 export function accrue(village, now) {
   const since = village.paidUntil ?? now;
   const ms = Math.max(0, Math.min(now - since, VILLAGE.offlineCapHours * 3600000));
-  return { ...village, coins: village.coins + incomePerMinute(village) * (ms / 60000), paidUntil: now };
+  // A boost can never have longer left than a fresh one, whatever the clock says.
+  const boostUntil = village.boostUntil && Math.min(village.boostUntil, now + boostMs());
+  const boosted = boostUntil ? Math.max(0, Math.min(since + ms, boostUntil) - since) : 0;
+  const paidMinutes = (ms + boosted * (VILLAGE.incomeBoost.multiplier - 1)) / 60000;
+  return { ...village, coins: village.coins + incomePerMinute(village) * paidMinutes, paidUntil: now, boostUntil };
+}
+
+const boostMs = () => VILLAGE.incomeBoost.minutes * 60000;
+
+export function boostLeftMs(village, now) {
+  return Math.max(0, Math.min(boostMs(), (village.boostUntil ?? 0) - now));
+}
+
+// Starts the boost. One that's already running isn't extended.
+export function startBoost(village, now) {
+  if (boostLeftMs(village, now) > 0) return village;
+  return { ...accrue(village, now), boostUntil: now + boostMs() };
 }
 
 // What the player can buy next for a shop: unlocking it (paid in leaves), the
@@ -167,7 +185,8 @@ export function comeBack(village, now) {
   return { ...paid, coins: village.coins, pending: village.pending + (paid.coins - village.coins) };
 }
 
-export function collectPending(village) {
+// `multiplier` is 2 when the player has earned the double-earnings ad reward.
+export function collectPending(village, multiplier = 1) {
   if (!(village.pending > 0)) return village;
-  return { ...village, coins: village.coins + village.pending, pending: 0 };
+  return { ...village, coins: village.coins + village.pending * multiplier, pending: 0 };
 }

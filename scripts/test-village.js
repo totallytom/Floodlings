@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { VILLAGE } from '../src/village/config.js';
-import { accrue, assignFloodling, buyNext, cleanVillage, collectPending, comeBack, floodlingAt, incomePerMinute, isVillageUnlocked, leavesDue, newVillage, nextPurchase, shopArtName, startingCoins } from '../src/village/logic.js';
+import { accrue, assignFloodling, boostLeftMs, startBoost, buyNext, cleanVillage, collectPending, comeBack, floodlingAt, incomePerMinute, isVillageUnlocked, leavesDue, newVillage, nextPurchase, shopArtName, startingCoins } from '../src/village/logic.js';
 import { PROFILES, simulate } from './simulate-village.js';
 import { loadVillage, VILLAGE_KEY, VILLAGE_BACKUP_KEY } from '../src/village/store.js';
 
@@ -183,4 +183,26 @@ test('time away waits to be collected, capped, and never for a clock moved back'
   assert.equal(collectPending(collected), collected);
   const back = comeBack({ ...open, paidUntil: 500 * MIN }, 60 * MIN);
   assert.deepEqual([back.coins, back.pending], [0, 0]);
+});
+
+test('the ad boost doubles income for 30 minutes only, and is not stacked', () => {
+  const open = buyNext(rich({ coins: 0 }), 'bakery', 0).village;
+  const boosted = startBoost(open, 0);
+  assert.equal(accrue(boosted, 10 * MIN).coins, 200);
+  assert.equal(accrue(boosted, 60 * MIN).coins, 30 * 20 + 30 * 10);
+  assert.equal(accrue(accrue(boosted, 45 * MIN), 60 * MIN).coins, 750 + 150);
+  assert.equal(startBoost(boosted, 10 * MIN), boosted);
+  assert.equal(boostLeftMs(boosted, 29 * MIN), MIN);
+  assert.equal(boostLeftMs(boosted, 31 * MIN), 0);
+  // Clock moved back a day: no earnings, and no more than a fresh boost left.
+  const back = accrue({ ...boosted, paidUntil: 24 * 60 * MIN, boostUntil: 24 * 60 * MIN }, 0);
+  assert.equal(back.coins, 0);
+  assert.equal(boostLeftMs(back, 0), 30 * MIN);
+});
+
+test('the double-earnings reward pays the waiting coins twice, once', () => {
+  const away = comeBack(buyNext(rich({ coins: 0 }), 'bakery', 0).village, 60 * MIN);
+  const doubled = collectPending(away, 2);
+  assert.deepEqual([doubled.coins, doubled.pending], [1200, 0]);
+  assert.equal(collectPending(doubled, 2), doubled);
 });
