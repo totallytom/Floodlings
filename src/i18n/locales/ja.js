@@ -430,6 +430,7 @@ const strings = {
   'village.boosterReward': '{name} +{n}！',
   'village.unlockA11y': '葉っぱ{n}枚で{name}を開く',
   'village.upgradeA11y': 'コイン{n}枚で{name}をレベル{level}にする',
+  'village.leavesEarned': '葉っぱ +{n}枚',
 };
 
 export default { strings, animals };

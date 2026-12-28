@@ -48,6 +48,10 @@ export function useVillage({ completedLevels }) {
     update(v => accrue(v, Date.now()));
   }, [update]);
 
+  const addLeaves = useCallback((n) => {
+    update(v => ({ ...v, leaves: v.leaves + n }));
+  }, [update]);
+
   // Unlocks or upgrades a shop. Returns the boosters that level gives, if any.
   const buy = useCallback((shopId) => {
     let reward = null;
@@ -59,7 +63,7 @@ export function useVillage({ completedLevels }) {
     return reward;
   }, [update]);
 
-  // Development builds only: lets the shops be tried before levels pay leaves.
+  // Development builds only: a shortcut for trying the shops.
   const devGrant = useCallback(() => {
     if (!__DEV__) return;
     update(v => ({ ...v, leaves: v.leaves + 100, coins: v.coins + 1000 }));
@@ -68,5 +72,5 @@ export function useVillage({ completedLevels }) {
   // Once opened it stays open, even after "Start over".
   const unlocked = village?.opened === true || isVillageUnlocked(completedLevels);
 
-  return { village, failed, unlocked, markOpened, collect, buy, devGrant };
+  return { village, failed, unlocked, markOpened, collect, buy, addLeaves, devGrant };
 }

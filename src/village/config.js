@@ -1,7 +1,7 @@
 // Every village number lives here: costs, income, rewards and limits.
 //
-// The leaf rewards (stage 3), Floodling bonus and offline screen (stage 4) and
-// income boost (stage 5) aren't wired up yet.
+// The Floodling bonus and offline screen (stage 4) and income boost (stage 5)
+// aren't wired up yet.
 
 export const VILLAGE = {
   // The village opens once this level has been cleared (Levels or Species Rescue).

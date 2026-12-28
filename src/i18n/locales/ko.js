@@ -445,6 +445,7 @@ const strings = {
   'village.boosterReward': '{name} +{n}!',
   'village.unlockA11y': '나뭇잎 {n}개로 {name} 열기',
   'village.upgradeA11y': '코인 {n}개로 {name} 레벨 {level} 업그레이드',
+  'village.leavesEarned': '나뭇잎 +{n}개',
 };
 
 export default { strings, animals };

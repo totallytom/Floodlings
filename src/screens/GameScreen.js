@@ -16,6 +16,7 @@ import { modePalette, MODE_BACKDROPS, RESCUE_GOLD, ZEN_MIST, FREE_EMBER } from '
 import ZenBloomBar from '../components/ZenBloomBar';
 import RescueCelebration from '../components/RescueCelebration';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
+import LeafReward from '../components/village/LeafReward';
 
 // Single source of truth for the boardFrame's padding/border - both the style
 // below and the size math in GameScreen read from these, so they can't drift
@@ -542,6 +543,7 @@ export default function GameScreen({
   startPlaying, attemptSwap, finishResolution, adBoost = null,
   paused, togglePause, returnToMenu,
   levelStats,
+  leavesEarned = 0,
   celebration, zooRescued, onFinishCelebration,
   shuffles = 0, onShuffle,
   buckets = 0, bucketMeter = 0, giftBuckets = 0, onBucket, onOpenShop, onBucketAd = null,
@@ -893,6 +895,7 @@ export default function GameScreen({
               >{t('end.levelComplete')}</Text>
             )}
             <Stars styles={styles} count={levelStats.stars} reduceMotion={reduceMotion} />
+            <LeafReward amount={leavesEarned} />
           </View>
         </View>
       )}

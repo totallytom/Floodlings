@@ -88,7 +88,11 @@ export default function App() {
   // The daily gift opens by itself once per app session (not again after a
   // language switch remounts the home screen).
   const [giftAutoShown, setGiftAutoShown] = useState(false);
+  // The village is created after the game (it needs the level progress), so the
+  // game reaches it through this ref.
+  const addLeavesRef = useRef(null);
   const game = useGame({
+    onLeaves: (n) => addLeavesRef.current?.(n),
     soundEnabled: settings.soundEnabled,
     adsReady,
     adsRemoved: purchases.adsRemoved,
@@ -102,6 +106,7 @@ export default function App() {
   });
   const featuredAnimal = featuredAnimalFor(rewards.today, game.zoo.rescued);
   const village = useVillage({ completedLevels: game.completedLevels });
+  addLeavesRef.current = village.addLeaves;
 
   // Game Over offers (never both, never to someone who already owns it): the
   // Starter Pack after losing the same level as many times as the quiet assist
@@ -335,6 +340,7 @@ export default function App() {
             featuredBonus={game.featuredBonus}
             taunt={game.taunt}
             levelStats={game.levelStats}
+            leavesEarned={game.leavesEarned}
             startPlaying={game.startPlaying}
             adBoost={adBoost}
             attemptSwap={game.attemptSwap}
@@ -355,6 +361,7 @@ export default function App() {
               game.highScore
             }
             level={game.level}
+            leavesEarned={game.leavesEarned}
             onPlayAgain={game.mode === 'endless' ? game.startEndlessGame : game.mode === 'free' ? game.startFreeGame : game.mode === 'rescue' ? game.startRescueGame : game.startGame}
             onHome={() => game.setScreen('home')}
             onContinue={game.onContinue}

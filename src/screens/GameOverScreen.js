@@ -5,8 +5,9 @@ import { t } from '../i18n';
 import { FLOOD } from '../constants';
 import { BOOSTER_DRAIN_ROWS } from '../hooks/useRewards';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
+import LeafReward from '../components/village/LeafReward';
 
-export default function GameOverScreen({ mode = 'levels', score, highScore, level, onPlayAgain, onHome, onContinue, canContinue, boosterMoves = 0, onUseBoosterMoves, runSeconds = 0, offer = null, onOffer = null }) {
+export default function GameOverScreen({ mode = 'levels', score, highScore, level, onPlayAgain, onHome, onContinue, canContinue, boosterMoves = 0, onUseBoosterMoves, runSeconds = 0, offer = null, onOffer = null, leavesEarned = 0 }) {
   const styles = useMemo(createStyles, []);
   const isNewRecord = score > 0 && score >= highScore;
   // Levels/Rescue keep a checkpoint, so "again" means this level, not level 1.
@@ -70,6 +71,8 @@ export default function GameOverScreen({ mode = 'levels', score, highScore, leve
             <Text accessible={false} style={styles.statValue}>{highScore.toLocaleString()}</Text>
           </View>
         </View>
+
+        {(mode === 'levels' || mode === 'rescue') && <LeafReward amount={leavesEarned} />}
 
         {canContinue && (
           <TouchableOpacity

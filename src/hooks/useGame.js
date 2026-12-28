@@ -10,6 +10,7 @@ import { dayNumber } from './useRewards';
 import { track } from '../analytics';
 import { useGameSounds } from './useGameSounds';
 import { useAds } from './useAds';
+import { leavesDue } from '../village/logic';
 
 const HS_KEY = 'cf_highscore';
 const FREE_HS_KEY = 'cf_free_highscore';
@@ -50,7 +51,7 @@ function announceIOS(message) {
   if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
 }
 
-export default function useGame({ soundEnabled = true, adsReady = false, adsRemoved = false, rewards = null } = {}) {
+export default function useGame({ soundEnabled = true, adsReady = false, adsRemoved = false, rewards = null, onLeaves = null } = {}) {
   const { playSwap, playCombo, playClear, playFailed, playLowMoves, playWaterRise, playDrain, playLastChance, playHeartbeat, setWaterAmbience } = useGameSounds(soundEnabled);
   const { trackLevelClear, showInterstitial, showRewarded, rewLoaded, interstitialsShown } = useAds({ adsReady, adsRemoved });
   const [screen, setScreen] = useState('home');
@@ -135,6 +136,10 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
   const afterCelebrationRef = useRef(null);
   const rewardsRef = useRef(rewards);
   rewardsRef.current = rewards;
+  // Village leaves: the latest payment, shown on the level-end screens.
+  const [leavesEarned, setLeavesEarned] = useState(0);
+  const onLeavesRef = useRef(onLeaves);
+  onLeavesRef.current = onLeaves;
   // Bonus points from today's star animal on the last move, for the HUD pop.
   const [featuredBonus, setFeaturedBonus] = useState(null);
   // A swipe that didn't make a match: which animal gets to taunt the player.
@@ -301,6 +306,15 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     };
   };
 
+  // Pays this attempt's leaves, at a win or a Game Over. Quitting pays nothing.
+  const payLeaves = useCallback((won) => {
+    const st = statsRef.current;
+    const due = leavesDue(st.tiles, won, st.leavesPaid);
+    st.leavesPaid = (st.leavesPaid || 0) + due;
+    setLeavesEarned(due);
+    if (due > 0) onLeavesRef.current?.(due);
+  }, []);
+
   // True while replaying a level already cleared (opened from the level map):
   // those runs must never move the saved checkpoint backwards.
   const isReplay = useCallback(
@@ -415,7 +429,8 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
   // A fresh level starts with the water at FLOOD.startRows; Free/Zen have none.
   const resetFlood = useCallback((on, extraBuckets = 0) => {
     movesUsedRef.current = 0;
-    statsRef.current = { seconds: 0, lastChances: 0, bucketsUsed: 0, bucketsEarned: 0, specials: 0, badSwipes: 0, assisted: extraBuckets > 0, speedSteps: 0, driftIn: RUSH.driftwood.everySeconds };
+    statsRef.current = { seconds: 0, lastChances: 0, bucketsUsed: 0, bucketsEarned: 0, specials: 0, badSwipes: 0, assisted: extraBuckets > 0, speedSteps: 0, driftIn: RUSH.driftwood.everySeconds, tiles: 0, leavesPaid: 0 };
+    setLeavesEarned(0);
     resetChain();
     setRushEvent(null);
     const start = on ? FLOOD.startBuckets + extraBuckets : 0;
@@ -564,10 +579,11 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
   // score (it's still in memory and gets re-checkpointed by startNewLevel).
   const endGame = useCallback(() => {
     saveHighScore(scoreRef.current);
+    payLeaves(false);
     recordLoss('levels');
     if (!isReplay()) saveProgress('levels', levelRef.current, 0);
     setScreen('gameover');
-  }, [saveHighScore, saveProgress, isReplay, recordLoss]);
+  }, [saveHighScore, saveProgress, isReplay, recordLoss, payLeaves]);
 
   const endFreeGame = useCallback(() => {
     track.sessionEnd('free', scoreRef.current);
@@ -608,10 +624,11 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
 
   const endRescueGame = useCallback(() => {
     saveRescueBestScore(scoreRef.current);
+    payLeaves(false);
     recordLoss('rescue');
     saveProgress('rescue', levelRef.current, 0);
     setScreen('gameover');
-  }, [saveRescueBestScore, saveProgress, recordLoss]);
+  }, [saveRescueBestScore, saveProgress, recordLoss, payLeaves]);
 
   const handleFreeTimeUp = useCallback(() => {
     playFailed();
@@ -1075,6 +1092,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
         const stars = starsForScore(rescueCountRef.current, cfg.targetCount);
         setLevelStats({ stars });
         saveStars('rescue', levelRef.current, stars);
+        payLeaves(true);
         track.levelEnd('rescue', levelRef.current, true, { stars, ...levelExtras() });
         setFailStreak('rescue', 0, 0);
         const celebrate = recordClear(levelRef.current);
@@ -1098,6 +1116,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
       const stars = starsForScore(levelScoreRef.current, cfg.targetScore);
       setLevelStats({ stars });
       saveStars('levels', levelRef.current, stars);
+      payLeaves(true);
       track.levelEnd('levels', levelRef.current, true, { stars, ...levelExtras() });
       setFailStreak('levels', 0, 0);
       const celebrate = recordClear(levelRef.current);
@@ -1121,7 +1140,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     } else {
       setPhase('playing');
     }
-  }, [startNewLevel, startRescueLevel, trackLevelClear, saveStars, saveProgress, recordClear, advanceAfterClear, playClear, isReplay, setFloodState, setFailStreak]);
+  }, [startNewLevel, startRescueLevel, trackLevelClear, saveStars, saveProgress, recordClear, advanceAfterClear, playClear, isReplay, setFloodState, setFailStreak, payLeaves]);
 
   const attemptSwap = useCallback((a, b) => {
     const currentBoard = boardRef.current;
@@ -1187,6 +1206,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
       rushed = Math.min(RUSH.combo.maxMultiplier, 1 + RUSH.combo.step * (chain.n - 1));
       setRushMult(rushed);
     }
+    statsRef.current.tiles += tilesCleared(steps);
     // Matches never lower the water - they only fill the bucket meter.
     fillBucketMeter(Math.round(tilesCleared(steps) * rushed));
     // A great move breaks an incoming wave.
@@ -1239,7 +1259,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     togglePause, returnToMenu,
     paused, canContinue, onContinue, rewLoaded, watchAd: showRewarded, addStartBucket, interstitialsShown, lossCount,
     continueWithBooster, applyShuffle,
-    featuredBonus, taunt,
+    featuredBonus, taunt, leavesEarned,
     zoo, celebration, finishCelebration,
     rushEvent, rushMult, panic, startEndlessGame, endlessBest, runSeconds, drainByAd,
   };

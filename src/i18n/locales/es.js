@@ -439,6 +439,7 @@ const strings = {
   'village.boosterReward': '¡+{n} {name}!',
   'village.unlockA11y': 'Abrir {name} por {n} hojas',
   'village.upgradeA11y': 'Mejorar {name} al nivel {level} por {n} monedas',
+  'village.leavesEarned': '+{n} hojas',
 };
 
 export default { strings, animals };

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { VILLAGE } from '../src/village/config.js';
-import { accrue, buyNext, incomePerMinute, isVillageUnlocked, newVillage, nextPurchase, shopArtName, startingCoins } from '../src/village/logic.js';
+import { accrue, buyNext, incomePerMinute, isVillageUnlocked, leavesDue, newVillage, nextPurchase, shopArtName, startingCoins } from '../src/village/logic.js';
 import { PROFILES, simulate } from './simulate-village.js';
 import { loadVillage, VILLAGE_KEY, VILLAGE_BACKUP_KEY } from '../src/village/store.js';
 
@@ -137,4 +137,13 @@ test('balance: first upgrade inside 2 minutes, bakery level 5 in about 2 days', 
   }
   const hours = simulate(PROFILES['typical (tea day 2, dock day 4)'])[5];
   assert.ok(hours >= 36 && hours <= 56, `level 5 after ${hours} h`);
+});
+
+test('a win pays a leaf per tile, a loss 40%, and a continued level never pays twice', () => {
+  assert.equal(leavesDue(50, true), 50);
+  assert.equal(leavesDue(50, false), 20);
+  assert.equal(leavesDue(0, false), 0);
+  assert.equal(leavesDue(80, true, 20), 60);
+  assert.equal(leavesDue(80, false, 20), 12);
+  assert.equal(leavesDue(10, false, 20), 0);
 });

@@ -113,3 +113,13 @@ export function buyNext(village, shopId, now) {
     reward: next.reward,
   };
 }
+
+// Leaves still owed for one level attempt. A win pays a leaf per tile cleared, a
+// loss pays lossShare of that. `alreadyPaid` covers a player who lost, was paid,
+// then continued with an ad or booster: they only get the difference.
+export function leavesDue(tilesCleared, won, alreadyPaid = 0) {
+  const { perTileCleared, lossShare } = VILLAGE.leaves;
+  const full = count(tilesCleared) * perTileCleared;
+  const total = Math.floor(full * (won ? 1 : lossShare) + 1e-9);
+  return Math.max(0, total - count(alreadyPaid));
+}
