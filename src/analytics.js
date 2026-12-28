@@ -66,7 +66,8 @@ export const track = {
   shopUnlocked: (shop) => log('shop_unlocked', { shop }),
   shopUpgraded: (shop, level) => log('shop_upgraded', { shop, level }),
   decorBought: (item) => log('decor_bought', { item }),
-  wishFulfilled: (wish) => log('wish_fulfilled', { wish }),
+  residentInvited: (resident) => log('resident_invited', { resident }),
+  houseBought: (resident) => log('house_bought', { resident }),
   offlineCollected: (coins, doubled) => log('offline_collected', { coins, doubled: doubled ? 1 : 0 }),
   // Rewarded ads: offline_double | income_boost | revive | revive_gameover.
   adOffered: (placement) => log('ad_offered', { placement }),

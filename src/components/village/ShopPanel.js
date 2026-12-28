@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
-import { Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { Text, Image, View, TouchableOpacity, StyleSheet } from 'react-native';
 import Sheet from './Sheet';
-import { floodlingAt, nextPurchase, shopArtName, shopIncome } from '../../village/logic';
+import { jobSlots, nextPurchase, shopArtName, shopIncome, workersAt } from '../../village/logic';
+import { workerArt, workerName } from './names';
 import { ART } from '../../village/art';
 import { t } from '../../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
@@ -12,7 +13,7 @@ export default function ShopPanel({ village, shopId, canBuy, onBuy, onStaff, onC
   const level = village.shops[shopId].level;
   const name = t(`village.shop.${shopId}`);
   const next = nextPurchase(village, shopId);
-  const worker = floodlingAt(village, shopId);
+  const workers = workersAt(village, shopId);
   // A level that gives boosters waits until the inventory has loaded.
   const enabled = !!next?.affordable && (!next.reward || canBuy);
 
@@ -22,7 +23,7 @@ export default function ShopPanel({ village, shopId, canBuy, onBuy, onStaff, onC
       <Text style={styles.title} accessibilityRole="header">{name}</Text>
       {level > 0 && (
         <Text style={styles.body}>
-          {t('common.levelN', { n: level })} · {t('village.perMin', { n: shopIncome(shopId, level, !!worker).toLocaleString() })}
+          {t('common.levelN', { n: level })} · {t('village.perMin', { n: shopIncome(shopId, level, workers.length).toLocaleString() })}
         </Text>
       )}
       {next ? (
@@ -45,16 +46,27 @@ export default function ShopPanel({ village, shopId, canBuy, onBuy, onStaff, onC
         <Text style={styles.body}>{t('village.max')}</Text>
       )}
       {level > 0 && (
-        <TouchableOpacity
-          style={styles.worker}
-          onPress={() => onStaff(shopId)}
-          accessibilityRole="button"
-          accessibilityLabel={worker ? `${name}. ${t(`village.floodling.${worker}`)}` : t('village.assignA11y', { name })}
-        >
-          {worker
-            ? <Image source={ART[`floodling_${worker}`]} style={styles.workerArt} />
-            : <Text style={styles.plus} allowFontScaling={false}>+</Text>}
-        </TouchableOpacity>
+        <>
+          <Text style={styles.body}>{t('village.jobs', { n: workers.length, max: jobSlots(level) })}</Text>
+          <View style={styles.workers}>
+            {Array.from({ length: jobSlots(level) }, (_, i) => {
+              const worker = workers[i];
+              return (
+                <TouchableOpacity
+                  key={i}
+                  style={styles.worker}
+                  onPress={() => onStaff(shopId)}
+                  accessibilityRole="button"
+                  accessibilityLabel={worker ? `${name}. ${workerName(worker)}` : t('village.assignA11y', { name })}
+                >
+                  {worker
+                    ? <Image source={ART[workerArt(worker)]} style={styles.workerArt} />
+                    : <Text style={styles.plus} allowFontScaling={false}>+</Text>}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </>
       )}
       <TouchableOpacity style={styles.plain} onPress={onClose} accessibilityRole="button">
         <Text style={styles.name}>{t('modes.close')}</Text>
@@ -73,7 +85,8 @@ function createStyles() {
     buttonOff: { opacity: 0.45 },
     name: { fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: lineHeightFor(18), color: ink },
     icon: { width: 20, height: 20 },
-    worker: { alignSelf: 'center', width: 60, height: 60, borderRadius: 30, borderWidth: 2, borderColor: '#E0A100', alignItems: 'center', justifyContent: 'center' },
+    workers: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
+    worker: { width: 60, height: 60, borderRadius: 30, borderWidth: 2, borderColor: '#E0A100', alignItems: 'center', justifyContent: 'center' },
     workerArt: { width: 50, height: 50 },
     plus: { fontSize: 30, lineHeight: 36, color: ink },
     plain: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },

@@ -1,7 +1,5 @@
 // All village art, by name. To use final art, replace the PNG in
 // assets/village/ with one of the same name - no code changes needed.
-import { VILLAGE } from './config';
-
 export const ART = {
   ground_grass: require('../../assets/village/ground_grass.png'),
   water_tile: require('../../assets/village/water_tile.png'),
@@ -30,18 +28,10 @@ export const ART = {
   mailbox: require('../../assets/village/mailbox.png'),
   picnic: require('../../assets/village/picnic.png'),
   fountain: require('../../assets/village/fountain.png'),
-  lantern_a: require('../../assets/village/lantern_a.png'),
-  lantern_b: require('../../assets/village/lantern_b.png'),
-  flowerbed_a: require('../../assets/village/flowerbed_a.png'),
-  flowerbed_b: require('../../assets/village/flowerbed_b.png'),
-  bench_a: require('../../assets/village/bench_a.png'),
-  bench_b: require('../../assets/village/bench_b.png'),
-  mailbox_a: require('../../assets/village/mailbox_a.png'),
-  mailbox_b: require('../../assets/village/mailbox_b.png'),
-  fountain_a: require('../../assets/village/fountain_a.png'),
-  fountain_b: require('../../assets/village/fountain_b.png'),
-  picnic_a: require('../../assets/village/picnic_a.png'),
-  picnic_b: require('../../assets/village/picnic_b.png'),
+  // Placeholders: replace the PNG of the same name with final art.
+  house_1: require('../../assets/village/house_1.png'),
+  house_2: require('../../assets/village/house_2.png'),
+  house_3: require('../../assets/village/house_3.png'),
   villager_1: require('../../assets/village/villager_1.png'),
   villager_2: require('../../assets/village/villager_2.png'),
   villager_3: require('../../assets/village/villager_3.png'),
@@ -61,7 +51,7 @@ export const CHIMNEYS = {
   teahouse_5: { x: 0.20, y: 0.33 },
 };
 
-// Which villager makes each wish: villager_1 for the first on the list, and so on.
-export function villagerArt(wishId) {
-  return `villager_${VILLAGE.wishes.list.findIndex(w => w.id === wishId) + 1}`;
+// A resident's face: villager_1 for resident_1, and so on.
+export function residentArt(id) {
+  return `villager_${id.slice(id.lastIndexOf('_') + 1)}`;
 }

@@ -7,8 +7,7 @@ import { ART } from '../../village/art';
 import { t } from '../../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
-// Lanterns, benches and the rest share their names with the villagers' wishes.
-export const decorName = (kind) => t(['flowers', 'fence', 'tree'].includes(kind) ? `village.decor.${kind}` : `village.wish.${kind}.name`);
+export const decorName = (kind) => t(`village.decor.${kind}`);
 
 // The decoration shop: buy with coins, or place one that was put away.
 export default function DecorPanel({ village, onBuy, onPlace, onClose }) {

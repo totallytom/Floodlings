@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { accrue, arriveWishes, assignFloodling, buyNext, collectPending, comeBack, grantWish, isVillageUnlocked, restyleWish, startBoost, waitingWishes } from '../village/logic';
-import { buyDecor, moveItem, presentItems, storeDecor, unstoreDecor } from '../village/grid';
+import { accrue, buyNext, collectPending, comeBack, inviteResident, isVillageUnlocked, setJob, startBoost } from '../village/logic';
+import { buyDecor, buyHouse, moveItem, presentItems, storeDecor, unstoreDecor } from '../village/grid';
 import { loadVillage, VILLAGE_KEY } from '../village/store';
 
-// Income since the last visit, and any villagers who have turned up since.
-const returned = (village) => arriveWishes(comeBack(village, Date.now()), Date.now());
-
-const waiting = (village) => waitingWishes(village).map(w => w.id);
+// Income since the last visit.
+const returned = (village) => comeBack(village, Date.now());
 
 // The village's state and save. `completedLevels` is null until the level
 // progress has been read; loading waits for it so veterans' starting coins are
@@ -66,7 +64,7 @@ export function useVillage({ completedLevels }) {
   }, [update]);
 
   const markOpened = useCallback(() => {
-    update(v => arriveWishes(v.opened ? v : { ...v, opened: true }, Date.now()));
+    update(v => (v.opened ? v : { ...v, opened: true }));
   }, [update]);
 
   // Banks the income earned so far.
@@ -89,36 +87,41 @@ export function useVillage({ completedLevels }) {
       reward = result.reward;
       bought = result.bought;
       level = result.village.shops[shopId].level;
-      // The first shop brings the first villager home.
-      return result.bought ? arriveWishes(result.village, Date.now()) : v;
+      return result.bought ? result.village : v;
     });
     return { bought, level, reward };
   }, [update]);
 
-  const assign = useCallback((floodlingId, shopId) => {
-    update(v => assignFloodling(v, floodlingId, shopId, Date.now()));
+  const assign = useCallback((workerId, shopId) => {
+    update(v => setJob(v, workerId, shopId, Date.now()));
   }, [update]);
 
-  // Pays for a waiting wish. Says whether it was granted, with any boosters.
-  const grant = useCallback((wishId, style) => {
-    let granted = false;
-    let reward = null;
+  // Spends leaves to bring the next resident home.
+  const invite = useCallback(() => {
+    let id = null;
     update(v => {
-      const result = grantWish(v, wishId, style);
-      granted = result.granted;
-      reward = result.reward;
-      return result.village;
+      const next = inviteResident(v);
+      if (next !== v) id = `resident_${next.residents.arrived}`;
+      return next;
     });
-    return { granted, reward };
+    return id;
   }, [update]);
 
-  const restyle = useCallback((wishId, style) => {
-    update(v => restyleWish(v, wishId, style));
+  // Buys a resident's house and stands it near a point on the field. Returns
+  // the house's id on the field, or null if it wasn't bought.
+  const house = useCallback((residentId, near) => {
+    let id = null;
+    update(v => {
+      const result = buyHouse(v, residentId, near, Date.now());
+      id = result.id;
+      return id ? result.village : v;
+    });
+    return id;
   }, [update]);
 
   // Puts a shop or decoration on another spot.
   const move = useCallback((id, cell) => {
-    update(v => moveItem(v, presentItems(v, waiting(v)), id, cell));
+    update(v => moveItem(v, presentItems(v), id, cell));
   }, [update]);
 
   // Buys a decoration and stands it near a point on the field. Returns the new
@@ -126,7 +129,7 @@ export function useVillage({ completedLevels }) {
   const buyDecoration = useCallback((kind, near) => {
     let id = null;
     update(v => {
-      const result = buyDecor(v, kind, waiting(v), near, Date.now());
+      const result = buyDecor(v, kind, near, Date.now());
       id = result.id;
       return id ? result.village : v;
     });
@@ -136,7 +139,7 @@ export function useVillage({ completedLevels }) {
   const takeOut = useCallback((kind, near) => {
     let id = null;
     update(v => {
-      const result = unstoreDecor(v, kind, waiting(v), near);
+      const result = unstoreDecor(v, kind, near);
       id = result.id;
       return result.village;
     });
@@ -167,17 +170,8 @@ export function useVillage({ completedLevels }) {
     update(v => ({ ...v, leaves: v.leaves + 100, coins: v.coins + 1000 }));
   }, [update]);
 
-  // Development builds only: brings the next day's villager now.
-  const devNextDay = useCallback(() => {
-    if (!__DEV__) return;
-    update(v => {
-      const { lastDay } = v.wishes;
-      return arriveWishes({ ...v, wishes: { ...v.wishes, lastDay: lastDay == null ? null : lastDay - 1 } }, Date.now());
-    });
-  }, [update]);
-
   // Once opened it stays open, even after "Start over".
   const unlocked = village?.opened === true || isVillageUnlocked(completedLevels);
 
-  return { village, failed, unlocked, markOpened, collect, buy, addLeaves, assign, claimPending, boost, devGrant, devNextDay, grant, restyle, move, buyDecoration, takeOut, putAway };
+  return { village, failed, unlocked, markOpened, collect, buy, addLeaves, assign, claimPending, boost, devGrant, move, invite, house, buyDecoration, takeOut, putAway };
 }

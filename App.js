@@ -266,8 +266,6 @@ export default function App() {
               village.boost();
             })}
             onDevGrant={village.devGrant}
-            onDevNextDay={village.devNextDay}
-            onRestyle={village.restyle}
             onMove={village.move}
             onPutAway={village.putAway}
             onTakeOut={village.takeOut}
@@ -276,11 +274,15 @@ export default function App() {
               if (id) track.decorBought(kind);
               return id;
             }}
-            onGrantWish={(wishId, style) => {
-              const { granted, reward } = village.grant(wishId, style);
-              if (granted) track.wishFulfilled(wishId);
-              if (reward) rewards.grant(reward);
-              return reward;
+            onInvite={() => {
+              const id = village.invite();
+              if (id) track.residentInvited(id);
+              return id;
+            }}
+            onBuyHouse={(residentId, near) => {
+              const id = village.house(residentId, near);
+              if (id) track.houseBought(residentId);
+              return id;
             }}
             canBuy={rewards.loaded}
             onBuy={(shopId) => {

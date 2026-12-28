@@ -3,15 +3,15 @@ import { AccessibilityInfo, BackHandler, View, Text, Image, TouchableOpacity, St
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { VILLAGE } from '../village/config';
-import { accrue, boostLeftMs, incomePerMinute, waitingWishes } from '../village/logic';
+import { accrue, boostLeftMs, incomePerMinute, nextResident } from '../village/logic';
 import { canStore, placeItems, presentItems } from '../village/grid';
 import { ART } from '../village/art';
 import { t } from '../i18n';
 import { track } from '../analytics';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 import WelcomeBack from '../components/village/WelcomeBack';
-import FloodlingPicker from '../components/village/FloodlingPicker';
-import WishPanel from '../components/village/WishPanel';
+import WorkerPicker from '../components/village/WorkerPicker';
+import ResidentsPanel from '../components/village/ResidentsPanel';
 import Field, { viewCentre } from '../components/village/Field';
 import DecorPanel from '../components/village/DecorPanel';
 import ShopPanel from '../components/village/ShopPanel';
@@ -36,7 +36,7 @@ function rewardText(reward) {
     .join(' ');
 }
 
-export default function VillageScreen({ village, failed, menu, onShown, onCollect, onBuy, canBuy, onAssign, onClaim, onDevGrant, onDevNextDay, onGrantWish, onRestyle, onMove, onBuyDecor, onTakeOut, onPutAway, adReady = false, onDoubleAd, onBoostAd }) {
+export default function VillageScreen({ village, failed, menu, onShown, onCollect, onBuy, canBuy, onAssign, onClaim, onDevGrant, onInvite, onBuyHouse, onMove, onBuyDecor, onTakeOut, onPutAway, adReady = false, onDoubleAd, onBoostAd }) {
   const styles = useMemo(createStyles, []);
 
   const win = useWindowDimensions();
@@ -90,11 +90,11 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
   // The shop whose panel is open.
   const [shopOpen, setShopOpen] = useState(null);
 
-  // The shop whose Floodling is being chosen.
+  // The shop whose workers are being chosen.
   const [staffing, setStaffing] = useState(null);
 
-  // The wish whose panel is open.
-  const [wishing, setWishing] = useState(null);
+  // Whether the residents panel is open.
+  const [meeting, setMeeting] = useState(false);
 
   const [notice, setNotice] = useState(null);
   useEffect(() => {
@@ -103,8 +103,8 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
     return () => clearTimeout(id);
   }, [notice]);
 
-  const assign = (floodlingId, shopId) => {
-    onAssign(floodlingId, shopId);
+  const assign = (workerId, shopId) => {
+    onAssign(workerId, shopId);
     setNow(Date.now());
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
@@ -128,23 +128,15 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
     announce(reward);
   };
 
-  const grantWish = (wishId, style) => {
-    const reward = onGrantWish(wishId, style);
-    setWishing(null);
+  const invite = () => {
+    if (!onInvite()) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    announce(reward);
-  };
-
-  const restyle = (wishId, style) => {
-    onRestyle(wishId, style);
-    setWishing(null);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
   // Android's back button closes an open panel; otherwise it leaves the app.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (wishing) setWishing(null);
+      if (meeting) setMeeting(false);
       else if (staffing) setStaffing(null);
       else if (shopOpen) setShopOpen(null);
       else if (decorating) setDecorating(false);
@@ -153,10 +145,13 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
       return true;
     });
     return () => sub.remove();
-  }, [staffing, wishing, shopOpen, decorating, arranging]);
+  }, [staffing, meeting, shopOpen, decorating, arranging]);
 
-  const waiting = village ? waitingWishes(village).map(w => w.id) : [];
-  const ids = village ? presentItems(village, waiting) : [];
+  const ids = village ? presentItems(village) : [];
+  // Something can be done for a resident right now.
+  const next = village && nextResident(village);
+  const residentsWaiting = !!village && ((next && village.leaves >= next.leaves)
+    || VILLAGE.residents.slice(0, village.residents.arrived).some(r => !village.residents.housed.includes(r.id) && coins >= r.house));
   const positions = useMemo(
     () => (village ? placeItems(ids, village.layout) : {}),
     [ids.join(), village?.layout],
@@ -175,6 +170,7 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
       return;
     }
     setDecorating(false);
+    setMeeting(false);
     setArranging(true);
     setSelected(id);
     setNow(Date.now());
@@ -192,14 +188,13 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
       <Field
         village={shown}
         positions={positions}
-        waiting={waiting}
         arranging={arranging}
         selected={selected}
         onSelect={setSelected}
         width={width}
         height={height}
         onShop={setShopOpen}
-        onWish={setWishing}
+        onResidents={() => setMeeting(true)}
         onMove={move}
       />
 
@@ -226,6 +221,16 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
       {village && (
         <TouchableOpacity style={[styles.arrangeBtn, { top: insets.top + 108 }]} onPress={() => setDecorating(true)} accessibilityRole="button">
           <Text style={styles.buyText} maxFontSizeMultiplier={1.2}>🌷 {t('village.decorate')}</Text>
+        </TouchableOpacity>
+      )}
+
+      {village && (
+        <TouchableOpacity
+          style={[styles.arrangeBtn, { top: insets.top + 160 }, residentsWaiting && styles.arrangeOn]}
+          onPress={() => setMeeting(true)}
+          accessibilityRole="button"
+        >
+          <Text style={styles.buyText} maxFontSizeMultiplier={1.2}>🏡 {t('village.residents')}</Text>
         </TouchableOpacity>
       )}
 
@@ -266,9 +271,6 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
           <TouchableOpacity style={styles.devBtn} onPress={onDevGrant} accessibilityRole="button" accessibilityLabel="DEV: +100 leaves, +1000 coins">
             <Text style={styles.devText}>+$</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.devBtn} onPress={onDevNextDay} accessibilityRole="button" accessibilityLabel="DEV: next day's villager">
-            <Text style={styles.devText}>+day</Text>
-          </TouchableOpacity>
         </View>
       )}
 
@@ -288,11 +290,16 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
       )}
 
       {staffing && village && (
-        <FloodlingPicker village={village} shopId={staffing} onAssign={assign} onClose={() => setStaffing(null)} />
+        <WorkerPicker village={village} shopId={staffing} onAssign={assign} onClose={() => setStaffing(null)} />
       )}
 
-      {wishing && village && (
-        <WishPanel village={village} wishId={wishing} canReward={canBuy} onGrant={grantWish} onRestyle={restyle} onClose={() => setWishing(null)} />
+      {meeting && village && (
+        <ResidentsPanel
+          village={shown}
+          onInvite={invite}
+          onBuyHouse={(residentId) => bringOut(onBuyHouse(residentId, viewCentre(width, height)))}
+          onClose={() => setMeeting(false)}
+        />
       )}
 
       {village?.pending >= 1 && <WelcomeBack amount={village.pending} onCollect={claim} canDouble={adReady} onDouble={onDoubleAd} />}

@@ -13,21 +13,19 @@ export const VILLAGE = {
     lossShare: 0.4, // a lost level still pays this much of what was earned
   },
 
-  // Villagers ask for things, paid for in leaves. They arrive in this order:
-  // the first once a shop is open, then one each calendar day.
-  wishes: {
-    maxWaiting: 3, // unanswered wishes that can pile up
-    styles: ['a', 'b'], // every item comes in these
-    secondStyleCost: 30, // leaves, once; switching between owned styles is free
-    list: [
-      { id: 'lantern', cost: 30 },
-      { id: 'flowerbed', cost: 60 },
-      { id: 'bench', cost: 90, reward: { shuffle: 1 } },
-      { id: 'mailbox', cost: 120 },
-      { id: 'fountain', cost: 160 },
-      { id: 'picnic', cost: 200, reward: { moves: 1 } },
-    ],
-  },
+  // Residents come home one at a time, in this order: leaves bring them, coins
+  // buy their house (`art` is its picture), and then they can take a job.
+  residents: [
+    { id: 'resident_1', leaves: 40, house: 500, art: 'house_1' },
+    { id: 'resident_2', leaves: 70, house: 1500, art: 'house_2' },
+    { id: 'resident_3', leaves: 110, house: 4000, art: 'house_3' },
+    { id: 'resident_4', leaves: 160, house: 10000, art: 'house_1' },
+    { id: 'resident_5', leaves: 220, house: 20000, art: 'house_2' },
+    { id: 'resident_6', leaves: 300, house: 40000, art: 'house_3' },
+  ],
+
+  // A shop's jobs grow with its level: the first entry that the level reaches.
+  jobs: [{ fromLevel: 5, slots: 3 }, { fromLevel: 3, slots: 2 }, { fromLevel: 1, slots: 1 }],
 
   // In screen order. `levels[0]` is shop level 1; `upgradeCost` is the coins to
   // reach that level (level 1 is bought with `unlockLeaves` instead).
@@ -80,6 +78,8 @@ export const VILLAGE = {
   // earns this much more (0.5 = +50%).
   floodlings: ['baker', 'tea', 'boat'],
   floodlingBonus: 0.5,
+  // ...and this much for each worker after the first.
+  extraWorkerBonus: 0.25,
   // Decorations, bought with coins. `max` is how many of one kind a player can
   // own, so the field can't be filled up or slowed down.
   decorations: {

@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { VILLAGE } from '../src/village/config.js';
-import { arriveWishes, grantWish, restyleCost, restyleWish, waitingWishes, accrue, assignFloodling, boostLeftMs, startBoost, buyNext, cleanVillage, collectPending, comeBack, floodlingAt, incomePerMinute, isVillageUnlocked, leavesDue, newVillage, nextPurchase, shopArtName, startingCoins } from '../src/village/logic.js';
+import { inviteResident, jobSlots, nextResident, setJob, workersAt, accrue, boostLeftMs, startBoost, buyNext, cleanVillage, collectPending, comeBack, incomePerMinute, isVillageUnlocked, leavesDue, newVillage, nextPurchase, shopArtName, shopIncome, startingCoins } from '../src/village/logic.js';
 import { PROFILES, simulate } from './simulate-village.js';
-import { buyDecor, itemFor, ownedDecor, storeDecor, storedDecor, unstoreDecor, ITEMS, WORLD, cellNear, fits, footprint, inField, moveItem, placeItems, presentItems } from '../src/village/grid.js';
+import { buyHouse, buyDecor, itemFor, ownedDecor, storeDecor, storedDecor, unstoreDecor, ITEMS, WORLD, cellNear, fits, footprint, inField, moveItem, placeItems, presentItems } from '../src/village/grid.js';
 import { loadVillage, VILLAGE_KEY, VILLAGE_BACKUP_KEY } from '../src/village/store.js';
 
 function fakeStorage(initial = {}, { failRead = false, failWrite = false } = {}) {
@@ -152,17 +152,17 @@ test('a win pays a leaf per tile, a loss 40%, and a continued level never pays t
 const twoShops = () => buyNext(buyNext(rich({ coins: 0 }), 'bakery', 0).village, 'teahouse', 0).village;
 
 test('a Floodling adds 50% to one shop and can be moved or removed', () => {
-  let village = assignFloodling(twoShops(), 'tea', 'bakery', 0);
+  let village = setJob(twoShops(), 'tea', 'bakery', 0);
   assert.equal(incomePerMinute(village), 15 + 20);
-  village = assignFloodling(village, 'tea', 'teahouse', MIN); // moved: old rate paid first
+  village = setJob(village, 'tea', 'teahouse', MIN); // moved: old rate paid first
   assert.equal(village.coins, 35);
-  assert.equal(floodlingAt(village, 'bakery'), null);
+  assert.equal(workersAt(village, 'bakery').length, 0);
   assert.equal(incomePerMinute(village), 10 + 30);
-  village = assignFloodling(village, 'boat', 'teahouse', MIN); // replaces the tea maker
+  village = setJob(village, 'boat', 'teahouse', MIN); // replaces the tea maker
   assert.equal(village.floodlings.tea, null);
-  assert.equal(floodlingAt(village, 'teahouse'), 'boat');
-  assert.equal(incomePerMinute(assignFloodling(village, null, 'teahouse', MIN)), 30);
-  assert.equal(assignFloodling(village, 'baker', 'dock', MIN), village); // not owned
+  assert.equal(workersAt(village, 'teahouse').join(), 'boat');
+  assert.equal(incomePerMinute(setJob(village, 'boat', null, MIN)), 30);
+  assert.equal(setJob(village, 'baker', 'dock', MIN), village); // not owned
 });
 
 test('a bad Floodling save is repaired', () => {
@@ -208,101 +208,27 @@ test('the double-earnings reward pays the waiting coins twice, once', () => {
   assert.equal(collectPending(doubled, 2), doubled);
 });
 
-const day = (n, hour = 12) => new Date(2026, 11, n, hour).getTime();
-const openVillage = (leaves = 0) => {
-  const v = newVillage(0);
-  return { ...v, leaves, shops: { ...v.shops, bakery: { level: 1 } } };
-};
-const waiting = (v) => waitingWishes(v).map(w => w.id);
-
-test('wishes wait for the first shop, then arrive one a day', () => {
-  assert.deepEqual(waiting(arriveWishes(newVillage(0), day(1))), []);
-  let v = arriveWishes(openVillage(), day(1, 23));
-  assert.deepEqual(waiting(v), ['lantern']);
-  v = arriveWishes(v, day(1, 23));
-  assert.deepEqual(waiting(v), ['lantern']);
-  v = arriveWishes(v, day(2, 0)); // just past midnight
-  assert.deepEqual(waiting(v), ['lantern', 'flowerbed']);
-});
-
-test('at most three wishes wait, and days with a full queue are not saved up', () => {
-  let v = arriveWishes(openVillage(1000), day(1));
-  v = arriveWishes(v, day(20));
-  assert.deepEqual(waiting(v), ['lantern', 'flowerbed', 'bench']);
-  v = grantWish(v, 'lantern', 'a').village;
-  assert.equal(arriveWishes(v, day(20)), v);
-  assert.deepEqual(waiting(arriveWishes(v, day(21))), ['flowerbed', 'bench', 'mailbox']);
-});
-
-test('a clock moved backwards brings no wish', () => {
-  const v = arriveWishes(openVillage(), day(10));
-  assert.equal(arriveWishes(v, day(3)), v);
-  assert.equal(arriveWishes(v, day(10)), v);
-});
-
-test('the list ends', () => {
-  let v = openVillage(10000);
-  for (let d = 1; d <= 15; d++) {
-    v = arriveWishes(v, day(d));
-    for (const w of waitingWishes(v)) v = grantWish(v, w.id, 'b').village;
-  }
-  assert.equal(Object.keys(v.wishes.built).length, VILLAGE.wishes.list.length);
-  assert.equal(v.wishes.arrived, VILLAGE.wishes.list.length);
-  assert.equal(10000 - v.leaves, 660);
-});
-
-test('granting a wish takes leaves once and gives its booster', () => {
-  const v = arriveWishes(arriveWishes(openVillage(100), day(1)), day(3));
-  assert.equal(grantWish(v, 'mailbox', 'a').granted, false); // not arrived
-  assert.equal(grantWish(v, 'lantern', 'z').granted, false);
-  const bench = grantWish(v, 'bench', 'a');
-  assert.deepEqual(bench.reward, { shuffle: 1 });
-  assert.equal(bench.village.leaves, 10);
-  assert.equal(grantWish(bench.village, 'bench', 'a').granted, false);
-  assert.equal(grantWish(bench.village, 'lantern', 'a').granted, false); // too few leaves
-});
-
-test('the second style is paid for once', () => {
-  let v = grantWish(arriveWishes(openVillage(100), day(1)), 'lantern', 'a').village;
-  assert.equal(restyleCost(v, 'lantern', 'a'), null);
-  assert.equal(restyleCost(v, 'lantern', 'b'), 30);
-  v = restyleWish(v, 'lantern', 'b');
-  assert.equal(v.leaves, 40);
-  v = restyleWish(v, 'lantern', 'a');
-  v = restyleWish(v, 'lantern', 'b');
-  assert.equal(v.leaves, 40);
-  assert.equal(v.wishes.built.lantern.style, 'b');
-  assert.equal(restyleWish({ ...v, leaves: 0 }, 'bench', 'b').leaves, 0);
-});
-
-test('a version 1 save keeps everything and gains empty wishes', async () => {
+test('a version 1 save keeps everything and gains empty residents', async () => {
   const old = { version: 1, opened: true, leaves: 500, coins: 12, pending: 3, floodlings: { baker: 'bakery', tea: null, boat: null }, shops: { bakery: { level: 4 }, teahouse: { level: 1 }, dock: { level: 0 } } };
   const { village, writable } = await loadVillage(fakeStorage({ [VILLAGE_KEY]: JSON.stringify(old) }), 30);
   assert.equal(writable, true);
-  assert.equal(village.version, 2);
+  assert.equal(village.version, 3);
   for (const key of ['leaves', 'coins', 'pending', 'floodlings', 'shops']) assert.deepEqual(village[key], old[key]);
-  assert.deepEqual(village.wishes, { arrived: 0, lastDay: null, built: {} });
+  assert.deepEqual(village.residents, { arrived: 0, housed: [], jobs: {} });
   assert.deepEqual(village.layout, {});
   assert.deepEqual(village.decor, { bought: {}, stored: [] });
 });
 
-test('saved wishes come back, and damaged ones are repaired', () => {
-  const v = grantWish(arriveWishes(openVillage(100), day(1)), 'lantern', 'b').village;
-  assert.deepEqual(cleanVillage(JSON.parse(JSON.stringify(v))).wishes, v.wishes);
-  const bad = cleanVillage({ ...v, wishes: { arrived: -2, lastDay: 'x', built: { lantern: {} } } });
-  assert.deepEqual(bad.wishes, { arrived: 0, lastDay: null, built: { lantern: { style: 'a', owned: ['a'] } } });
-});
-
 const spans = (a, n, b, m) => a[0] < b[0] + m && b[0] < a[0] + n && a[1] < b[1] + m && b[1] < a[1] + n;
 const noOverlap = (positions) => Object.entries(positions).every(([a, at]) => Object.entries(positions)
-  .every(([b, bt]) => a === b || !spans(at, ITEMS[a].cells, bt, ITEMS[b].cells)));
+  .every(([b, bt]) => a === b || !spans(at, itemFor(a).cells, bt, itemFor(b).cells)));
 
 test('everything starts inside the field without overlapping', () => {
-  const all = Object.keys(ITEMS);
+  const all = [...Object.keys(ITEMS), ...[1, 2, 3, 4, 5, 6].map(n => `house_${n}`)];
   const positions = placeItems(all);
   assert.equal(Object.keys(positions).length, all.length);
   assert.ok(noOverlap(positions));
-  for (const id of all) assert.ok(inField(positions[id], ITEMS[id].cells), id);
+  for (const id of all) assert.ok(inField(positions[id], itemFor(id).cells), id);
 });
 
 test('a footprint and the point it was made from agree', () => {
@@ -325,18 +251,18 @@ test('items move only to free spots on land', () => {
   assert.equal(moveItem(moved, ids, 'teahouse', free), moved); // taken
   assert.equal(moveItem(moved, ids, 'dock', cellNear(500, 1550, 3)), moved); // river
   assert.equal(moveItem(moved, ids, 'dock', cellNear(-200, 700, 3)), moved); // off the field
-  assert.equal(moveItem(moved, ids, 'bench', free), moved); // not there yet
+  assert.equal(moveItem(moved, ids, 'guest_1', free), moved); // not there yet
   assert.ok(noOverlap(placeItems(ids, moved.layout)));
 });
 
 test('a new arrival never moves what the player placed', () => {
   const v = newVillage(0);
-  const spot = placeItems(['lantern']).lantern; // where the lantern would go
+  const spot = placeItems(['guest_1']).guest_1; // where the newcomer would wait
   const moved = moveItem(v, presentItems(v), 'tree1', spot);
   assert.deepEqual(moved.layout.tree1, spot);
-  const positions = placeItems(presentItems(moved, ['lantern']), moved.layout);
+  const positions = placeItems(presentItems({ ...moved, residents: { ...moved.residents, arrived: 1 } }), moved.layout);
   assert.deepEqual(positions.tree1, spot);
-  assert.notDeepEqual(positions.lantern, spot);
+  assert.notDeepEqual(positions.guest_1, spot);
 });
 
 test('saved spots survive a reload, and damaged ones are ignored', () => {
@@ -350,10 +276,10 @@ const loaded = (coins = 100000) => ({ ...newVillage(0), coins });
 const centre = [500, 800];
 
 test('buying a decoration costs coins and stands it on a free spot', () => {
-  const first = buyDecor(loaded(1000), 'flowers', [], centre, 0);
+  const first = buyDecor(loaded(1000), 'flowers', centre, 0);
   assert.equal(first.id, 'flowers_1');
   assert.equal(first.village.coins, 800);
-  const second = buyDecor(first.village, 'flowers', [], centre, 0);
+  const second = buyDecor(first.village, 'flowers', centre, 0);
   assert.equal(second.id, 'flowers_2');
   const ids = presentItems(second.village);
   assert.ok(ids.includes('flowers_1') && ids.includes('flowers_2'));
@@ -365,43 +291,106 @@ test('buying a decoration costs coins and stands it on a free spot', () => {
 
 test('nothing is bought without the coins, past the limit, or unknown', () => {
   const poor = loaded(99);
-  assert.equal(buyDecor(poor, 'fence', [], centre, 0).id, null);
-  assert.equal(buyDecor(loaded(), 'castle', [], centre, 0).id, null);
+  assert.equal(buyDecor(poor, 'fence', centre, 0).id, null);
+  assert.equal(buyDecor(loaded(), 'castle', centre, 0).id, null);
   let v = loaded();
-  for (let i = 0; i < 17; i++) v = buyDecor(v, 'tree', [], centre, 0).village;
+  for (let i = 0; i < 17; i++) v = buyDecor(v, 'tree', centre, 0).village;
   assert.equal(ownedDecor(v, 'tree').length, VILLAGE.decorations.max); // 3 free + 17
-  const over = buyDecor(v, 'tree', [], centre, 0);
+  const over = buyDecor(v, 'tree', centre, 0);
   assert.equal(over.id, null);
   assert.equal(over.village.coins, v.coins);
 });
 
 test('a decoration can be put away and placed again for free', () => {
-  const bought = buyDecor(loaded(2000), 'bench', [], centre, 0).village;
+  const bought = buyDecor(loaded(2000), 'bench', centre, 0).village;
   const away = storeDecor(storeDecor(bought, 'bench_1'), 'tree1');
   assert.deepEqual(storedDecor(away, 'bench'), ['bench_1']);
   assert.deepEqual(storedDecor(away, 'tree'), ['tree1']);
   assert.ok(!presentItems(away).includes('bench_1') && !presentItems(away).includes('tree1'));
   assert.equal(away.layout.bench_1, undefined);
-  const back = unstoreDecor(away, 'bench', [], centre);
+  const back = unstoreDecor(away, 'bench', centre);
   assert.equal(back.id, 'bench_1');
   assert.equal(back.village.coins, away.coins);
   assert.ok(presentItems(back.village).includes('bench_1'));
-  assert.equal(unstoreDecor(back.village, 'bench', [], centre).id, null);
+  assert.equal(unstoreDecor(back.village, 'bench', centre).id, null);
 });
 
-test('shops and wishes cannot be put away', () => {
+test('shops and houses cannot be put away', () => {
   const v = loaded();
   assert.equal(storeDecor(v, 'bakery'), v);
-  assert.equal(storeDecor(v, 'lantern'), v);
+  assert.equal(storeDecor(v, 'house_1'), v);
   assert.equal(storeDecor(v, 'bench_9'), v);
 });
 
 test('decorations survive a reload and a damaged save is repaired', () => {
-  const v = storeDecor(buyDecor(loaded(), 'fountain', [], centre, 0).village, 'tree2');
+  const v = storeDecor(buyDecor(loaded(), 'fountain', centre, 0).village, 'tree2');
   const back = cleanVillage(JSON.parse(JSON.stringify(v)));
   assert.deepEqual(back.decor, v.decor);
   assert.deepEqual(back.layout, v.layout);
   const bad = cleanVillage({ ...v, decor: { bought: { flowers: 'many' }, stored: 'all' } });
   assert.deepEqual(bad.decor, { bought: { flowers: 0 }, stored: [] });
   for (const { id } of VILLAGE.decorations.list) assert.ok(itemFor(`${id}_1`), id);
+});
+
+const stocked = (extra) => ({ ...newVillage(0), leaves: 2000, coins: 100000, paidUntil: 0, shops: { bakery: { level: 1 }, teahouse: { level: 3 }, dock: { level: 0 } }, ...extra });
+const moveIn = (v, n) => {
+  for (let i = 1; i <= n; i++) v = buyHouse(inviteResident(v), `resident_${i}`, centre, 0).village;
+  return v;
+};
+
+test('leaves bring residents home one at a time, in order', () => {
+  assert.equal(inviteResident(stocked({ leaves: 39 })).residents.arrived, 0);
+  let v = inviteResident(stocked());
+  assert.equal(v.leaves, 1960);
+  assert.ok(presentItems(v).includes('guest_1'));
+  for (let i = 0; i < 10; i++) v = inviteResident(v);
+  assert.equal(v.residents.arrived, VILLAGE.residents.length);
+  assert.equal(v.leaves, 2000 - 900);
+  assert.equal(nextResident(v), null);
+});
+
+test('coins buy a house, and the resident moves into it', () => {
+  const v = inviteResident(stocked({ coins: 700 }));
+  assert.equal(buyHouse(v, 'resident_2', centre, 0).id, null); // not here yet
+  assert.equal(buyHouse({ ...v, coins: 499 }, 'resident_1', centre, 0).id, null);
+  const home = buyHouse(v, 'resident_1', centre, 0);
+  assert.equal(home.id, 'house_1');
+  assert.equal(home.village.coins, 200);
+  assert.ok(presentItems(home.village).includes('house_1') && !presentItems(home.village).includes('guest_1'));
+  assert.equal(buyHouse(home.village, 'resident_1', centre, 0).id, null);
+  const positions = placeItems(presentItems(home.village), home.village.layout);
+  for (const id of Object.keys(positions)) assert.ok(fits(positions, id, positions[id]), id);
+});
+
+test('a shop has more jobs at higher levels', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map(jobSlots), [0, 1, 1, 2, 2, 3]);
+  let v = moveIn(stocked(), 2);
+  assert.equal(setJob(v, 'resident_3', 'teahouse', 0), v); // no house
+  v = setJob(setJob(v, 'resident_1', 'teahouse', 0), 'resident_2', 'teahouse', 0);
+  assert.deepEqual(workersAt(v, 'teahouse'), ['resident_1', 'resident_2']);
+  assert.equal(incomePerMinute(v), 10 + shopIncome('teahouse', 3) * 1.75);
+  assert.equal(setJob(v, 'baker', 'teahouse', 0), v); // full
+  v = setJob(v, 'resident_1', 'bakery', 0);
+  assert.deepEqual(workersAt(v, 'bakery'), ['resident_1']);
+  assert.equal(incomePerMinute(v), 15 + shopIncome('teahouse', 3) * 1.5);
+});
+
+test('residents and their jobs survive a reload, and bad ones are dropped', () => {
+  const v = setJob(moveIn(stocked(), 2), 'resident_2', 'bakery', 0);
+  assert.deepEqual(cleanVillage(JSON.parse(JSON.stringify(v))).residents, v.residents);
+  const bad = cleanVillage({ ...v, floodlings: { baker: 'bakery', tea: null, boat: null },
+    residents: { arrived: 99, housed: ['resident_1', 'nobody'], jobs: { resident_1: 'bakery', resident_2: 'teahouse' } } });
+  assert.deepEqual(bad.residents, { arrived: 6, housed: ['resident_1'], jobs: {} });
+});
+
+test('a granted wish becomes a decoration on the same spot', () => {
+  const old = { ...newVillage(0), version: 2, leaves: 70, layout: { flowerbed: [20, 8] },
+    wishes: { arrived: 3, lastDay: 1, built: { flowerbed: { style: 'a', owned: ['a'] }, bench: { style: 'b', owned: ['b'] } } } };
+  const v = cleanVillage(old);
+  assert.equal(v.wishes, undefined);
+  assert.equal(v.leaves, 70);
+  assert.deepEqual(v.decor.bought, { flowers: 1, bench: 1 });
+  assert.deepEqual(v.layout, { flowers_1: [20, 8] });
+  assert.ok(presentItems(v).includes('bench_1'));
+  assert.deepEqual(cleanVillage(v).decor, v.decor); // only once
 });

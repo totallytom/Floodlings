@@ -4,9 +4,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Shimmer, Smoke, FloatingCoin } from './Effects';
-import { floodlingAt, nextPurchase, shopArtName } from '../../village/logic';
+import { nextPurchase, shopArtName, workersAt } from '../../village/logic';
+import { VILLAGE } from '../../village/config';
 import { WORLD, cellNear, fits, footprint, itemFor } from '../../village/grid';
-import { ART, villagerArt } from '../../village/art';
+import { ART, residentArt } from '../../village/art';
+import { residentName, workerArt } from './names';
 import { t } from '../../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
@@ -55,34 +57,42 @@ const GridLines = React.memo(function GridLines() {
   return <View style={styles.lines} pointerEvents="none">{lines}</View>;
 });
 
-function Item({ id, cell, village, waiting, arranging, coinDelay, onShop, onWish }) {
+function Item({ id, cell, village, arranging, coinDelay, onShop, onResidents }) {
   const item = itemFor(id);
   const box = pictureBox(id, cell);
   if (item.kind === 'decor') {
     return <Image source={ART[item.picture]} style={[styles.abs, box]} resizeMode="contain" />;
   }
-  if (item.kind === 'wish') {
-    const built = village.wishes.built[id];
-    const name = t(`village.wish.${id}.name`);
+  // A newcomer waiting for a house.
+  if (item.kind === 'guest') {
     return (
       <TouchableOpacity
         style={[styles.abs, styles.centre, box]}
-        onPress={() => onWish(id)}
+        onPress={onResidents}
         disabled={arranging}
         accessibilityRole="button"
-        accessibilityLabel={t(waiting ? 'village.wishA11y' : 'village.builtA11y', { name })}
+        accessibilityLabel={t('village.guestA11y', { name: residentName(item.resident) })}
       >
-        {built ? (
-          <>
-            <Image source={ART[`${id}_${built.style}`]} style={styles.fill} resizeMode="contain" />
-            <Image source={ART[villagerArt(id)]} style={styles.neighbour} />
-          </>
-        ) : (
-          <View style={styles.bubble}>
-            <Image source={ART[villagerArt(id)]} style={styles.bubbleArt} />
-            <View style={styles.bang}><Text style={styles.bangText} allowFontScaling={false}>!</Text></View>
-          </View>
-        )}
+        <View style={styles.bubble}>
+          <Image source={ART[residentArt(item.resident)]} style={styles.bubbleArt} />
+          <View style={styles.bang}><Text style={styles.bangText} allowFontScaling={false}>!</Text></View>
+        </View>
+      </TouchableOpacity>
+    );
+  }
+  if (item.kind === 'house') {
+    const art = VILLAGE.residents.find(r => r.id === item.resident).art;
+    return (
+      <TouchableOpacity
+        style={[styles.abs, box]}
+        activeOpacity={0.85}
+        onPress={onResidents}
+        disabled={arranging}
+        accessibilityRole="button"
+        accessibilityLabel={t('village.houseOf', { name: residentName(item.resident) })}
+      >
+        <Image source={ART[art]} style={styles.fill} resizeMode="contain" />
+        <Image source={ART[residentArt(item.resident)]} style={styles.neighbour} />
       </TouchableOpacity>
     );
   }
@@ -91,7 +101,7 @@ function Item({ id, cell, village, waiting, arranging, coinDelay, onShop, onWish
   const art = shopArtName(id, level);
   const name = t(`village.shop.${id}`);
   const next = nextPurchase(village, id);
-  const worker = floodlingAt(village, id);
+  const workers = workersAt(village, id);
   return (
     <TouchableOpacity
       style={[styles.abs, box]}
@@ -104,7 +114,9 @@ function Item({ id, cell, village, waiting, arranging, coinDelay, onShop, onWish
       <Image source={ART[art ?? 'plot_empty']} style={styles.fill} resizeMode="contain" />
       {art && <Smoke art={art} size={item.art} />}
       {art && !arranging && <FloatingCoin delay={coinDelay} size={item.art} />}
-      {worker && <Image source={ART[`floodling_${worker}`]} style={styles.worker} />}
+      {workers.map((worker, i) => (
+        <Image key={worker} source={ART[workerArt(worker)]} style={[styles.worker, { right: 50 + i * 62 }]} />
+      ))}
       <View style={styles.chipRow}>
         <View style={[styles.chip, next?.affordable && styles.chipReady]}>
           <Text style={styles.chipName} allowFontScaling={false}>{name}</Text>
@@ -121,7 +133,7 @@ function Item({ id, cell, village, waiting, arranging, coinDelay, onShop, onWish
   );
 }
 
-export default function Field({ village, positions, waiting, arranging, selected, width, height, onShop, onWish, onMove, onSelect }) {
+export default function Field({ village, positions, arranging, selected, width, height, onShop, onResidents, onMove, onSelect }) {
   const minZoom = Math.max(width / WORLD.width, height / WORLD.height);
   const maxZoom = Math.max(MAX_ZOOM, minZoom);
   // The camera: a world point p is on screen at p * zoom + (x, y).
@@ -251,11 +263,10 @@ export default function Field({ village, positions, waiting, arranging, selected
             id={id}
             cell={cell}
             village={village}
-            waiting={waiting.includes(id)}
             arranging={arranging}
             coinDelay={itemFor(id).kind === 'shop' ? shops++ * 1200 : 0}
             onShop={onShop}
-            onWish={onWish}
+            onResidents={onResidents}
           />
         ))}
       </Animated.View>
@@ -277,12 +288,12 @@ const styles = StyleSheet.create({
   picked: { backgroundColor: 'rgba(255, 211, 107, 0.85)' },
   free: { backgroundColor: 'rgba(70, 200, 80, 0.6)' },
   blocked: { backgroundColor: 'rgba(220, 70, 50, 0.65)' },
-  neighbour: { position: 'absolute', right: 0, bottom: 0, width: 46, height: 46 },
+  neighbour: { position: 'absolute', right: 20, bottom: 24, width: 70, height: 70 },
   bubble: { width: 88, height: 88, borderRadius: 44, backgroundColor: paper, borderWidth: 4, borderColor: '#E0A100', alignItems: 'center', justifyContent: 'center' },
   bubbleArt: { width: 68, height: 68 },
   bang: { position: 'absolute', top: -10, right: -10, width: 38, height: 38, borderRadius: 19, backgroundColor: '#D9503F', alignItems: 'center', justifyContent: 'center' },
   bangText: { fontSize: 26, lineHeight: 32, fontWeight: 'bold', color: '#FFFFFF' },
-  worker: { position: 'absolute', right: 50, bottom: 50, width: 86, height: 86 },
+  worker: { position: 'absolute', bottom: 50, width: 86, height: 86 },
   // Sizes here are world units, so the label grows and shrinks with the zoom.
   chipRow: { position: 'absolute', left: 0, right: 0, bottom: 8, alignItems: 'center' },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: paper, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 4 },

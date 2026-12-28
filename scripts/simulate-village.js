@@ -8,7 +8,7 @@
 // each profile just says when the tea house and dock get unlocked.
 import { pathToFileURL } from 'node:url';
 import { VILLAGE } from '../src/village/config.js';
-import { accrue, assignFloodling, buyNext, newVillage, nextPurchase, shopIncome } from '../src/village/logic.js';
+import { accrue, setJob, buyNext, newVillage, nextPurchase, shopIncome } from '../src/village/logic.js';
 
 const HOUR = 3600000;
 const CHECK_INS = [8, 13, 21];
@@ -38,7 +38,7 @@ export function simulate(profile, { floodlings = true, days = 30 } = {}) {
           const open = shop.id === 'bakery' || hours >= profile[shop.id];
           if (open && village.shops[shop.id].level === 0) {
             village = buyNext(village, shop.id, now).village;
-            if (floodlings) village = assignFloodling(village, shop.floodling, shop.id, now);
+            if (floodlings) village = setJob(village, shop.floodling, shop.id, now);
           }
         }
         for (;;) {

@@ -2,8 +2,9 @@
 // Node (see scripts/test-village.js).
 import { VILLAGE } from './config.js';
 
-// 2 added villager wishes. A build that only knows 1 leaves a 2 save alone.
-export const SAVE_VERSION = 2;
+// 2 added villager wishes, 3 replaced them with residents. A build that only
+// knows an older version leaves a newer save alone.
+export const SAVE_VERSION = 3;
 
 const count = (value) => {
   const n = Number(value);
@@ -33,27 +34,37 @@ export function newVillage(completedLevels = 0) {
     boostUntil: null, // time (ms) the ad's income boost ends
     floodlings: Object.fromEntries(VILLAGE.floodlings.map(f => [f, null])), // shop id or null
     shops: Object.fromEntries(VILLAGE.shops.map(s => [s.id, { level: 0 }])),
-    wishes: cleanWishes(),
+    residents: cleanResidents(),
     layout: {}, // where the player has put things: id -> grid cell
     decor: cleanDecor(),
   };
 }
 
-// `arrived` counts from the top of the wish list, `lastDay` is the day wishes
-// were last handed out, `built` maps a wish to { style, owned }.
-function cleanWishes(saved) {
-  const built = {};
-  for (const [id, item] of Object.entries(saved?.built ?? {})) {
-    const owned = Array.isArray(item?.owned) ? item.owned.filter(x => typeof x === 'string') : [];
-    const style = typeof item?.style === 'string' ? item.style : owned[0] ?? VILLAGE.wishes.styles[0];
-    built[id] = { ...item, style, owned: owned.includes(style) ? owned : [...owned, style] };
+const residentConfig = (id) => VILLAGE.residents.find(r => r.id === id);
+
+// `arrived` counts from the top of the resident list, `housed` lists the ids
+// with a house and `jobs` maps a resident to the shop they work at.
+function cleanResidents(saved) {
+  const arrived = Math.min(VILLAGE.residents.length, Math.floor(count(saved?.arrived)));
+  const here = VILLAGE.residents.slice(0, arrived).map(r => r.id);
+  const housed = here.filter(id => Array.isArray(saved?.housed) && saved.housed.includes(id));
+  return { ...saved, arrived, housed, jobs: { ...saved?.jobs } };
+}
+
+// Saves from before residents had villager wishes. A granted one is kept as a
+// decoration of the player's own, on the same spot.
+function keepWishes(village) {
+  const { wishes, ...rest } = village;
+  if (!wishes) return village;
+  const bought = { ...rest.decor.bought };
+  const layout = { ...rest.layout };
+  for (const id of Object.keys(wishes.built ?? {})) {
+    const kind = id === 'flowerbed' ? 'flowers' : id;
+    bought[kind] = (bought[kind] ?? 0) + 1;
+    if (layout[id]) layout[`${kind}_${bought[kind]}`] = layout[id];
+    delete layout[id];
   }
-  return {
-    ...saved,
-    arrived: Math.floor(count(saved?.arrived)),
-    lastDay: Number.isFinite(saved?.lastDay) ? saved.lastDay : null,
-    built,
-  };
+  return { ...rest, layout, decor: { ...rest.decor, bought } };
 }
 
 // `bought` counts decorations by kind, `stored` lists the ones put away.
@@ -72,16 +83,20 @@ export function cleanVillage(saved) {
     const level = Math.floor(count(shops[shop.id]?.level));
     shops[shop.id] = { ...shops[shop.id], level: Math.min(shop.levels.length, level) };
   }
-  // A Floodling can only work in an owned shop, one per shop.
+  // Only owned shops have jobs, and only as many as their level gives.
+  const residents = cleanResidents(saved.residents);
   const floodlings = { ...saved.floodlings };
-  const taken = new Set();
-  for (const id of VILLAGE.floodlings) {
-    const at = floodlings[id];
-    const valid = shops[at]?.level > 0 && !taken.has(at);
-    floodlings[id] = valid ? at : null;
-    if (valid) taken.add(at);
+  const filled = {};
+  const take = (shopId) => {
+    const free = (filled[shopId] ?? 0) < jobSlots(shops[shopId]?.level ?? 0);
+    if (free) filled[shopId] = (filled[shopId] ?? 0) + 1;
+    return free;
+  };
+  for (const id of VILLAGE.floodlings) floodlings[id] = take(floodlings[id]) ? floodlings[id] : null;
+  for (const [id, shopId] of Object.entries(residents.jobs)) {
+    if (!residents.housed.includes(id) || !take(shopId)) delete residents.jobs[id];
   }
-  return {
+  return keepWishes({
     ...saved,
     version: SAVE_VERSION,
     opened: saved.opened === true,
@@ -92,11 +107,11 @@ export function cleanVillage(saved) {
     boostUntil: count(saved.boostUntil) || null,
     floodlings,
     shops,
-    wishes: cleanWishes(saved.wishes),
     decor: cleanDecor(saved.decor),
     // Spots are checked when they're drawn (see grid.js).
     layout: saved.layout && typeof saved.layout === 'object' ? { ...saved.layout } : {},
-  };
+    residents,
+  });
 }
 
 // Placeholder art for a shop: null while it's still an empty plot, then the
@@ -108,19 +123,34 @@ export function shopArtName(shopId, level) {
 
 const shopConfig = (id) => VILLAGE.shops.find(s => s.id === id);
 
-export function shopIncome(shopId, level, staffed = false) {
+// `workers` is how many work there.
+export function shopIncome(shopId, level, workers = 0) {
   if (level < 1) return 0;
   const base = shopConfig(shopId).levels[level - 1].coinsPerMinute;
-  return staffed ? base * (1 + VILLAGE.floodlingBonus) : base;
+  const n = Number(workers);
+  return n > 0 ? base * (1 + VILLAGE.floodlingBonus + VILLAGE.extraWorkerBonus * (n - 1)) : base;
 }
 
-// Which Floodling works in a shop, or null.
-export function floodlingAt(village, shopId) {
-  return VILLAGE.floodlings.find(f => village.floodlings[f] === shopId) ?? null;
+export function jobSlots(level) {
+  return VILLAGE.jobs.find(j => level >= j.fromLevel)?.slots ?? 0;
+}
+
+// The shop a Floodling or resident works at, or null.
+export function jobOf(village, id) {
+  return (VILLAGE.floodlings.includes(id) ? village.floodlings[id] : village.residents.jobs[id]) ?? null;
+}
+
+// Everyone who can take a job: the Floodlings, and residents with a house.
+export function workerIds(village) {
+  return [...VILLAGE.floodlings, ...village.residents.housed];
+}
+
+export function workersAt(village, shopId) {
+  return workerIds(village).filter(id => jobOf(village, id) === shopId);
 }
 
 export function incomePerMinute(village) {
-  return VILLAGE.shops.reduce((sum, s) => sum + shopIncome(s.id, village.shops[s.id].level, !!floodlingAt(village, s.id)), 0);
+  return VILLAGE.shops.reduce((sum, s) => sum + shopIncome(s.id, village.shops[s.id].level, workersAt(village, s.id).length), 0);
 }
 
 // Pays the income earned since the last payment, at the current rate, for at
@@ -195,17 +225,32 @@ export function leavesDue(tilesCleared, won, alreadyPaid = 0) {
   return Math.max(0, total - count(alreadyPaid));
 }
 
-// Puts a Floodling to work in a shop, moving them from wherever they were and
-// freeing whoever was there. A null floodlingId just empties the shop.
-export function assignFloodling(village, floodlingId, shopId, now) {
-  if (!(village.shops[shopId]?.level > 0)) return village;
-  const paid = accrue(village, now);
-  const floodlings = { ...paid.floodlings };
-  for (const id of VILLAGE.floodlings) {
-    if (floodlings[id] === shopId) floodlings[id] = null;
-  }
-  if (VILLAGE.floodlings.includes(floodlingId)) floodlings[floodlingId] = shopId;
-  return { ...paid, floodlings };
+const withJob = (village, id, shopId) => (VILLAGE.floodlings.includes(id)
+  ? { ...village, floodlings: { ...village.floodlings, [id]: shopId } }
+  : { ...village, residents: { ...village.residents, jobs: { ...village.residents.jobs, [id]: shopId } } });
+
+// Gives a worker a job, moving them from wherever they were; a null shop sends
+// them home. A shop with one job swaps its worker; a full bigger one refuses.
+export function setJob(village, id, shopId, now) {
+  if (!workerIds(village).includes(id) || jobOf(village, id) === shopId) return village;
+  const slots = shopId == null ? 0 : jobSlots(village.shops[shopId]?.level ?? 0);
+  if (shopId != null && !slots) return village;
+  const there = shopId == null ? [] : workersAt(village, shopId);
+  if (shopId != null && there.length >= slots && slots > 1) return village;
+  let next = accrue(village, now);
+  if (shopId != null && there.length >= slots) next = withJob(next, there[0], null);
+  return withJob(next, id, shopId);
+}
+
+// The next resident who could come home, or null when everyone has.
+export function nextResident(village) {
+  return VILLAGE.residents[village.residents.arrived] ?? null;
+}
+
+export function inviteResident(village) {
+  const next = nextResident(village);
+  if (!next || village.leaves < next.leaves) return village;
+  return { ...village, leaves: village.leaves - next.leaves, residents: { ...village.residents, arrived: village.residents.arrived + 1 } };
 }
 
 // Called when the app is opened or returns to the front. Income from a longer
@@ -222,67 +267,4 @@ export function comeBack(village, now) {
 export function collectPending(village, multiplier = 1) {
   if (!(village.pending > 0)) return village;
   return { ...village, coins: village.coins + village.pending * multiplier, pending: 0 };
-}
-
-// The player's calendar day, as a number that goes up by one at local midnight.
-export function dayNumber(now) {
-  return Math.floor((now - new Date(now).getTimezoneOffset() * 60000) / 86400000);
-}
-
-const wishConfig = (id) => VILLAGE.wishes.list.find(w => w.id === id);
-
-// Wishes that have arrived and not been granted, oldest first.
-export function waitingWishes(village) {
-  return VILLAGE.wishes.list.slice(0, village.wishes.arrived).filter(w => !village.wishes.built[w.id]);
-}
-
-// Hands out the wishes due by now: the first as soon as a shop is open, then one
-// per day since the last visit, while fewer than maxWaiting are unanswered.
-// Days that find the queue full are not saved up. A clock moved backwards
-// brings nothing until it passes the last day again.
-export function arriveWishes(village, now) {
-  if (!VILLAGE.shops.some(s => village.shops[s.id].level > 0)) return village;
-  const { arrived, lastDay } = village.wishes;
-  const today = dayNumber(now);
-  const days = lastDay == null ? 1 : today - lastDay;
-  if (days <= 0) return village;
-  const room = Math.min(VILLAGE.wishes.maxWaiting - waitingWishes(village).length, VILLAGE.wishes.list.length - arrived);
-  return { ...village, wishes: { ...village.wishes, arrived: arrived + Math.max(0, Math.min(days, room)), lastDay: today } };
-}
-
-function withItem(village, id, item, cost) {
-  return {
-    ...village,
-    leaves: village.leaves - cost,
-    wishes: { ...village.wishes, built: { ...village.wishes.built, [id]: item } },
-  };
-}
-
-// Pays for a waiting wish in the chosen style. `reward` is the boosters to add
-// to the inventory, if this wish gives any.
-export function grantWish(village, id, style) {
-  const wish = waitingWishes(village).find(w => w.id === id);
-  if (!wish || !VILLAGE.wishes.styles.includes(style) || village.leaves < wish.cost) {
-    return { village, granted: false, reward: null };
-  }
-  return {
-    village: withItem(village, id, { style, owned: [style] }, wish.cost),
-    granted: true,
-    reward: wish.reward ?? null,
-  };
-}
-
-// What switching a built item to `style` costs in leaves, or null if it can't.
-export function restyleCost(village, id, style) {
-  const item = village.wishes.built[id];
-  if (!item || !wishConfig(id) || !VILLAGE.wishes.styles.includes(style) || item.style === style) return null;
-  return item.owned.includes(style) ? 0 : VILLAGE.wishes.secondStyleCost;
-}
-
-export function restyleWish(village, id, style) {
-  const cost = restyleCost(village, id, style);
-  if (cost == null || village.leaves < cost) return village;
-  const item = village.wishes.built[id];
-  const owned = item.owned.includes(style) ? item.owned : [...item.owned, style];
-  return withItem(village, id, { ...item, style, owned }, cost);
 }
