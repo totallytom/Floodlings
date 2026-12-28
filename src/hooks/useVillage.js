@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { accrue, assignFloodling, buyNext, collectPending, comeBack, isVillageUnlocked, startBoost } from '../village/logic';
+import { accrue, arriveWishes, assignFloodling, buyNext, collectPending, comeBack, grantWish, isVillageUnlocked, restyleWish, startBoost } from '../village/logic';
 import { loadVillage, VILLAGE_KEY } from '../village/store';
+
+// Income since the last visit, and any villagers who have turned up since.
+const returned = (village) => arriveWishes(comeBack(village, Date.now()), Date.now());
 
 // The village's state and save. `completedLevels` is null until the level
 // progress has been read; loading waits for it so veterans' starting coins are
@@ -38,7 +41,7 @@ export function useVillage({ completedLevels }) {
       setVillage(result.village);
       setFailed(!result.village);
       // Whatever was earned while the app was closed.
-      update(v => comeBack(v, Date.now()));
+      update(returned);
     });
   }, [completedLevels, update]);
 
@@ -53,14 +56,14 @@ export function useVillage({ completedLevels }) {
         update(v => accrue(v, Date.now()));
       } else if (state === 'active' && wasAway.current) {
         wasAway.current = false;
-        update(v => comeBack(v, Date.now()));
+        update(returned);
       }
     });
     return () => sub.remove();
   }, [update]);
 
   const markOpened = useCallback(() => {
-    update(v => (v.opened ? v : { ...v, opened: true }));
+    update(v => arriveWishes(v.opened ? v : { ...v, opened: true }, Date.now()));
   }, [update]);
 
   // Banks the income earned so far.
@@ -83,13 +86,31 @@ export function useVillage({ completedLevels }) {
       reward = result.reward;
       bought = result.bought;
       level = result.village.shops[shopId].level;
-      return result.bought ? result.village : v;
+      // The first shop brings the first villager home.
+      return result.bought ? arriveWishes(result.village, Date.now()) : v;
     });
     return { bought, level, reward };
   }, [update]);
 
   const assign = useCallback((floodlingId, shopId) => {
     update(v => assignFloodling(v, floodlingId, shopId, Date.now()));
+  }, [update]);
+
+  // Pays for a waiting wish. Says whether it was granted, with any boosters.
+  const grant = useCallback((wishId, style) => {
+    let granted = false;
+    let reward = null;
+    update(v => {
+      const result = grantWish(v, wishId, style);
+      granted = result.granted;
+      reward = result.reward;
+      return result.village;
+    });
+    return { granted, reward };
+  }, [update]);
+
+  const restyle = useCallback((wishId, style) => {
+    update(v => restyleWish(v, wishId, style));
   }, [update]);
 
   // Returns the coins collected (0 if there was nothing left to collect).
@@ -112,8 +133,17 @@ export function useVillage({ completedLevels }) {
     update(v => ({ ...v, leaves: v.leaves + 100, coins: v.coins + 1000 }));
   }, [update]);
 
+  // Development builds only: brings the next day's villager now.
+  const devNextDay = useCallback(() => {
+    if (!__DEV__) return;
+    update(v => {
+      const { lastDay } = v.wishes;
+      return arriveWishes({ ...v, wishes: { ...v.wishes, lastDay: lastDay == null ? null : lastDay - 1 } }, Date.now());
+    });
+  }, [update]);
+
   // Once opened it stays open, even after "Start over".
   const unlocked = village?.opened === true || isVillageUnlocked(completedLevels);
 
-  return { village, failed, unlocked, markOpened, collect, buy, addLeaves, assign, claimPending, boost, devGrant };
+  return { village, failed, unlocked, markOpened, collect, buy, addLeaves, assign, claimPending, boost, devGrant, devNextDay, grant, restyle };
 }

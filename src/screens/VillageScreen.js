@@ -3,13 +3,14 @@ import { AccessibilityInfo, BackHandler, View, Text, Image, ScrollView, Touchabl
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { VILLAGE } from '../village/config';
-import { accrue, boostLeftMs, floodlingAt, incomePerMinute, nextPurchase, shopArtName, shopIncome } from '../village/logic';
-import { ART, SCENE } from '../village/art';
+import { accrue, boostLeftMs, floodlingAt, incomePerMinute, nextPurchase, shopArtName, shopIncome, waitingWishes } from '../village/logic';
+import { ART, SCENE, villagerArt } from '../village/art';
 import { t } from '../i18n';
 import { track } from '../analytics';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 import WelcomeBack from '../components/village/WelcomeBack';
 import FloodlingPicker from '../components/village/FloodlingPicker';
+import WishPanel from '../components/village/WishPanel';
 import { Shimmer, Smoke, FloatingCoin } from '../components/village/Effects';
 
 function Counter({ styles, icon, value, label }) {
@@ -104,7 +105,37 @@ function Shop({ styles, shop, index, scale, village, canBuy, onBuy, onStaff }) {
   );
 }
 
-export default function VillageScreen({ village, failed, onBack, onShown, onCollect, onBuy, canBuy, onAssign, onClaim, onDevGrant, adReady = false, onDoubleAd, onBoostAd }) {
+// A wish on its spot: the villager while it's waiting, the item once granted.
+function WishSpot({ styles, id, scale, built, waiting, onOpen }) {
+  if (!built && !waiting) return null;
+  const spot = SCENE.wishes[id];
+  const size = spot.size * scale;
+  const name = t(`village.wish.${id}.name`);
+  // Never smaller than a comfortable tap target.
+  const touch = Math.max(44, size);
+  return (
+    <TouchableOpacity
+      style={[styles.spot, styles.wishSpot, { left: spot.x * scale - touch / 2, top: spot.y * scale - touch / 2, width: touch, height: touch }]}
+      onPress={() => onOpen(id)}
+      accessibilityRole="button"
+      accessibilityLabel={t(built ? 'village.builtA11y' : 'village.wishA11y', { name })}
+    >
+      {built ? (
+        <>
+          <Image source={ART[`${id}_${built.style}`]} style={{ width: size, height: size }} resizeMode="contain" />
+          <Image source={ART[villagerArt(id)]} style={styles.neighbour} />
+        </>
+      ) : (
+        <View style={styles.bubble}>
+          <Image source={ART[villagerArt(id)]} style={styles.bubbleArt} />
+          <View style={styles.bang}><Text style={styles.bangText} allowFontScaling={false}>!</Text></View>
+        </View>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+export default function VillageScreen({ village, failed, onBack, onShown, onCollect, onBuy, canBuy, onAssign, onClaim, onDevGrant, onDevNextDay, onGrantWish, onRestyle, adReady = false, onDoubleAd, onBoostAd }) {
   const styles = useMemo(createStyles, []);
 
   const { width } = useWindowDimensions();
@@ -147,6 +178,9 @@ export default function VillageScreen({ village, failed, onBack, onShown, onColl
   // The shop whose Floodling is being chosen.
   const [staffing, setStaffing] = useState(null);
 
+  // The wish whose panel is open.
+  const [wishing, setWishing] = useState(null);
+
   const [notice, setNotice] = useState(null);
   useEffect(() => {
     if (!notice) return;
@@ -165,25 +199,43 @@ export default function VillageScreen({ village, failed, onBack, onShown, onColl
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
+  const announce = (reward) => {
+    if (!reward) return;
+    const text = rewardText(reward);
+    setNotice(text);
+    AccessibilityInfo.announceForAccessibility(text);
+  };
+
   const buy = (shopId) => {
     const reward = onBuy(shopId);
     setNow(Date.now());
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    if (reward) {
-      const text = rewardText(reward);
-      setNotice(text);
-      AccessibilityInfo.announceForAccessibility(text);
-    }
+    announce(reward);
+  };
+
+  const grantWish = (wishId, style) => {
+    const reward = onGrantWish(wishId, style);
+    setWishing(null);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    announce(reward);
+  };
+
+  const restyle = (wishId, style) => {
+    onRestyle(wishId, style);
+    setWishing(null);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
   // Android's back button leaves the village rather than the app.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (staffing) setStaffing(null); else onBack();
+      if (wishing) setWishing(null); else if (staffing) setStaffing(null); else onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, staffing]);
+  }, [onBack, staffing, wishing]);
+
+  const waiting = village ? waitingWishes(village).map(w => w.id) : [];
 
   return (
     <View style={styles.background}>
@@ -233,6 +285,9 @@ export default function VillageScreen({ village, failed, onBack, onShown, onColl
             {village && VILLAGE.shops.map((shop, index) => (
               <Shop key={shop.id} styles={styles} shop={shop} index={index} scale={scale} village={shown} canBuy={canBuy} onBuy={buy} onStaff={setStaffing} />
             ))}
+            {village && VILLAGE.wishes.list.map(({ id }) => (
+              <WishSpot key={id} styles={styles} id={id} scale={scale} built={village.wishes.built[id]} waiting={waiting.includes(id)} onOpen={setWishing} />
+            ))}
           </View>
 
           {__DEV__ && village && (
@@ -240,11 +295,20 @@ export default function VillageScreen({ village, failed, onBack, onShown, onColl
               <Text style={styles.devText}>DEV: +100 leaves, +1000 coins</Text>
             </TouchableOpacity>
           )}
+          {__DEV__ && village && (
+            <TouchableOpacity style={styles.devBtn} onPress={onDevNextDay} accessibilityRole="button">
+              <Text style={styles.devText}>DEV: next day's villager</Text>
+            </TouchableOpacity>
+          )}
 
         </ScrollView>
 
         {staffing && village && (
           <FloodlingPicker village={village} shopId={staffing} onAssign={assign} onClose={() => setStaffing(null)} />
+        )}
+
+        {wishing && village && (
+          <WishPanel village={village} wishId={wishing} canReward={canBuy} onGrant={grantWish} onRestyle={restyle} onClose={() => setWishing(null)} />
         )}
 
         {village?.pending >= 1 && <WelcomeBack amount={village.pending} onCollect={claim} canDouble={adReady} onDouble={onDoubleAd} />}
@@ -278,6 +342,12 @@ function createStyles() {
     title: { fontFamily: DISPLAY_FONT, fontSize: 26, lineHeight: lineHeightFor(26), color: ink, textAlign: 'center' },
     story: { fontFamily: DISPLAY_FONT, fontSize: 14, lineHeight: lineHeightFor(14), color: ink, textAlign: 'center' },
     spot: { position: 'absolute' },
+    wishSpot: { alignItems: 'center', justifyContent: 'center' },
+    neighbour: { position: 'absolute', right: -6, bottom: -4, width: 24, height: 24 },
+    bubble: { width: 46, height: 46, borderRadius: 23, backgroundColor: paper, borderWidth: 2, borderColor: '#E0A100', alignItems: 'center', justifyContent: 'center' },
+    bubbleArt: { width: 36, height: 36 },
+    bang: { position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 10, backgroundColor: '#D9503F', alignItems: 'center', justifyContent: 'center' },
+    bangText: { fontSize: 14, lineHeight: 18, fontWeight: 'bold', color: '#FFFFFF' },
     signArea: { position: 'absolute', height: 180, justifyContent: 'center', alignItems: 'center' },
     sign: { backgroundColor: paper, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4, alignItems: 'center', maxWidth: '100%' },
     shopName: { fontFamily: DISPLAY_FONT, fontSize: 17, lineHeight: lineHeightFor(17), color: ink },

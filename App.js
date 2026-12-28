@@ -266,6 +266,14 @@ export default function App() {
               village.boost();
             })}
             onDevGrant={village.devGrant}
+            onDevNextDay={village.devNextDay}
+            onRestyle={village.restyle}
+            onGrantWish={(wishId, style) => {
+              const { granted, reward } = village.grant(wishId, style);
+              if (granted) track.wishFulfilled(wishId);
+              if (reward) rewards.grant(reward);
+              return reward;
+            }}
             canBuy={rewards.loaded}
             onBuy={(shopId) => {
               const { bought, level, reward } = village.buy(shopId);
