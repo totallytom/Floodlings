@@ -6,6 +6,7 @@ import { VILLAGE } from '../src/village/config.js';
 import { inviteResident, jobSlots, nextResident, setJob, workersAt, accrue, boostLeftMs, startBoost, buyNext, cleanVillage, collectPending, comeBack, incomePerMinute, isVillageUnlocked, leavesDue, newVillage, nextPurchase, shopArtName, shopIncome, startingCoins } from '../src/village/logic.js';
 import { PROFILES, simulate } from './simulate-village.js';
 import { buyHouse, buyDecor, itemFor, ownedDecor, storeDecor, storedDecor, unstoreDecor, ITEMS, WORLD, cellNear, fits, footprint, inField, moveItem, placeItems, presentItems } from '../src/village/grid.js';
+import { anchorOf, clearPath, nextSpot, startSpot, walkable, walkers, WALK } from '../src/village/walk.js';
 import { loadVillage, VILLAGE_KEY, VILLAGE_BACKUP_KEY } from '../src/village/store.js';
 
 function fakeStorage(initial = {}, { failRead = false, failWrite = false } = {}) {
@@ -393,4 +394,44 @@ test('a granted wish becomes a decoration on the same spot', () => {
   assert.deepEqual(v.layout, { flowers_1: [20, 8] });
   assert.ok(presentItems(v).includes('bench_1'));
   assert.deepEqual(cleanVillage(v).decor, v.decor); // only once
+});
+
+const seeded = (seed = 7) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+test('walkers stay near their shop when working, else their home', () => {
+  let v = moveIn(stocked(), 2);
+  v = setJob(v, 'resident_2', 'bakery', 0);
+  const positions = placeItems(presentItems(v), v.layout);
+  const near = Object.fromEntries(walkers(v, positions).map(w => [w.id, w.near]));
+  assert.deepEqual(near, { baker: 'bakery', tea: 'teahouse', boat: 'dock', resident_1: 'house_1', resident_2: 'bakery' });
+});
+
+test('a stroll stays on open ground and near home', () => {
+  const v = moveIn(stocked(), 6);
+  const positions = placeItems(presentItems(v), v.layout);
+  const random = seeded();
+  walkers(v, positions).forEach((w, index) => {
+    const anchor = anchorOf(positions, w.near);
+    let at = startSpot(positions, anchor, index);
+    assert.ok(walkable(positions, at), w.id);
+    let moved = 0;
+    for (let i = 0; i < 40; i++) {
+      const to = nextSpot(positions, at, anchor, random);
+      if (to === at) continue;
+      assert.ok(clearPath(positions, at, to) && walkable(positions, to), w.id);
+      assert.ok(Math.abs(to.x - anchor.x) <= WALK.rangeX && Math.abs(to.y - anchor.y) <= WALK.rangeY);
+      at = to;
+      moved++;
+    }
+    assert.ok(moved > 5, `${w.id} only moved ${moved} times`);
+  });
+});
+
+test('buildings and the river are not walkable', () => {
+  const positions = placeItems(['bakery']);
+  const f = footprint(positions.bakery, 3);
+  assert.equal(walkable(positions, { x: f.x, y: f.y }), false);
+  assert.equal(walkable(positions, { x: f.x, y: f.bottom + 20 }), true);
+  assert.equal(walkable(positions, { x: 500, y: WORLD.riverTop + 10 }), false);
+  assert.equal(clearPath(positions, { x: f.x - 200, y: f.y }, { x: f.x + 200, y: f.y }), false);
 });

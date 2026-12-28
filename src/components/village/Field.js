@@ -4,11 +4,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Shimmer, Smoke, FloatingCoin } from './Effects';
-import { nextPurchase, shopArtName, workersAt } from '../../village/logic';
+import { nextPurchase, shopArtName } from '../../village/logic';
 import { VILLAGE } from '../../village/config';
 import { WORLD, cellNear, fits, footprint, itemFor } from '../../village/grid';
 import { ART, residentArt } from '../../village/art';
-import { residentName, workerArt } from './names';
+import { residentName } from './names';
+import Walker from './Walker';
+import { anchorOf, walkers } from '../../village/walk';
 import { t } from '../../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
@@ -57,9 +59,11 @@ const GridLines = React.memo(function GridLines() {
   return <View style={styles.lines} pointerEvents="none">{lines}</View>;
 });
 
-function Item({ id, cell, village, arranging, coinDelay, onShop, onResidents }) {
+function Item({ id, cell, village, arranging, lifted, coinDelay, onShop, onResidents }) {
   const item = itemFor(id);
-  const box = pictureBox(id, cell);
+  // Depth: further down the field is in front, and a lifted item above all.
+  const zIndex = lifted ? 100000 : Math.round(footprint(cell, item.cells).y);
+  const box = { ...pictureBox(id, cell), zIndex };
   if (item.kind === 'decor') {
     return <Image source={ART[item.picture]} style={[styles.abs, box]} resizeMode="contain" />;
   }
@@ -92,7 +96,6 @@ function Item({ id, cell, village, arranging, coinDelay, onShop, onResidents }) 
         accessibilityLabel={t('village.houseOf', { name: residentName(item.resident) })}
       >
         <Image source={ART[art]} style={styles.fill} resizeMode="contain" />
-        <Image source={ART[residentArt(item.resident)]} style={styles.neighbour} />
       </TouchableOpacity>
     );
   }
@@ -101,7 +104,6 @@ function Item({ id, cell, village, arranging, coinDelay, onShop, onResidents }) 
   const art = shopArtName(id, level);
   const name = t(`village.shop.${id}`);
   const next = nextPurchase(village, id);
-  const workers = workersAt(village, id);
   return (
     <TouchableOpacity
       style={[styles.abs, box]}
@@ -114,9 +116,6 @@ function Item({ id, cell, village, arranging, coinDelay, onShop, onResidents }) 
       <Image source={ART[art ?? 'plot_empty']} style={styles.fill} resizeMode="contain" />
       {art && <Smoke art={art} size={item.art} />}
       {art && !arranging && <FloatingCoin delay={coinDelay} size={item.art} />}
-      {workers.map((worker, i) => (
-        <Image key={worker} source={ART[workerArt(worker)]} style={[styles.worker, { right: 50 + i * 62 }]} />
-      ))}
       <View style={styles.chipRow}>
         <View style={[styles.chip, next?.affordable && styles.chipReady]}>
           <Text style={styles.chipName} allowFontScaling={false}>{name}</Text>
@@ -264,11 +263,17 @@ export default function Field({ village, positions, arranging, selected, width, 
             cell={cell}
             village={village}
             arranging={arranging}
+            lifted={drag?.id === id}
             coinDelay={itemFor(id).kind === 'shop' ? shops++ * 1200 : 0}
             onShop={onShop}
             onResidents={onResidents}
           />
         ))}
+        {/* Out of the way while arranging. */}
+        {village && !arranging && walkers(village, positions).map(({ id, near }, index) => {
+          const anchor = anchorOf(positions, near);
+          return <Walker key={`${id}:${anchor.x},${anchor.y}`} id={id} village={village} positions={positions} anchor={anchor} index={index} />;
+        })}
       </Animated.View>
     </View>
   );
@@ -288,12 +293,10 @@ const styles = StyleSheet.create({
   picked: { backgroundColor: 'rgba(255, 211, 107, 0.85)' },
   free: { backgroundColor: 'rgba(70, 200, 80, 0.6)' },
   blocked: { backgroundColor: 'rgba(220, 70, 50, 0.65)' },
-  neighbour: { position: 'absolute', right: 20, bottom: 24, width: 70, height: 70 },
   bubble: { width: 88, height: 88, borderRadius: 44, backgroundColor: paper, borderWidth: 4, borderColor: '#E0A100', alignItems: 'center', justifyContent: 'center' },
   bubbleArt: { width: 68, height: 68 },
   bang: { position: 'absolute', top: -10, right: -10, width: 38, height: 38, borderRadius: 19, backgroundColor: '#D9503F', alignItems: 'center', justifyContent: 'center' },
   bangText: { fontSize: 26, lineHeight: 32, fontWeight: 'bold', color: '#FFFFFF' },
-  worker: { position: 'absolute', bottom: 50, width: 86, height: 86 },
   // Sizes here are world units, so the label grows and shrinks with the zoom.
   chipRow: { position: 'absolute', left: 0, right: 0, bottom: 8, alignItems: 'center' },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: paper, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 4 },

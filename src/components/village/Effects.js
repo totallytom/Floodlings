@@ -6,7 +6,7 @@ import { ART, CHIMNEYS } from '../../village/art';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 
 // A value running 0 -> 1 over and over, or null while motion is reduced.
-function useLoop(duration, delay = 0) {
+export function useLoop(duration, delay = 0) {
   const reduceMotion = useReduceMotion();
   const value = useRef(new Animated.Value(0)).current;
   useEffect(() => {
