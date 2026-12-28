@@ -1,5 +1,5 @@
 // In-app purchases through RevenueCat. Kept fail-safe like analytics.js: with no
-// API key (or a build without the native module) `available` stays false, the
+// API key (or a build without the native module) `configured` is false, the
 // shop stays hidden and the game plays exactly as before.
 //
 // Setup outside the code (see the plan in the notes folder):
@@ -20,6 +20,8 @@ try {
 }
 
 const API_KEY = Platform.OS === 'ios' ? process.env.EXPO_PUBLIC_RC_IOS_KEY : process.env.EXPO_PUBLIC_RC_ANDROID_KEY;
+// True when this build can sell: native module present and an API key baked in.
+const CONFIGURED = !!(Purchases && API_KEY);
 const NO_ADS_ENTITLEMENT = 'no_ads';
 const ADS_REMOVED_KEY = 'cf_ads_removed';
 const STARTER_KEY = 'cf_starter_bought';
@@ -49,6 +51,7 @@ export function usePurchases({ grant }) {
   const [starterBought, setStarterBought] = useState(false);
   const [products, setProducts] = useState({}); // id -> StoreProduct
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
   const grantRef = useRef(grant);
   grantRef.current = grant;
 
@@ -62,6 +65,25 @@ export function usePurchases({ grant }) {
     AsyncStorage.setItem(ADS_REMOVED_KEY, removed ? '1' : '0');
   }, []);
 
+  // Fetches the store products. Runs at launch and again whenever the shop is
+  // opened with nothing loaded (offline launch, slow store), so a failed first
+  // fetch never leaves the shop empty for the rest of the session.
+  const loadingRef = useRef(false);
+  const reload = useCallback(async () => {
+    if (!Purchases || !API_KEY || loadingRef.current) return;
+    loadingRef.current = true;
+    setLoading(true);
+    try {
+      const list = await Purchases.getProducts(PRODUCT_IDS);
+      setProducts(Object.fromEntries(list.map(p => [p.identifier, p])));
+      setAvailable(list.length > 0);
+    } catch (e) {
+    } finally {
+      loadingRef.current = false;
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     AsyncStorage.multiGet([ADS_REMOVED_KEY, STARTER_KEY]).then(([[, ads], [, starter]]) => {
       if (ads === '1') setAdsRemoved(true);
@@ -69,19 +91,15 @@ export function usePurchases({ grant }) {
     });
     if (!Purchases || !API_KEY) return;
     let listener = null;
-    (async () => {
-      try {
-        Purchases.configure({ apiKey: API_KEY });
-        listener = (info) => applyInfo(info);
-        Purchases.addCustomerInfoUpdateListener(listener);
-        applyInfo(await Purchases.getCustomerInfo());
-        const list = await Purchases.getProducts(PRODUCT_IDS);
-        setProducts(Object.fromEntries(list.map(p => [p.identifier, p])));
-        setAvailable(list.length > 0);
-      } catch (e) {}
-    })();
+    try {
+      Purchases.configure({ apiKey: API_KEY });
+      listener = (info) => applyInfo(info);
+      Purchases.addCustomerInfoUpdateListener(listener);
+      Purchases.getCustomerInfo().then(applyInfo).catch(() => {});
+    } catch (e) {}
+    reload();
     return () => { try { if (listener) Purchases.removeCustomerInfoUpdateListener(listener); } catch (e) {} };
-  }, [applyInfo]);
+  }, [applyInfo, reload]);
 
   // Resolves to 'ok' | 'cancelled' | 'error'.
   const buy = useCallback(async (id) => {
@@ -120,5 +138,5 @@ export function usePurchases({ grant }) {
     }
   }, [busy, applyInfo]);
 
-  return { available, adsRemoved, starterBought, products, busy, buy, restore };
+  return { configured: CONFIGURED, available, loading, adsRemoved, starterBought, products, busy, buy, restore, reload };
 }

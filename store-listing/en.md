@@ -2,43 +2,49 @@
 
 ## App Store
 **Name:** Floodlings: Zoo Match 3
-**Subtitle:** Relaxing animal puzzle game
-**Keywords:** match,puzzle,cute,zen,relax,casual,cascade,combo,offline,brain,tiger,panda,rescue,free,swap
-**Promotional text:** New look! Shiny combos, hot streaks, star ratings and four modes - including a calm Zen garden and a race-the-clock Time Attack. No lives, no waiting.
+**Subtitle:** Beat the rising water!
+**Keywords:** puzzle,cute,animals,flood,rescue,combo,cascade,offline,endless,zen,casual,brain,tiger,panda,swap
+**Promotional text:** The water is rising! Match fast, unleash animal powers, survive Endless Flood and explore four wild worlds.
 
 **Description:**
-Swap cute zoo animals, match three or more, and watch the cascades roll!
+The water is rising and your animals need you! Swap cute zoo animals, match three or more, and win the level before the flood reaches the top.
 
-Floodlings is a cheerful match-3 puzzle with no lives and no energy timers - play as long as you like, whenever you like.
+BEAT THE FLOOD
+• The water climbs while you play, and a wrong swipe makes it jump
+• Fill your bucket by making matches, then pour it to drain the water
+• Later levels bring surge waves and driftwood that pins your tiles
+• Cut it close and feel your heart race
+
+ANIMAL POWERS
+Match 4 or more to make a power tile.
+• Lion - clears a whole row
+• Penguin - freezes the water
+• Capybara - floats you to safety once
+• Everyone else - blasts the tiles around them
 
 FOUR WAYS TO PLAY
-• Levels - beat the target score before you run out of moves and earn up to 3 stars per level
-• Species Rescue - free the glowing animals in a jungle rescue mission
-• Zen Mode - no clock, no move limit, no way to fail. Just relax and watch flowers bloom
-• Time Attack - score as much as you can before the clock runs out
+• Levels - reach the target score before you flood, and earn up to 3 stars
+• Species Rescue - collect the animal in need before the water gets there
+• Endless Flood - the water only gets faster. How long can you last?
+• Zen Mode - no water, no clock, no way to lose. Just relax
 
-SHINY, SATISFYING COMBOS
-• Chain cascades for NICE!, GREAT!... all the way up to LEGENDARY!
-• Build hot streaks and set the board on fire
-• Sparkling effects, bouncy animals and a score that counts up with every match
-
-YOUR PROGRESS, SAVED
-• Pick up right where you left off
-• Collect stars and track your personal bests in every mode
+BUILD YOUR ZOO
+• Rescue 22 animals, with a new friend every 3 levels
+• Travel the level map through Meadow, Arctic, Savanna and Jungle
 
 ALSO
-• Light and dark themes
+• No lives and no waiting - play as long as you like
 • Plays offline
-• Free to play, supported by ads
+• Free to play, with ads and optional purchases
 
 ## Google Play
 **Title:** Floodlings: Zoo Match 3
-**Short description:** Cute zoo match-3 puzzle. No lives, no timers - four relaxing ways to play!
+**Short description:** The water is rising! Match cute animals fast and save your zoo from the flood.
 Full description: same as the App Store description above.
 
 ## Screenshot captions
-1. Match cute zoo animals!
-2. Chain LEGENDARY combos
-3. Rescue the glowing animals
-4. Relax in the Zen garden
-5. Beat the clock in Time Attack
+1. Beat the flood!
+2. Unleash animal powers
+3. Explore wild worlds
+4. Rescue 22 animals
+5. Survive Endless Flood

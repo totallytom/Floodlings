@@ -74,13 +74,19 @@ export function wouldMatch(board, a, b) {
   return findMatches(swapCells(board, a, b)).matchedSet.size > 0;
 }
 
+// Driftwood pins a tile: it can't be swiped (but can still be part of a match).
+export function isPinned(board, a, b) {
+  return !!(board[a.row][a.col].log || board[b.row][b.col].log);
+}
+
 export function hasValidMove(board) {
   const rows = board.length;
   const cols = board[0].length;
+  const ok = (a, b) => !isPinned(board, a, b) && wouldMatch(board, a, b);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      if (c + 1 < cols && wouldMatch(board, { row: r, col: c }, { row: r, col: c + 1 })) return true;
-      if (r + 1 < rows && wouldMatch(board, { row: r, col: c }, { row: r + 1, col: c })) return true;
+      if (c + 1 < cols && ok({ row: r, col: c }, { row: r, col: c + 1 })) return true;
+      if (r + 1 < rows && ok({ row: r, col: c }, { row: r + 1, col: c })) return true;
     }
   }
   return false;
@@ -275,10 +281,17 @@ export function resolveBoard(board, types, opts = {}) {
       totalTypeCounts[type] = (totalTypeCounts[type] || 0) + 1;
       cleared[r][c] = null;
     }
+    // Driftwood next to anything cleared breaks off.
+    for (const key of toClear) {
+      const [r, c] = key.split(',').map(Number);
+      for (const [rr, cc] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) {
+        if (cleared[rr]?.[cc]?.log) cleared[rr][cc] = { ...cleared[rr][cc], log: false };
+      }
+    }
     const spawned = [];
     for (const [key, special] of survivors) {
       const [r, c] = key.split(',').map(Number);
-      cleared[r][c] = { ...current[r][c], special };
+      cleared[r][c] = { ...current[r][c], special, log: false };
       spawned.push({ row: r, col: c, special });
     }
 
@@ -324,4 +337,22 @@ export function isFlooded(row, waterRows, boardRows) {
 // fills the bucket meter.
 export function tilesCleared(steps) {
   return steps.reduce((n, step) => n + step.matchedCells.length, 0);
+}
+
+// Drops one log onto a dry tile, preferring rows just above the water. Returns
+// the new board, or null if there's no room or it would leave no possible move.
+export function addDriftwood(board, waterRows, max) {
+  const rows = board.length;
+  if (board.flat().filter(c => c.log).length >= max) return null;
+  const lowestDry = rows - 1 - Math.floor(waterRows);
+  if (lowestDry < 0) return null;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const r = Math.max(0, lowestDry - Math.floor(Math.random() * 3));
+    const c = Math.floor(Math.random() * board[0].length);
+    if (board[r][c].log || board[r][c].special) continue;
+    const next = board.map(row => row.slice());
+    next[r][c] = { ...next[r][c], log: true };
+    if (hasValidMove(next)) return next;
+  }
+  return null;
 }

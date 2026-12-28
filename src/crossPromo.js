@@ -25,6 +25,18 @@ export const CROSS_PROMO_GAMES = [
     icon: require('../assets/nubkins_icon.png'),
     androidUrl: 'https://play.google.com/store/apps/details?id=com.amuletstudios.nubkins&hl=en',
   },
+  {
+    id: 'remixed',
+    name: 'Re-Mixed',
+    icon: require('../assets/remixed_icon.png'),
+    androidUrl: 'https://play.google.com/store/apps/details?id=com.sypher.mobile',
+  },
+  {
+    id: 'urlounge',
+    name: 'URLounge',
+    icon: require('../assets/urlounge_icon.png'),
+    androidUrl: 'https://play.google.com/store/apps/details?id=com.urlounge.app',
+  },
 ];
 
 // Amulet Studios' shared social accounts (the same ones linked from every

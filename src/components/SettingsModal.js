@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import {
   Modal, View, Text, Image, TouchableOpacity, Animated,
-  StyleSheet, Linking, ScrollView,
+  StyleSheet, Linking, ScrollView, Platform
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { CROSS_PROMO_GAMES, SOCIAL_LINKS, storeUrlFor } from '../crossPromo';
 import { useReduceMotion, useAppReduceMotion, useSystemReduceMotion, setAppReduceMotion } from '../hooks/useReduceMotion';
@@ -210,6 +210,12 @@ export default function SettingsModal({ visible, onClose, soundEnabled, toggleSo
   const theme = useTheme();
   const { mode, toggleTheme } = useThemeMode();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  // Padded from the provider's insets rather than a SafeAreaView: inside a
+  // sliding Modal, SafeAreaView measures mid-animation, reads 0 and the header
+  // ends up under the notch / Dynamic Island.
+  // On iOS this is a pageSheet, which already starts below the status bar, so
+  // only Android (full-screen modal) needs the top inset.
+  const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
   const appReduceMotion = useAppReduceMotion();
   const systemReduceMotion = useSystemReduceMotion();
@@ -222,7 +228,7 @@ export default function SettingsModal({ visible, onClose, soundEnabled, toggleSo
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <SafeAreaView style={styles.safe}>
+      <View style={[styles.safe, { paddingTop: Platform.OS === 'ios' ? 0 : insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
         <View style={styles.header}>
           <Text accessibilityRole="header" style={styles.title}>⚙️ {t('settings.title')}</Text>
           <TouchableOpacity
@@ -322,7 +328,7 @@ export default function SettingsModal({ visible, onClose, soundEnabled, toggleSo
 
           <Text style={styles.copyright}>{t('settings.copyright', { year: new Date().getFullYear() })}</Text>
         </ScrollView>
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 }

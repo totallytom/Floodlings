@@ -2,43 +2,49 @@
 
 ## App Store
 **Name:** Floodlings: Zoo Match 3
-**Subtitle:** Entspanntes Tier-Puzzlespiel
-**Keywords:** drei,gewinnt,niedlich,tiere,zen,kombo,kaskade,offline,gratis,denkspiel,tiger,panda,rettung
-**Promotional text:** Neuer Look! Glänzende Kombos, heiße Serien, Sterne-Bewertungen und vier Modi - vom ruhigen Zen-Garten bis zum Zeitrennen. Keine Leben, kein Warten.
+**Subtitle:** Rette die Tiere vor der Flut!
+**Keywords:** drei,gewinnt,puzzle,niedlich,tiere,flut,rettung,kombo,offline,endlos,zen,denkspiel,panda
+**Promotional text:** Das Wasser steigt! Kombiniere schnell, entfessle Tierkräfte, überlebe die Endlose Flut und entdecke vier wilde Welten.
 
 **Description:**
-Tausche süße Zootiere, verbinde drei oder mehr und sieh zu, wie die Kettenreaktionen rollen!
+Das Wasser steigt und deine Tiere brauchen dich! Tausche süße Zootiere, verbinde drei oder mehr und schaffe das Level, bevor die Flut oben ankommt.
 
-Floodlings ist ein fröhliches Match-3-Puzzle ohne Leben und ohne Energie-Timer - spiel, so lange und wann immer du willst.
+STOPPE DIE FLUT
+• Das Wasser steigt, während du spielst - ein Fehlzug lässt es hochschnellen
+• Fülle deinen Eimer durch Treffer und schöpfe das Wasser ab
+• Spätere Level bringen Wellen und Treibholz, das deine Steine festhält
+• Wird es knapp, schlägt dein Herz schneller
+
+TIERKRÄFTE
+Verbinde 4 oder mehr, um einen Powerstein zu erzeugen.
+• Löwe - räumt eine ganze Reihe ab
+• Pinguin - friert das Wasser ein
+• Wasserschwein - rettet dich einmal vor dem Untergehen
+• Alle anderen - sprengen die Steine um sich herum
 
 VIER SPIELMODI
-• Level - erreiche die Zielpunktzahl, bevor dir die Züge ausgehen, und sammle bis zu 3 Sterne pro Level
-• Tierrettung - befreie die leuchtenden Tiere bei einer Rettungsmission im Dschungel
-• Zen-Modus - keine Uhr, kein Zuglimit, kein Verlieren. Einfach entspannen und Blumen erblühen lassen
-• Zeitrennen - hol so viele Punkte wie möglich, bevor die Zeit abläuft
+• Level - erreiche die Zielpunktzahl vor der Flut und sammle bis zu 3 Sterne
+• Tierrettung - sammle das Tier in Not, bevor das Wasser da ist
+• Endlose Flut - das Wasser wird immer schneller. Wie lange hältst du durch?
+• Zen-Modus - kein Wasser, keine Uhr, kein Verlieren. Einfach entspannen
 
-GLÄNZENDE KOMBOS
-• Kettenreaktionen von NICE! und KLASSE! bis hin zu LEGENDÄR!
-• Baue heiße Serien auf und bring das Spielfeld zum Glühen
-• Funkelnde Effekte, hüpfende Tiere und Punkte, die mit jedem Treffer hochzählen
-
-DEIN FORTSCHRITT WIRD GESPEICHERT
-• Mach genau dort weiter, wo du aufgehört hast
-• Sammle Sterne und verfolge deine Bestwerte in jedem Modus
+BAUE DEINEN ZOO
+• Rette 22 Tiere - alle 3 Level kommt ein neuer Freund dazu
+• Reise auf der Levelkarte durch Wiese, Arktis, Savanne und Dschungel
 
 AUSSERDEM
-• Helles und dunkles Design
+• Keine Leben, kein Warten - spiel, so lange du willst
 • Offline spielbar
-• Kostenlos spielbar, mit Werbung
+• Kostenlos, mit Werbung und optionalen Käufen
 
 ## Google Play
 **Title:** Floodlings: Zoo Match 3
-**Short description:** Süßes Zoo-Match-3. Keine Leben, kein Warten - vier entspannte Spielmodi!
+**Short description:** Das Wasser steigt! Kombiniere süße Tiere und rette deinen Zoo vor der Flut.
 Full description: same as the App Store description above.
 
 ## Screenshot captions
-1. Verbinde süße Zootiere!
-2. Legendäre Kombos
-3. Rette die leuchtenden Tiere
-4. Entspann dich im Zen-Garten
-5. Schlag die Uhr im Zeitrennen
+1. Stoppe die Flut!
+2. Entfessle Tierkräfte
+3. Entdecke wilde Welten
+4. Rette 22 Tiere
+5. Überlebe die Endlose Flut

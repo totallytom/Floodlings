@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, View, Text, Image, TouchableOpacity, StyleSheet, ScrollView, Animated, Easing } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Modal, View, Text, Image, TouchableOpacity, StyleSheet, ScrollView, Animated, Easing, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useTheme } from '../hooks/useTheme';
 import { usePopIn } from '../hooks/usePopIn';
@@ -15,7 +15,6 @@ const COUNT_UP_MS = 900;
 // animals: tiger/flamingo/panda/peacock = types 0/2/1/3.
 const MODES = [
   { key: 'levels', color: '#6B21A8', lip: '#4A1475', mascot: 0 },
-  { key: 'free', color: '#C2410C', lip: '#8A2E08', mascot: 2 },
   { key: 'zen', color: '#0F766E', lip: '#0A524C', mascot: 1 },
   { key: 'rescue', color: '#B0102E', lip: '#7A0B20', mascot: 3 },
 ];
@@ -133,6 +132,12 @@ export default function StatsModal({
 }) {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  // Padded from the provider's insets rather than a SafeAreaView: inside a
+  // sliding Modal, SafeAreaView measures mid-animation, reads 0 and the header
+  // ends up under the notch / Dynamic Island.
+  // On iOS this is a pageSheet, which already starts below the status bar, so
+  // only Android (full-screen modal) needs the top inset.
+  const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
 
   const ratings = [...Object.values(levelsStars), ...Object.values(rescueStars)];
@@ -155,7 +160,7 @@ export default function StatsModal({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <SafeAreaView style={styles.safe}>
+      <View style={[styles.safe, { paddingTop: Platform.OS === 'ios' ? 0 : insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
         <View style={styles.header}>
           <Text accessibilityRole="header" style={styles.title}>🏆 {t('stats.title')}</Text>
           <TouchableOpacity
@@ -244,7 +249,7 @@ export default function StatsModal({
             </>
           )}
         </ScrollView>
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 }

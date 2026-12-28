@@ -32,9 +32,9 @@ const TEASER_H = 130;
 const BIOMES = [
   { name: 'meadow', tint: 'rgba(120, 175, 60, 0.25)', image: require('../../assets/map/meadow.webp'), edge: '#B2BE56' },  // meadow
   { name: 'arctic', tint: 'rgba(130, 200, 240, 0.22)', image: require('../../assets/map/arctic.webp'), edge: '#D9EDF2' },  // arctic
-  { name: 'savanna', tint: 'rgba(230, 170, 60, 0.20)' },   // savanna
+  { name: 'savanna', tint: 'rgba(230, 170, 60, 0.20)', image: require('../../assets/map/savanna.webp'), edge: '#EAB361' },  // savanna
+  { name: 'jungle', tint: 'rgba(0, 150, 100, 0.24)', image: require('../../assets/map/jungle.webp'), edge: '#376548' },  // jungle
   { name: 'forest', tint: 'rgba(46, 125, 50, 0.22)' },    // forest
-  { name: 'jungle', tint: 'rgba(0, 150, 100, 0.24)' },    // jungle
   { name: 'shore', tint: 'rgba(40, 140, 200, 0.22)' },   // shore
 ];
 // Exported so App can warm the image cache at launch (no pop-in on entering the map).
@@ -120,17 +120,26 @@ function MapTail({ count, width, bottomInset = 0 }) {
   const idx = count % LEVELS_PER_BIOME;
   const extra = idx === 0 ? 0 : LEVELS_PER_BIOME - idx;
   const nextBlock = Math.floor((count - 1) / LEVELS_PER_BIOME) + 1;
-  const nextWorld = BIOMES[nextBlock % BIOMES.length].name;
+  const next = BIOMES[nextBlock % BIOMES.length];
+  const nextWorld = next.name;
+  // A world with no artwork yet isn't named - just promise more.
+  const comingSoon = !next.image;
   const firstLevel = nextBlock * LEVELS_PER_BIOME + 1;
   return (
     <View style={{ height: tailHeight(count, bottomInset) }}>
       <View style={{ height: extra * ROW_H }} />
       <View style={{ height: TEASER_H, alignItems: 'center', justifyContent: 'center' }}>
-        <View style={tail.sign} accessible accessibilityLabel={`${t('map.nextWorld')}: ${t('map.world.' + nextWorld)}. ${t('map.reachLevel', { n: firstLevel })}`}>
-          <Text style={tail.kicker} allowFontScaling={false}>{t('map.nextWorld')}</Text>
-          <Text style={tail.name} allowFontScaling={false}>{t('map.world.' + nextWorld)}</Text>
-          <Text style={tail.sub} allowFontScaling={false}>{t('map.reachLevel', { n: firstLevel })}</Text>
-        </View>
+        {comingSoon ? (
+          <View style={tail.sign} accessible accessibilityLabel={t('map.comingSoon')}>
+            <Text style={tail.name} allowFontScaling={false}>{t('map.comingSoon')}</Text>
+          </View>
+        ) : (
+          <View style={tail.sign} accessible accessibilityLabel={`${t('map.nextWorld')}: ${t('map.world.' + nextWorld)}. ${t('map.reachLevel', { n: firstLevel })}`}>
+            <Text style={tail.kicker} allowFontScaling={false}>{t('map.nextWorld')}</Text>
+            <Text style={tail.name} allowFontScaling={false}>{t('map.world.' + nextWorld)}</Text>
+            <Text style={tail.sub} allowFontScaling={false}>{t('map.reachLevel', { n: firstLevel })}</Text>
+          </View>
+        )}
       </View>
     </View>
   );

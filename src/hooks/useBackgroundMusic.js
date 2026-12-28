@@ -10,7 +10,7 @@ const FADE_MS = 600;
 // and every other mode. Stops when sound is off, pauses while the app is in the
 // background, and ducks on the game-over screen.
 //   screen: 'home' | 'game' | 'gameover'     mode: 'levels' | 'free' | 'zen' | 'rescue'
-export function useBackgroundMusic({ soundEnabled, screen, mode }) {
+export function useBackgroundMusic({ soundEnabled, screen, mode, panic = false }) {
   const calm = useAudioPlayer(require('../../assets/audio/music_calm.mp3'));
   const upbeat = useAudioPlayer(require('../../assets/audio/music_upbeat.mp3'));
   const appActive = useRef(AppState.currentState === 'active');
@@ -67,6 +67,11 @@ export function useBackgroundMusic({ soundEnabled, screen, mode }) {
     wanted.current = { track, volume: screen === 'gameover' ? DUCK_VOLUME : MUSIC_VOLUME };
     apply();
   }, [soundEnabled, screen, mode]);
+
+  // Panic mode: the music races while the water is near the animal.
+  useEffect(() => {
+    try { upbeat.setPlaybackRate(panic ? 1.25 : 1); } catch {}
+  }, [panic, upbeat]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {

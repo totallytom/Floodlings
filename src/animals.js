@@ -49,12 +49,12 @@ export function colorForType(type) {
 
 // Rescue schedule. Players start with STARTING_ANIMALS, then rescue one more on
 // clearing level FIRST_RESCUE_LEVEL and every RESCUE_EVERY levels after
-// (3, 8, 13, 18, ...). The first rescue comes at 3, not 5, because the boards
+// (3, 6, 9, 12, ...). The first rescue comes at 3, not 5, because the boards
 // grow from 4 to 5 animals at level 4 and to 6 at level 10 - this schedule
 // always has enough rescued animals for the level being played.
 export const STARTING_ANIMALS = 4;
 const FIRST_RESCUE_LEVEL = 3;
-const RESCUE_EVERY = 5;
+const RESCUE_EVERY = 3;
 
 // How many animals a player has rescued after clearing up to `levelsCleared`.
 export function rescuedCountFor(levelsCleared) {

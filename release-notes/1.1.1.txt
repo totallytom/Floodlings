@@ -1,0 +1,66 @@
+<en-US>
+The flood just got wilder!
+• NEW Endless Flood mode: how long can you last?
+• Surge waves, driftwood and faster water in later levels
+• Quick matches fill your bucket faster
+• NEW Savanna and Jungle worlds on the map
+• NEW Animal Powers screen
+• Unlock a new animal every 3 levels
+• Calmer water sounds
+• Free Mode has been retired
+</en-US>
+<de-DE>
+Die Flut wird wilder!
+• NEU: Endlose Flut - wie lange hältst du durch?
+• Wellen, Treibholz und schnelleres Wasser in späteren Leveln
+• Schnelle Treffer füllen deinen Eimer schneller
+• NEU: Savanne und Dschungel auf der Karte
+• NEU: Übersicht der Tierkräfte
+• Alle 3 Level ein neues Tier
+• Ruhigere Wassergeräusche
+• Der Freie Modus wurde entfernt
+</de-DE>
+<es-ES>
+¡La inundación se pone salvaje!
+• NUEVO modo Inundación sin fin: ¿cuánto aguantas?
+• Olas, troncos y agua más rápida en niveles avanzados
+• Las jugadas rápidas llenan antes tu cubo
+• NUEVOS mundos: sabana y jungla
+• NUEVA pantalla de poderes animales
+• Un animal nuevo cada 3 niveles
+• Sonido del agua más relajante
+• El Modo libre se ha retirado
+</es-ES>
+<pt-BR>
+A enchente ficou mais radical!
+• NOVO modo Enchente sem fim: quanto você aguenta?
+• Ondas, troncos e água mais rápida nos níveis avançados
+• Jogadas rápidas enchem o balde mais depressa
+• NOVOS mundos: savana e selva
+• NOVA tela de poderes dos bichos
+• Um bicho novo a cada 3 níveis
+• Som da água mais calmo
+• O Modo livre saiu do jogo
+</pt-BR>
+<ja-JP>
+洪水がもっと手ごわくなりました！
+• 新モード「エンドレス洪水」どこまで耐えられる？
+• 先のレベルに大波・流木・水位の加速が登場
+• すばやくそろえるとバケツが早くたまる
+• 新ワールド「サバンナ」と「ジャングル」
+• どうぶつパワーの説明画面を追加
+• 3レベルごとに新しいどうぶつが仲間入り
+• 水の音を穏やかに
+• フリーモードは終了しました
+</ja-JP>
+<ko-KR>
+홍수가 더 짜릿해졌어요!
+• 새 모드 '끝없는 홍수': 얼마나 버틸 수 있을까요?
+• 높은 레벨에 큰 파도, 유목, 빨라지는 물 등장
+• 빠르게 맞추면 양동이가 더 빨리 차요
+• 새 월드: 사바나와 정글
+• 동물 능력 안내 화면 추가
+• 3레벨마다 새 동물 등장
+• 더 잔잔해진 물소리
+• 프리 모드는 종료됐어요
+</ko-KR>

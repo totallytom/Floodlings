@@ -16,7 +16,16 @@ const INVALID_REVERT_MS = 160;
 
 const WATER_MOVE_MS = 450;
 // Badge drawn on a special tile (see resolveBoard in gameLogic.js).
-const SPECIAL_BADGE = { row: '⚡', blast: '💥', freeze: '❄️', float: '🫧' };
+export const SPECIAL_BADGE = { row: '⚡', blast: '💥', freeze: '❄️', float: '🫧' };
+// Driftwood: two crossed logs over a pinned tile.
+const logStyles = StyleSheet.create({
+  wrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  log: { position: 'absolute', width: '112%', height: '26%', borderRadius: 8, backgroundColor: '#9A6532', borderWidth: 2, borderColor: '#4A2E12', transform: [{ rotate: '32deg' }], flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 3 },
+  second: { transform: [{ rotate: '-32deg' }] },
+  end: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#D9A86C' },
+  grain: { flex: 1, height: 2, marginHorizontal: 4, backgroundColor: 'rgba(74, 46, 18, 0.5)' },
+});
+
 const WATER_TICK_MS = 260; // a hair over the 250 ms clock tick, so the rise never stalls
 
 function wait(ms) {
@@ -28,13 +37,13 @@ function boardToTiles(board, enterRowMap) {
   for (let r = 0; r < board.length; r++) {
     for (let c = 0; c < board[r].length; c++) {
       const cell = board[r][c];
-      if (cell) tiles.push({ id: cell.id, type: cell.type, special: cell.special, row: r, col: c, enterFromRow: enterRowMap?.get(cell.id) });
+      if (cell) tiles.push({ id: cell.id, type: cell.type, special: cell.special, log: cell.log, row: r, col: c, enterFromRow: enterRowMap?.get(cell.id) });
     }
   }
   return tiles;
 }
 
-function Tile({ id, type, special, row, col, tileSize, slowMo = 1, popping, shakeNonce, active, reduceMotion, enterFromRow, onSwipe, target, targetPulse, sway, featured }) {
+function Tile({ id, type, special, log, row, col, tileSize, slowMo = 1, popping, shakeNonce, active, reduceMotion, enterFromRow, onSwipe, target, targetPulse, sway, featured }) {
   const pos = useRef(new Animated.ValueXY({ x: col * (tileSize + GAP), y: (enterFromRow ?? row) * (tileSize + GAP) })).current;
   const scale = useRef(new Animated.Value(1)).current;
   // Two tiles swapping places move in a straight line directly toward each
@@ -191,6 +200,12 @@ function Tile({ id, type, special, row, col, tileSize, slowMo = 1, popping, shak
           accessible={false}
         />
       </View>
+      {log && (
+        <View pointerEvents="none" style={logStyles.wrap}>
+          <View style={logStyles.log}><View style={logStyles.end} /><View style={logStyles.grain} /></View>
+          <View style={[logStyles.log, logStyles.second]}><View style={logStyles.grain} /><View style={logStyles.end} /></View>
+        </View>
+      )}
       {special && (
         <>
           <Animated.View
@@ -446,6 +461,7 @@ export default function Board({ board, waterRows = null, frozen = false, animalR
           sway={sway}
           featured={t.type === featuredType}
           special={t.special}
+          log={t.log}
           enterFromRow={t.enterFromRow}
           popping={poppingKeys.has(`${t.row},${t.col}`)}
           shakeNonce={

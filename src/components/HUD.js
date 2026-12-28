@@ -125,7 +125,7 @@ export default function HUD({ mode = 'levels', level, score, flood = null, combo
       <View style={styles.row}>
         <View>
           <Text style={styles.label} maxFontSizeMultiplier={1.5}>{isLevelBased ? t('common.level') : t('hud.mode')}</Text>
-          <Text style={styles.value} maxFontSizeMultiplier={1.5}>{isLevelBased ? level : (mode === 'zen' ? t('hud.zen') : t('hud.free'))}</Text>
+          <Text style={styles.value} maxFontSizeMultiplier={1.5}>{isLevelBased ? level : (mode === 'zen' ? t('hud.zen') : mode === 'endless' ? t('hud.endless') : t('hud.free'))}</Text>
         </View>
 
         {/* The big per-cascade callouts over the board replaced the small combo
@@ -165,7 +165,7 @@ export default function HUD({ mode = 'levels', level, score, flood = null, combo
         </View>
       </View>
 
-      {isLevelBased && headroom != null && (
+      {(isLevelBased || mode === 'endless') && headroom != null && (
         <View style={styles.movesRow}>
           <Text
             style={[styles.movesText, danger && styles.movesOver]}

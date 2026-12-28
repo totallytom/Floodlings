@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, View, Text, Image, TouchableOpacity, Pressable, StyleSheet, ScrollView, Animated, Easing } from 'react-native';
+import { Modal, View, Text, Image, TouchableOpacity, Pressable, StyleSheet, ScrollView, Animated, Easing, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { usePopIn } from '../hooks/usePopIn';
 import { useTheme } from '../hooks/useTheme';
@@ -157,6 +157,12 @@ function AnimalDetail({ styles, index, rescued, featured, sway, reduceMotion, on
 export default function ZooModal({ visible, onClose, rescued, featured = null }) {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  // Padded from the provider's insets rather than a SafeAreaView: inside a
+  // sliding Modal, SafeAreaView measures mid-animation, reads 0 and the header
+  // ends up under the notch / Dynamic Island.
+  // On iOS this is a pageSheet, which already starts below the status bar, so
+  // only Android (full-screen modal) needs the top inset.
+  const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
   const total = ANIMALS.length;
   const allRescued = rescued >= total;
@@ -191,7 +197,7 @@ export default function ZooModal({ visible, onClose, rescued, featured = null })
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <SafeAreaView style={styles.safe}>
+      <View style={[styles.safe, { paddingTop: Platform.OS === 'ios' ? 0 : insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
         <View style={styles.header}>
           <Text accessibilityRole="header" style={styles.title}>🐾 {t('zoo.title')}</Text>
           <TouchableOpacity
@@ -261,7 +267,7 @@ export default function ZooModal({ visible, onClose, rescued, featured = null })
             onClose={() => setSelected(null)}
           />
         )}
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 }

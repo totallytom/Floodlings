@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, TouchableOpacity, Modal, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, Modal, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
 import { useTheme } from '../hooks/useTheme';
 import { PRODUCTS } from '../hooks/usePurchases';
 import { t } from '../i18n';
@@ -13,7 +13,7 @@ const ROWS = [
 ];
 
 // Prices come from the store (localized string on the product), never hardcoded.
-export default function ShopModal({ visible, onClose, products, adsRemoved, starterBought, busy, onBuy, onRestore }) {
+export default function ShopModal({ visible, onClose, products, adsRemoved, starterBought, busy, loading = false, onRetry = null, onBuy, onRestore }) {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const [message, setMessage] = useState(null);
@@ -28,6 +28,20 @@ export default function ShopModal({ visible, onClose, products, adsRemoved, star
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
           <Text style={styles.title} accessibilityRole="header">{t('shop.title')}</Text>
+          {!ROWS.some(row => products[row.id]) && (
+            // Store not reached yet (offline, slow store): say so and offer a
+            // retry instead of an empty sheet. Restore stays available below.
+            <View style={styles.empty}>
+              {loading
+                ? <ActivityIndicator color={theme.textPrimary} />
+                : <Text style={styles.message} accessibilityLiveRegion="polite">{t('shop.unavailable')}</Text>}
+              {!loading && onRetry && (
+                <TouchableOpacity style={styles.retry} onPress={onRetry} accessibilityRole="button" activeOpacity={0.85}>
+                  <Text style={styles.buyText} maxFontSizeMultiplier={1.2}>{t('shop.retry')}</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
           <ScrollView contentContainerStyle={styles.list} bounces={false}>
             {ROWS.map(row => {
               const product = products[row.id];
@@ -89,6 +103,8 @@ function createStyles(theme) {
     desc: { fontFamily: DISPLAY_FONT, color: 'rgba(255,255,255,0.75)', fontSize: 13, lineHeight: lineHeightFor(13) },
     buy: { backgroundColor: '#FF9F0A', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 4, borderBottomColor: '#B86A00', minWidth: 74, alignItems: 'center' },
     buyOff: { opacity: 0.5 },
+    empty: { alignItems: 'center', gap: 10, paddingVertical: 12 },
+    retry: { backgroundColor: '#FF9F0A', borderRadius: 14, paddingHorizontal: 22, paddingVertical: 10, borderBottomWidth: 4, borderBottomColor: '#B86A00' },
     buyText: { fontFamily: DISPLAY_FONT, color: '#3A2100', fontSize: 16, lineHeight: lineHeightFor(16) },
     message: { fontFamily: DISPLAY_FONT, color: theme.textPrimary, textAlign: 'center', fontSize: 15, lineHeight: lineHeightFor(15) },
     link: { fontFamily: DISPLAY_FONT, color: theme.textSecondary, fontSize: 16, lineHeight: lineHeightFor(16), textAlign: 'center', letterSpacing: 2 },

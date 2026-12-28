@@ -3,8 +3,8 @@ import { AppState } from 'react-native';
 import { useAudioPlayer } from 'expo-audio';
 
 // Water ambience volume range: quiet when the flood is low, a bit louder when it is high.
-const AMBIENCE_MIN = 0.06;
-const AMBIENCE_MAX = 0.3;
+const AMBIENCE_MIN = 0.05;
+const AMBIENCE_MAX = 0.2;
 
 export function useGameSounds(soundEnabled) {
   const soundEnabledRef = useRef(soundEnabled);
@@ -18,6 +18,7 @@ export function useGameSounds(soundEnabled) {
   const rise     = useAudioPlayer(require('../../assets/audio/water_rise.mp3'));
   const drain    = useAudioPlayer(require('../../assets/audio/water_drain.mp3'));
   const alarm    = useAudioPlayer(require('../../assets/audio/water_alarm.mp3'));
+  const heartbeat = useAudioPlayer(require('../../assets/audio/heartbeat.mp3'));
   const ambience = useAudioPlayer(require('../../assets/audio/water_ambience.mp3'));
 
   useEffect(() => {
@@ -71,6 +72,7 @@ export function useGameSounds(soundEnabled) {
     playWaterRise:  () => fire(rise),
     playDrain:      () => fire(drain),
     playLastChance: () => fire(alarm),
+    playHeartbeat:  () => fire(heartbeat),
     // setWaterAmbience(true, 0.4): loop the water bed at a volume scaled by intensity
     // (0 = flood just started, 1 = nearly at the animal). setWaterAmbience(false) stops it.
     setWaterAmbience: (on, intensity = 0) => {

@@ -27,7 +27,7 @@
 // swipe 8% of the time. Buckets are poured when the water gets within 2.5 rows.
 // Aim for ~70-85% wins on "aware". Think times are assumptions - playtest them.
 import { generateBoard, swapCells, findMatches, resolveBoard, tilesCleared } from '../src/gameLogic.js';
-import { FLOOD, getLevelConfig, getRescueLevelConfig } from '../src/constants.js';
+import { FLOOD, getLevelConfig, getRescueLevelConfig, RUSH, rushSpeed, surgesOn } from '../src/constants.js';
 
 if (process.env.FLOOD) Object.assign(FLOOD, JSON.parse(process.env.FLOOD));
 
@@ -92,12 +92,16 @@ function pickMove(bot, board, types, objective, water) {
   return best.res;
 }
 
-function playGame(cfg, types, objective, bot) {
+// Share of surge waves each bot manages to block with a great move.
+const BLOCKS = { casual: 0.25, aware: 0.45, good: 0.7 };
+
+function playGame(cfg, types, objective, bot, level) {
   const think = BOTS[bot];
   let board = generateBoard(cfg.rows, cfg.cols, types);
   let water = FLOOD.startRows, lastChance = false, lcLeft = 0, frozen = 0, floatSave = false;
   let buckets = FLOOD.startBuckets, meter = 0, progress = 0, t = 0;
   const rate = FLOOD.risePerSecond * cfg.riseScale;
+  let play = 0, surgeIn = RUSH.surge.everySeconds, chain = 0; // intensity rules
   const trigger = FLOOD.animalRow - 1;
 
   // Advances the clock by `sec` of player time. Returns true if the animal drowned.
@@ -111,7 +115,15 @@ function playGame(cfg, types, objective, bot) {
     t += sec;
     if (frozen > 0) { frozen = Math.max(0, frozen - sec); return false; }
     if (lastChance) { lcLeft -= sec; return lcLeft <= 0 && !floats(); }
-    water += rate * sec;
+    play += sec;
+    water += rate * rushSpeed('levels', level, play).mult * sec;
+    if (surgesOn('levels', level, play)) {
+      surgeIn -= sec;
+      if (surgeIn <= 0) {
+        surgeIn = RUSH.surge.everySeconds + RUSH.surge.warnSeconds;
+        if (Math.random() >= (BLOCKS[bot] ?? 0.4)) water += RUSH.surge.rows;
+      }
+    }
     if (water >= trigger) { water = trigger; lastChance = true; lcLeft = FLOOD.lastChanceSeconds; }
     return false;
   };
@@ -127,6 +139,7 @@ function playGame(cfg, types, objective, bot) {
     if (buckets > 0 && (lastChance || FLOOD.animalRow - water <= 2.5)) pour();
     if (elapse(think)) return false;
     if (Math.random() < FUMBLE) {
+      chain = 0;
       if (lastChance) { if (floats()) { t += 1; continue; } return false; }
       water += FLOOD.badSwipeRows;
       if (water >= trigger) { water = trigger; lastChance = true; lcLeft = FLOOD.lastChanceSeconds; }
@@ -142,7 +155,8 @@ function playGame(cfg, types, objective, bot) {
       if (st.effects.includes('float')) floatSave = true;
     }
     if (progress >= objective.target) return true;
-    meter += tilesCleared(res.steps);
+    chain = think <= RUSH.combo.windowSeconds ? chain + 1 : 1;
+    meter += Math.round(tilesCleared(res.steps) * Math.min(RUSH.combo.maxMultiplier, 1 + RUSH.combo.step * (chain - 1)));
     while (meter >= FLOOD.bucketTiles) {
       meter -= FLOOD.bucketTiles;
       if (buckets < FLOOD.maxBuckets) buckets++;
@@ -162,7 +176,7 @@ function run(label, cfgFor, objectiveFor) {
     const objective = objectiveFor(cfg, types);
     const row = Object.keys(BOTS).map(bot => {
       let wins = 0;
-      for (let g = 0; g < GAMES; g++) if (playGame(cfg, types, objective, bot)) wins++;
+      for (let g = 0; g < GAMES; g++) if (playGame(cfg, types, objective, bot, lvl)) wins++;
       const pct = Math.round((wins / GAMES) * 100);
       const hard = lvl >= 15 && lvl % 5 === 0;
       if (CHECK && bot === 'aware' && lvl >= CHECK_FROM && !hard && (pct < MIN_WIN || pct > MAX_WIN)) {

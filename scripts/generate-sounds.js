@@ -168,24 +168,35 @@ function upbeat() {
 // each swell. No bubbles or clicks. Uses its own noise source so it does not shift the
 // other sounds, which share the global generator. Cross-faded for a seamless loop.
 function ambience() {
-  const len = 12, tail = 1.5;
-  const b = buf(len + tail);
+  // Calm surf: soft, deep wash that swells slowly in and drifts back out, one
+  // wave every 8 seconds. Mostly low rumble, with only a faint hush at the crest,
+  // so it never sounds busy or hissy.
+  const len = 16, tail = 2;
   let s = 987654321;
-  for (let i = 0; i < b.length; i++) { s = (s * 1664525 + 1013904223) >>> 0; b[i] = (s / 4294967296) * 2 - 1; }
-  const swell = (t) => 0.5 + 0.5 * Math.sin(2 * Math.PI * t / 6 - Math.PI / 2);
-  lowpassSweep(b, (t) => 380 + 520 * swell(t));
-  lowpass(b, 1500);
+  const white = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s / 4294967296) * 2 - 1; };
+  const body = buf(len + tail), hush = buf(len + tail);
+  let brown = 0;
+  for (let i = 0; i < body.length; i++) {
+    brown = brown * 0.995 + white() * 0.08; // brown noise: warm, no sharp edges
+    body[i] = brown;
+    hush[i] = white();
+  }
+  lowpass(body, 450); lowpass(body, 450);
+  lowpass(hush, 1100); lowpass(hush, 1100); lowpass(hush, 1100);
+  const smooth = (x) => x * x * (3 - 2 * x);
+  // 0..1 over an 8 s wave: 3.5 s gentle rise, 4.5 s long, soft retreat.
+  const wave = (t) => { const p = t % 8; return p < 3.5 ? smooth(p / 3.5) : 1 - smooth((p - 3.5) / 4.5); };
+  const b = buf(len + tail);
   for (let i = 0; i < b.length; i++) {
     const t = i / SR;
-    const wave = 0.3 + 0.7 * Math.pow(swell(t), 1.4);
-    const drift = 0.85 + 0.15 * Math.sin(2 * Math.PI * t / 12 + 1);
-    b[i] *= wave * drift;
+    const w = wave(t);
+    b[i] = body[i] * (0.25 + 0.75 * w) + hush[i] * 0.16 * w * w;
   }
   const out = buf(len);
   for (let i = 0; i < out.length; i++) out[i] = b[i];
   const x = Math.round(tail * SR);
-  for (let i = 0; i < x; i++) { const w = i / x; out[i] = out[i] * w + b[len * SR + i] * (1 - w); }
-  return normalize(out, 0.5);
+  for (let i = 0; i < x; i++) { const k = i / x; out[i] = out[i] * k + b[len * SR + i] * (1 - k); }
+  return normalize(out, 0.4);
 }
 // Short rising gurgle: a stream of bubbles whose pitch climbs, over a gentle noise swell.
 function rise() {
