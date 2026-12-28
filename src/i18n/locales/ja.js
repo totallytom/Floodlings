@@ -38,6 +38,7 @@ const strings = {
   'a11y.bestScore': 'ベストスコア：{score}',
 
   'home.stats': '記録',
+  'home.menu': 'メニュー',
   'home.settings': '設定',
   'home.tagline': '入れかえて、そろえて、連鎖！',
   'home.play': 'プレイ',

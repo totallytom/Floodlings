@@ -53,6 +53,7 @@ const strings = {
   'a11y.bestScore': '최고 점수: {score}',
 
   'home.stats': '기록',
+  'home.menu': '메뉴',
   'home.settings': '설정',
   'home.tagline': '바꾸고, 맞추고, 연쇄!',
   'home.play': '플레이',

@@ -1,12 +1,11 @@
 import React, { useRef, useEffect, useState, useMemo } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, Animated, Easing, AccessibilityInfo, findNodeHandle, ScrollView, Alert, Linking, Modal } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View, Text, Image, TouchableOpacity, StyleSheet, Animated, Easing, ScrollView, Alert, Linking, Modal } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SettingsModal from '../components/SettingsModal';
 import StatsModal from '../components/StatsModal';
 import ZooModal from '../components/ZooModal';
 import PowersModal from '../components/PowersModal';
 import DailyGiftModal from '../components/DailyGiftModal';
-import FloatingAnimals from '../components/FloatingAnimals';
 import { useTheme } from '../hooks/useTheme';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { featuredPromo, storeUrlFor } from '../crossPromo';
@@ -61,11 +60,9 @@ export default function HomeScreen({
   zooRescued, zooTotal,
   rewards, giftAutoShown, onGiftAutoShown, adBoost,
   reminders, featuredAnimal,
-  onOpenVillage, villageIsNew, villageHasEarnings,
 }) {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const headingRef = useRef(null);
   const [statsVisible, setStatsVisible] = useState(false);
   const [zooVisible, setZooVisible] = useState(false);
   const [powersVisible, setPowersVisible] = useState(false);
@@ -117,14 +114,10 @@ export default function HomeScreen({
   const playScale = playPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.035] });
   const zooScale = zooPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] });
 
-  useEffect(() => {
-    const node = findNodeHandle(headingRef.current);
-    if (node) AccessibilityInfo.setAccessibilityFocus(node);
-  }, []);
-
+  const [menuOpen, setMenuOpen] = useState(false);
+  const insets = useSafeAreaInsets();
   const [modesOpen, setModesOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
-  const insets = useSafeAreaInsets();
   const pickMode = (fn) => { setModesOpen(false); fn?.(); };
 
   const hasLevelsProgress = levelsProgress.level > 1 || levelsProgress.score > 0;
@@ -144,202 +137,75 @@ export default function HomeScreen({
     Alert.alert(t('home.startOverTitle'), t('home.startOverBody'), buttons);
   };
 
+  // The home menu, drawn over the village: one button in the top left corner
+  // that opens a labelled list, and Play along the bottom. A plain view, not a
+  // Modal, so the sheets it opens don't have to wait for another to close.
+  const open = (fn) => () => { setMenuOpen(false); fn(); };
+  const row = (icon, label, onPress, extra) => (
+    <TouchableOpacity style={styles.menuRow} onPress={open(onPress)} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={label}>
+      <Text style={styles.menuIcon} allowFontScaling={false}>{icon}</Text>
+      <Text style={styles.menuLabel} maxFontSizeMultiplier={1.2}>{label}</Text>
+      {extra}
+    </TouchableOpacity>
+  );
+
   return (
-    <SafeAreaView style={styles.safe}>
-      <FloatingAnimals />
-      {/* Scrollable so the extra progress UI can't push the bottom of the menu
-          off-screen on short phones; on taller ones it stays centered. */}
-      <ScrollView contentContainerStyle={styles.scrollContent} bounces={false}>
-      <View style={styles.container}>
-        <View style={styles.topLeftCorner}>
-            {/* Shows the rescue count right on the button - the "x / y" is the
-                reason to open it and the goal to come back for. */}
-            <Animated.View style={{ transform: [{ scale: zooScale }] }}>
-            <TouchableOpacity
-              style={styles.zooBtn}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              onPress={() => setZooVisible(true)}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel={`${t('zoo.open')}. ${t('zoo.counterA11y', { n: zooRescued, total: zooTotal })}`}
-            >
-              <Text style={styles.zooIcon} allowFontScaling={false}>🐾</Text>
-              <Text style={styles.zooCount} maxFontSizeMultiplier={1.2}>{zooRescued}/{zooTotal}</Text>
-            </TouchableOpacity>
-            </Animated.View>
-        </View>
-        <View style={styles.topRightRow}>
-          {onOpenShop && (
-            <TouchableOpacity
-              style={styles.iconBtn}
-              hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
-              onPress={onOpenShop}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel={t('home.shopA11y')}
-            >
-              <Text style={styles.statsIcon}>🛒</Text>
-            </TouchableOpacity>
-          )}
+    <View style={styles.overlay} pointerEvents="box-none">
+      <View style={[styles.bottom, { bottom: insets.bottom + 8 }]} pointerEvents="box-none">
+        <Animated.View style={[styles.playShadow, { transform: [{ scale: playScale }] }]}>
           <TouchableOpacity
-            style={styles.iconBtn}
-            hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
-            onPress={() => setGiftVisible(true)}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel={giftReady ? t('gift.openReadyA11y') : t('gift.open')}
-          >
-            <Text style={styles.statsIcon}>🎁</Text>
-            {giftReady && <View style={styles.giftDot} />}
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.iconBtn}
-            hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
-            onPress={() => setStatsVisible(true)}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel={t('home.stats')}
-          >
-            {/* No dedicated stats image asset exists - a plain glyph matches how
-                the app already handles other icon-only buttons (HUD's pause icon,
-                GameOverScreen's stars) rather than adding a new asset for this. */}
-            <Text style={styles.statsIcon}>🏆</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.iconBtn}
-            hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
-            onPress={() => setSettingsOpen(true)}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel={t('home.settings')}
-          >
-            <Image source={require('../../assets/img/settings.png')} style={styles.settingsIcon} />
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.header}>
-          <View
-            ref={headingRef}
-            style={styles.titleGroup}
-            accessible={true}
-            accessibilityRole="header"
-            accessibilityLabel="Floodlings"
-          >
-            <Text accessible={false} style={styles.title}>FLOOD</Text>
-            <Text accessible={false} style={[styles.title, styles.titleAccent]}>LINGS</Text>
-          </View>
-          <Text accessible={false} style={styles.tagline}>{t('home.tagline')}</Text>
-        </View>
-
-        {highScore > 0 && (
-          <View
-            style={styles.hsBox}
-            accessible={true}
-            accessibilityLabel={t('a11y.bestScore', { score: highScore.toLocaleString() })}
-          >
-            <Text accessible={false} style={styles.hsLabel}>{t('common.bestScore')}</Text>
-            <Text accessible={false} style={styles.hsValue}>{highScore.toLocaleString()}</Text>
-          </View>
-        )}
-
-        <View style={styles.playGroup}>
-          <Animated.View style={[styles.playShadow, { transform: [{ scale: playScale }] }]}>
-            <TouchableOpacity
-              style={styles.playBtn}
-              onPress={onOpenMap || onPlay}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={hasLevelsProgress ? t('home.continueA11y', { n: levelsProgress.level }) : t('home.playA11y')}
-              accessibilityHint={hasLevelsProgress ? t('home.continueHint') : t('home.playHint')}
-            >
-              <View pointerEvents="none" style={styles.btnGloss} />
-              <View style={styles.playIconCircle}>
-                <Text style={styles.playIcon} allowFontScaling={false}>▶</Text>
-              </View>
-              <View style={styles.playLabels}>
-                <Text style={styles.playText} maxFontSizeMultiplier={1.2}>{t('home.playLevel')}</Text>
-                <Text style={styles.playSubtext} maxFontSizeMultiplier={1.2}>⭐ {t('common.levelN', { n: levelsProgress.level })}</Text>
-              </View>
-            </TouchableOpacity>
-          </Animated.View>
-        </View>
-
-        <View style={styles.modeGroup}>
-          {onOpenVillage && (
-            <TouchableOpacity
-              style={styles.powersBtn}
-              onPress={onOpenVillage}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={villageHasEarnings ? `${t('village.title')}. ${t('village.collect')}`
-                : villageIsNew ? `${t('village.title')}. ${t('village.new')}` : t('village.title')}
-            >
-              <Text style={styles.powersText} maxFontSizeMultiplier={1.2}>🏡 {t('village.title')}{villageHasEarnings ? ` · 🪙 ${t('village.collect')}` : villageIsNew ? ` · ${t('village.new')}` : ''}</Text>
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity
-            style={styles.otherModesBtn}
-            onPress={() => setModesOpen(true)}
+            style={styles.playBtn}
+            onPress={onOpenMap || onPlay}
             activeOpacity={0.85}
             accessibilityRole="button"
-            accessibilityLabel={t('home.otherModesA11y')}
-            accessibilityHint={t('home.otherModesHint')}
+            accessibilityLabel={hasLevelsProgress ? t('home.continueA11y', { n: levelsProgress.level }) : t('home.playA11y')}
+            accessibilityHint={hasLevelsProgress ? t('home.continueHint') : t('home.playHint')}
           >
             <View pointerEvents="none" style={styles.btnGloss} />
-            <Text style={styles.otherModesEmoji} allowFontScaling={false}>🐾</Text>
-            <Text style={styles.otherModesText} maxFontSizeMultiplier={1.2}>{t('home.otherModes')}</Text>
-            <Text style={styles.otherModesChevron} allowFontScaling={false}>›</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.powersBtn}
-            onPress={() => setPowersVisible(true)}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel={t('powers.title')}
-          >
-            <Text style={styles.powersText} maxFontSizeMultiplier={1.2}>⚡ {t('powers.title')}</Text>
-          </TouchableOpacity>
-          {onRemoveAds && (
-            <TouchableOpacity
-              style={styles.removeAdsBtn}
-              onPress={onRemoveAds}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={t('shop.removeAds')}
-            >
-              <Text style={styles.removeAdsText} maxFontSizeMultiplier={1.2}>🚫 {t('shop.removeAds')}</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {(isNewPlayer && !__DEV__) || !promo ? (
-          <Text style={styles.hint}>{t('home.hint')}</Text>
-        ) : (
-          <TouchableOpacity
-            style={styles.promoCard}
-            onPress={() => Linking.openURL(storeUrlFor(promo))}
-            activeOpacity={0.75}
-            accessibilityRole="link"
-            accessibilityLabel={t('settings.promoA11y', { name: promo.name })}
-          >
-            <Image source={promo.icon} style={styles.promoIcon} />
-            <View style={styles.promoBody}>
-              <Text style={styles.promoLabel} maxFontSizeMultiplier={1.3}>{t('home.promoLabel')}</Text>
-              <Text style={styles.promoName} numberOfLines={1} maxFontSizeMultiplier={1.3}>{promo.name}</Text>
+            <View style={styles.playIconCircle}>
+              <Text style={styles.playIcon} allowFontScaling={false}>▶</Text>
             </View>
-            <View style={styles.promoCta}>
-              <Text style={styles.promoCtaText} maxFontSizeMultiplier={1.2}>{t('settings.play')}</Text>
+            <View style={styles.playLabels}>
+              <Text style={styles.playText} maxFontSizeMultiplier={1.2}>{t('home.playLevel')}</Text>
+              <Text style={styles.playSubtext} maxFontSizeMultiplier={1.2}>⭐ {t('common.levelN', { n: levelsProgress.level })}</Text>
             </View>
           </TouchableOpacity>
-        )}
+        </Animated.View>
       </View>
-      </ScrollView>
+
+      {menuOpen && (
+        <TouchableOpacity style={styles.menuShade} activeOpacity={1} onPress={() => setMenuOpen(false)} accessibilityRole="button" accessibilityLabel={t('modes.closeA11y')} />
+      )}
+
+      <TouchableOpacity
+        style={[styles.menuBtn, { top: insets.top + 4 }]}
+        onPress={() => setMenuOpen(v => !v)}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: menuOpen }}
+        accessibilityLabel={giftReady ? `${t('home.menu')}. ${t('gift.openReadyA11y')}` : t('home.menu')}
+      >
+        <Text style={styles.menuBtnIcon} allowFontScaling={false}>{menuOpen ? '✕' : '☰'}</Text>
+        {giftReady && !menuOpen && <View style={styles.giftDot} />}
+      </TouchableOpacity>
+
+      {menuOpen && (
+        <View style={[styles.menuPanel, { top: insets.top + 56 }]}>
+          {row('🎁', t('gift.open'), () => setGiftVisible(true), giftReady && <View style={styles.rowDot} />)}
+          {row('🎮', t('home.otherModes'), () => setModesOpen(true))}
+          {row('🐾', t('zoo.open'), () => setZooVisible(true),
+            <Text style={styles.menuCount} allowFontScaling={false}>{zooRescued}/{zooTotal}</Text>)}
+          {row('⚡', t('powers.title'), () => setPowersVisible(true))}
+          {row('🏆', t('home.stats'), () => setStatsVisible(true))}
+          {onOpenShop && row('🛒', t('home.shopA11y'), onOpenShop)}
+          {onRemoveAds && row('🚫', t('shop.removeAds'), onRemoveAds)}
+          {row('⚙️', t('home.settings'), () => setSettingsOpen(true))}
+          {__DEV__ && row('🛠️', 'DEV NOTES', () => setNotesOpen(true))}
+        </View>
+      )}
 
       {__DEV__ && (
         <>
-          <TouchableOpacity style={[styles.devNoteBtn, { right: insets.right + 20, bottom: insets.bottom + 28 }]} onPress={() => setNotesOpen(true)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Developer notes">
-            <Text style={styles.devNoteBtnText} allowFontScaling={false}>DEV NOTES</Text>
-          </TouchableOpacity>
           <Modal visible={notesOpen} transparent animationType="fade" onRequestClose={() => setNotesOpen(false)}>
             <View style={styles.modesBackdrop}>
               <View style={[styles.modesSheet, { maxHeight: '85%' }]}>
@@ -426,6 +292,25 @@ export default function HomeScreen({
               </View>
             </TouchableOpacity>
 
+            {promo && (
+              <TouchableOpacity
+                style={styles.promoCard}
+                onPress={() => Linking.openURL(storeUrlFor(promo))}
+                activeOpacity={0.75}
+                accessibilityRole="link"
+                accessibilityLabel={t('settings.promoA11y', { name: promo.name })}
+              >
+                <Image source={promo.icon} style={styles.promoIcon} />
+                <View style={styles.promoBody}>
+                  <Text style={styles.promoLabel} maxFontSizeMultiplier={1.3}>{t('home.promoLabel')}</Text>
+                  <Text style={styles.promoName} numberOfLines={1} maxFontSizeMultiplier={1.3}>{promo.name}</Text>
+                </View>
+                <View style={styles.promoCta}>
+                  <Text style={styles.promoCtaText} maxFontSizeMultiplier={1.2}>{t('settings.play')}</Text>
+                </View>
+              </TouchableOpacity>
+            )}
+
             {(hasLevelsProgress || hasRescueProgress) && (
               <TouchableOpacity
                 onPress={() => { setModesOpen(false); confirmStartOver(); }}
@@ -495,39 +380,23 @@ export default function HomeScreen({
         levelsStars={levelsStars}
         rescueStars={rescueStars}
       />
-    </SafeAreaView>
+    </View>
   );
 }
 
 function createStyles(theme) {
   return StyleSheet.create({
-    safe: {
-      flex: 1,
-      backgroundColor: theme.background,
-    },
-    scrollContent: {
-      flexGrow: 1,
-    },
-    container: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 14,
-      paddingHorizontal: 24,
-      paddingTop: 44,
-      paddingBottom: 16,
-    },
-    topRightRow: {
-      position: 'absolute',
-      top: 12,
-      right: 16,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-    },
-    iconBtn: {
-      padding: 8,
-    },
+    overlay: { ...StyleSheet.absoluteFillObject },
+    menuBtn: { position: 'absolute', left: 8, width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFF8EC', alignItems: 'center', justifyContent: 'center' },
+    menuBtnIcon: { fontSize: 22, lineHeight: 28, color: '#3C2D28' },
+    menuShade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(40, 28, 22, 0.35)' },
+    menuPanel: { position: 'absolute', left: 8, minWidth: 220, maxWidth: '85%', backgroundColor: '#FFF8EC', borderRadius: 18, paddingVertical: 6 },
+    menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46, paddingHorizontal: 16 },
+    menuIcon: { fontSize: 20, lineHeight: 26, width: 28, textAlign: 'center' },
+    menuLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: lineHeightFor(18), color: '#3C2D28' },
+    menuCount: { fontFamily: DISPLAY_FONT, fontSize: 14, lineHeight: lineHeightFor(14), color: '#8A6D1D' },
+    rowDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#D9503F' },
+    bottom: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
     // "A gift is waiting" dot on the 🎁 button.
     giftDot: {
       position: 'absolute',
@@ -540,100 +409,14 @@ function createStyles(theme) {
       borderWidth: 2,
       borderColor: theme.background ?? '#000000',
     },
-    settingsIcon: {
-      width: 26,
-      height: 26,
-      tintColor: theme.textSecondary,
-    },
     // Top-left: the top-right row is already as wide as the title allows.
-    topLeftCorner: {
-      position: 'absolute',
-      top: 16,
-      left: 16,
-    },
     // The zoo's jungle green + gold (same as the Zoo hero card), fixed in
     // both themes so it stands out from the plain icon buttons.
-    zooBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 5,
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 18,
-      backgroundColor: '#1F7A4D',
-      borderWidth: 2,
-      borderColor: '#FFD60A',
-      borderBottomWidth: 4,
-      borderBottomColor: '#C9A400',
-      shadowColor: '#FFD60A',
-      shadowOpacity: 0.45,
-      shadowRadius: 8,
-      shadowOffset: { width: 0, height: 0 },
-      elevation: 4,
-    },
-    zooIcon: {
-      fontSize: 18,
-    },
     zooCount: {
       fontFamily: DISPLAY_FONT,
       fontSize: 17,
       lineHeight: lineHeightFor(17),
       color: '#FFD60A',
-    },
-    statsIcon: {
-      fontSize: 22,
-    },
-    header: {
-      alignItems: 'center',
-      gap: 2,
-    },
-    titleGroup: {
-      alignItems: 'center',
-      gap: 2,
-    },
-    title: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 56,
-      // Ratio-based (see fonts.js) rather than a fixed px value, and RN scales
-      // lineHeight with Dynamic Type - so unlike the old fixed 66px line box,
-      // this can't clip the glyphs at larger text sizes.
-      lineHeight: lineHeightFor(56),
-      color: theme.textPrimary,
-      letterSpacing: 8,
-    },
-    titleAccent: {
-      // Was a fixed #BF5AF2 - failed WCAG AA (2.38:1) against the light-lavender
-      // background. accentPurpleText darkens for light mode, stays full-vibrant
-      // for dark mode where the brand purple already has plenty of contrast.
-      color: theme.accentPurpleText,
-    },
-    tagline: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 17,
-      lineHeight: lineHeightFor(17),
-      color: theme.textSecondary,
-      letterSpacing: 4,
-      marginTop: 4,
-    },
-    hsBox: {
-      flexDirection: 'row',
-      alignItems: 'baseline',
-      gap: 10,
-    },
-    hsLabel: {
-      fontFamily: DISPLAY_FONT,
-      color: theme.textSecondary,
-      fontSize: 16,
-      lineHeight: lineHeightFor(16),
-      letterSpacing: 3,
-    },
-    hsValue: {
-      // Was a fixed #FF9F0A - failed WCAG AA badly (1.39:1) against the
-      // light-lavender background; accentOrange handles the same per-theme split.
-      fontFamily: DISPLAY_FONT,
-      color: theme.accentOrange,
-      fontSize: 30,
-      lineHeight: lineHeightFor(30),
     },
     // Chunky "candy" buttons: a darker lip underneath, a bright rim, and a soft
     // gloss strip across the top. The shadow sits on a wrapper because
@@ -695,10 +478,6 @@ function createStyles(theme) {
       color: '#FFFFFF',
       letterSpacing: 6,
     },
-    playGroup: {
-      alignItems: 'center',
-      gap: 10,
-    },
     playSubtext: {
       fontFamily: DISPLAY_FONT,
       fontSize: 16,
@@ -714,37 +493,6 @@ function createStyles(theme) {
       color: theme.textSecondary,
       letterSpacing: 3,
       textDecorationLine: 'underline',
-    },
-    modeGroup: {
-      alignItems: 'center',
-      gap: 4,
-      marginTop: 16,
-    },
-    freeModeBtn: {
-      backgroundColor: 'transparent',
-      borderWidth: 2,
-      borderColor: theme.accentOrange,
-      paddingHorizontal: 32,
-      paddingVertical: 8,
-      borderRadius: 16,
-    },
-    freeModeText: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 17,
-      lineHeight: lineHeightFor(17),
-      color: theme.accentOrange,
-      letterSpacing: 3,
-      textAlign: 'center',
-    },
-    freeModeBest: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 13,
-      lineHeight: lineHeightFor(13),
-      color: theme.textSecondary,
-      letterSpacing: 2,
-    },
-    secondaryModeBtn: {
-      marginTop: 8,
     },
     promoCard: {
       flexDirection: 'row',
@@ -797,38 +545,6 @@ function createStyles(theme) {
       lineHeight: lineHeightFor(15),
       color: '#0A2E14',
       letterSpacing: 2,
-    },
-    otherModesBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 10,
-      minWidth: 270,
-      paddingHorizontal: 24,
-      paddingVertical: 13,
-      borderRadius: 26,
-      backgroundColor: '#FF9F0A',
-      borderWidth: 2.5,
-      borderColor: 'rgba(255, 255, 255, 0.45)',
-      borderBottomWidth: 6,
-      borderBottomColor: '#B86A00',
-      overflow: 'hidden',
-    },
-    otherModesEmoji: {
-      fontSize: 24,
-    },
-    otherModesText: {
-      fontFamily: DISPLAY_FONT,
-      fontSize: 22,
-      lineHeight: lineHeightFor(22),
-      color: '#3A2100',
-      letterSpacing: 3,
-    },
-    otherModesChevron: {
-      fontSize: 30,
-      lineHeight: 32,
-      color: '#3A2100',
-      marginTop: -3,
     },
     modesBackdrop: {
       flex: 1,
@@ -904,14 +620,10 @@ function createStyles(theme) {
       letterSpacing: 2,
       marginTop: 2,
     },
-    devNoteBtn: { position: 'absolute', right: 10, bottom: 10, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.55)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
+    devNoteBtn: { position: 'absolute', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.55)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
     devNoteBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11, lineHeight: lineHeightFor(11), color: '#FFD60A', letterSpacing: 2 },
     devNoteHead: { fontFamily: DISPLAY_FONT, fontSize: 17, lineHeight: lineHeightFor(17), color: '#FFD60A', letterSpacing: 1, marginBottom: 2 },
     devNoteItem: { fontFamily: DISPLAY_FONT, fontSize: 14, lineHeight: lineHeightFor(14) + 2, color: theme.textPrimary },
-    powersBtn: { marginTop: 12, paddingHorizontal: 22, paddingVertical: 9, borderRadius: 22, backgroundColor: '#7B3FF2', borderWidth: 2, borderColor: 'rgba(255,255,255,0.45)', borderBottomWidth: 4, borderBottomColor: '#4A1FA8' },
-    powersText: { fontFamily: DISPLAY_FONT, fontSize: 17, lineHeight: lineHeightFor(17), color: '#FFFFFF', letterSpacing: 2 },
-    removeAdsBtn: { marginTop: 12, paddingHorizontal: 22, paddingVertical: 9, borderRadius: 22, backgroundColor: '#0A84FF', borderWidth: 2, borderColor: 'rgba(255,255,255,0.45)', borderBottomWidth: 4, borderBottomColor: '#0559B0' },
-    removeAdsText: { fontFamily: DISPLAY_FONT, fontSize: 17, lineHeight: lineHeightFor(17), color: '#FFFFFF', letterSpacing: 2 },
     hint: {
       fontFamily: DISPLAY_FONT,
       color: theme.textSecondary,

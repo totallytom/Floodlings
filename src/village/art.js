@@ -51,17 +51,17 @@ export const SCENE = {
   width: 756,
   height: 1344,
   grass: '#8DA656', // behind and around the picture
-  shopSize: 420,
+  shopSize: 400,
   signWidth: 300,
   shops: {
-    bakery: { x: 262, base: 345, sign: { left: 444, y: 265 } },
+    bakery: { x: 262, base: 375, sign: { left: 444, y: 265 } },
     teahouse: { x: 505, base: 690, sign: { left: 12, y: 605 } },
     dock: { x: 265, base: 1075, sign: { left: 444, y: 955 } },
   },
   decor: [
-    { art: 'tree', x: 700, y: 715, size: 120 },
+    { art: 'tree', x: 645, y: 715, size: 120 },
     { art: 'icon_waterdrop', x: 130, y: 1262, size: 44 },
-    { art: 'icon_waterdrop', x: 705, y: 1200, size: 36 },
+    { art: 'icon_waterdrop', x: 655, y: 1200, size: 36 },
   ],
   // Where each wished-for item stands (centre of its square picture).
   wishes: {

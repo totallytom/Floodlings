@@ -46,6 +46,7 @@ const strings = {
 
   // Home
   'home.stats': 'Stats',
+  'home.menu': 'Menu',
   'home.settings': 'Settings',
   'home.tagline': 'SWAP. MATCH. CASCADE.',
   'home.play': 'PLAY',

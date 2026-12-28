@@ -107,6 +107,6 @@ Stage 1 is the test of the whole idea. If dragging doesn't feel good on your pho
 
 ## Decide before starting
 
-1. **Release timing.** Recommended: release the current village first, without the wishes, and learn whether players visit it. The other choice is to hold the release until the builder is ready.
+1. **Release timing: decided.** Nothing is released until the builder is ready.
 2. **Resident style.** Heads like your current Floodlings (assumed here), or full bodies, which would look better walking but take more art.
 3. **Art.** Hold off on the 18 wish pictures, since this plan replaces them.

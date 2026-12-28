@@ -39,6 +39,7 @@ const strings = {
   'a11y.bestScore': 'Bestwert: {score}',
 
   'home.stats': 'Statistik',
+  'home.menu': 'Menü',
   'home.settings': 'Einstellungen',
   'home.tagline': 'TAUSCHEN. MATCHEN. KETTE!',
   'home.play': 'SPIELEN',

@@ -47,6 +47,7 @@ const strings = {
   'a11y.bestScore': 'Mejor puntuación: {score}',
 
   'home.stats': 'Estadísticas',
+  'home.menu': 'Menú',
   'home.settings': 'Ajustes',
   'home.tagline': 'CAMBIA. COMBINA. ENCADENA.',
   'home.play': 'JUGAR',

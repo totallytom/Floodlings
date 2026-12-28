@@ -41,7 +41,6 @@ export default function App() {
   // a language switch remounts the screens.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
-  const [villageOpen, setVillageOpen] = useState(false);
 
   // Warm the image cache with the animal art at launch, so the first board and
   // the Rescue mission portrait don't wait on it. Matters most in dev builds,
@@ -244,7 +243,8 @@ export default function App() {
             onOpenShop={shopVisible ? () => openShop('map') : null}
           />
         )}
-        {game.screen === 'home' && !mapOpen && villageOpen && (
+        {/* The village is the home screen; the menu is drawn over it. */}
+        {game.screen === 'home' && !mapOpen && (
           <VillageScreen
             village={village.village}
             failed={village.failed}
@@ -284,50 +284,45 @@ export default function App() {
               if (reward) rewards.grant(reward);
               return reward;
             }}
-            onBack={() => setVillageOpen(false)}
-          />
-        )}
-        {game.screen === 'home' && !mapOpen && !villageOpen && (
-          <HomeScreen
-            // Development builds show it from the start, to save playing three levels first.
-            onOpenVillage={village.unlocked || (__DEV__ && village.village) ? () => setVillageOpen(true) : null}
-            villageIsNew={village.village?.opened === false}
-            villageHasEarnings={village.village?.pending >= 1}
-            onOpenMap={() => setMapOpen(true)}
-            onPlayEndless={game.startEndlessGame}
-            onRemoveAds={shopVisible && !purchases.adsRemoved ? () => openShop('remove_ads') : null}
-            endlessBest={game.endlessBest}
-            onOpenShop={shopVisible ? () => openShop('home') : null}
-            highScore={game.highScore}
-            bestLevel={game.bestLevel}
-            onPlay={game.startGame}
-            onRestart={game.restartGame}
-            levelsProgress={game.levelsProgress}
-            levelsStars={game.levelsStars}
-            freeBestScore={game.freeBestScore}
-            onPlayFree={game.startFreeGame}
-            zenBestScore={game.zenBestScore}
-            onPlayZen={game.startZenGame}
-            rescueBestScore={game.rescueBestScore}
-            rescueBestLevel={game.rescueBestLevel}
-            onPlayRescue={game.startRescueGame}
-            onRestartRescue={game.restartRescueGame}
-            rescueProgress={game.rescueProgress}
-            rescueStars={game.rescueStars}
-            soundEnabled={settings.soundEnabled}
-            toggleSound={settings.toggleSound}
-            settingsOpen={settingsOpen}
-            setSettingsOpen={setSettingsOpen}
-            languageChoice={language.choice}
-            onChangeLanguage={language.changeLanguage}
-            zooRescued={game.zoo.rescued}
-            zooTotal={ANIMALS.length}
-            rewards={rewards}
-            adBoost={adBoost}
-            giftAutoShown={giftAutoShown}
-            onGiftAutoShown={() => setGiftAutoShown(true)}
-            reminders={reminders}
-            featuredAnimal={featuredAnimal}
+            menu={
+              <HomeScreen
+                onOpenMap={() => setMapOpen(true)}
+                onPlayEndless={game.startEndlessGame}
+                onRemoveAds={shopVisible && !purchases.adsRemoved ? () => openShop('remove_ads') : null}
+                endlessBest={game.endlessBest}
+                onOpenShop={shopVisible ? () => openShop('home') : null}
+                highScore={game.highScore}
+                bestLevel={game.bestLevel}
+                onPlay={game.startGame}
+                onRestart={game.restartGame}
+                levelsProgress={game.levelsProgress}
+                levelsStars={game.levelsStars}
+                freeBestScore={game.freeBestScore}
+                onPlayFree={game.startFreeGame}
+                zenBestScore={game.zenBestScore}
+                onPlayZen={game.startZenGame}
+                rescueBestScore={game.rescueBestScore}
+                rescueBestLevel={game.rescueBestLevel}
+                onPlayRescue={game.startRescueGame}
+                onRestartRescue={game.restartRescueGame}
+                rescueProgress={game.rescueProgress}
+                rescueStars={game.rescueStars}
+                soundEnabled={settings.soundEnabled}
+                toggleSound={settings.toggleSound}
+                settingsOpen={settingsOpen}
+                setSettingsOpen={setSettingsOpen}
+                languageChoice={language.choice}
+                onChangeLanguage={language.changeLanguage}
+                zooRescued={game.zoo.rescued}
+                zooTotal={ANIMALS.length}
+                rewards={rewards}
+                adBoost={adBoost}
+                giftAutoShown={giftAutoShown}
+                onGiftAutoShown={() => setGiftAutoShown(true)}
+                reminders={reminders}
+                featuredAnimal={featuredAnimal}
+              />
+            }
           />
         )}
         {game.screen === 'game' && (

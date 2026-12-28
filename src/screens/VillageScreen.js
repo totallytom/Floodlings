@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, BackHandler, View, Text, Image, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { AccessibilityInfo, BackHandler, View, Text, Image, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { VILLAGE } from '../village/config';
 import { accrue, boostLeftMs, floodlingAt, incomePerMinute, nextPurchase, shopArtName, shopIncome, waitingWishes } from '../village/logic';
@@ -33,7 +33,7 @@ function rewardText(reward) {
     .join(' ');
 }
 
-function Shop({ styles, shop, index, scale, village, canBuy, onBuy, onStaff }) {
+function Shop({ styles, shop, index, scale, fit, village, canBuy, onBuy, onStaff }) {
   const level = village.shops[shop.id].level;
   const art = shopArtName(shop.id, level);
   const name = t(`village.shop.${shop.id}`);
@@ -48,6 +48,7 @@ function Shop({ styles, shop, index, scale, village, canBuy, onBuy, onStaff }) {
   const size = SCENE.shopSize * scale;
   // The pictures keep some empty room below the building.
   const place = { left: spot.x * scale - size / 2, top: spot.base * scale - size * 0.86, width: size, height: size };
+  const signWidth = Math.min(SCENE.signWidth * scale, 168);
 
   return (
     <>
@@ -72,7 +73,7 @@ function Shop({ styles, shop, index, scale, village, canBuy, onBuy, onStaff }) {
       </View>
       {/* Centred on its spot whatever its height, which varies with language. */}
       <View
-        style={[styles.signArea, { left: spot.sign.left * scale, top: spot.sign.y * scale - 90, width: SCENE.signWidth * scale }]}
+        style={[styles.signArea, { left: fit(spot.sign.left * scale, signWidth), top: spot.sign.y * scale - 90, width: signWidth }]}
         pointerEvents="box-none"
       >
       <View style={styles.sign}>
@@ -106,7 +107,7 @@ function Shop({ styles, shop, index, scale, village, canBuy, onBuy, onStaff }) {
 }
 
 // A wish on its spot: the villager while it's waiting, the item once granted.
-function WishSpot({ styles, id, scale, built, waiting, onOpen }) {
+function WishSpot({ styles, id, scale, fit, built, waiting, onOpen }) {
   if (!built && !waiting) return null;
   const spot = SCENE.wishes[id];
   const size = spot.size * scale;
@@ -115,7 +116,7 @@ function WishSpot({ styles, id, scale, built, waiting, onOpen }) {
   const touch = Math.max(44, size);
   return (
     <TouchableOpacity
-      style={[styles.spot, styles.wishSpot, { left: spot.x * scale - touch / 2, top: spot.y * scale - touch / 2, width: touch, height: touch }]}
+      style={[styles.spot, styles.wishSpot, { left: fit(spot.x * scale - touch / 2, touch), top: spot.y * scale - touch / 2, width: touch, height: touch }]}
       onPress={() => onOpen(id)}
       accessibilityRole="button"
       accessibilityLabel={t(built ? 'village.builtA11y' : 'village.wishA11y', { name })}
@@ -135,11 +136,19 @@ function WishSpot({ styles, id, scale, built, waiting, onOpen }) {
   );
 }
 
-export default function VillageScreen({ village, failed, onBack, onShown, onCollect, onBuy, canBuy, onAssign, onClaim, onDevGrant, onDevNextDay, onGrantWish, onRestyle, adReady = false, onDoubleAd, onBoostAd }) {
+export default function VillageScreen({ village, failed, menu, onShown, onCollect, onBuy, canBuy, onAssign, onClaim, onDevGrant, onDevNextDay, onGrantWish, onRestyle, adReady = false, onDoubleAd, onBoostAd }) {
   const styles = useMemo(createStyles, []);
 
-  const { width } = useWindowDimensions();
-  const scale = width / SCENE.width;
+  // The map covers the whole screen, cropping whichever side overflows. `fit`
+  // keeps signs and wishes on screen when their spot is near a cropped edge.
+  const win = useWindowDimensions();
+  const [area, setArea] = useState(null);
+  const { width, height } = area ?? win;
+  const insets = useSafeAreaInsets();
+  const scale = Math.max(width / SCENE.width, height / SCENE.height);
+  const map = { width: SCENE.width * scale, height: SCENE.height * scale };
+  const offset = { left: (width - map.width) / 2, top: (height - map.height) / 2 };
+  const fit = (x, w) => Math.min(Math.max(x, 6 - offset.left), width - w - 6 - offset.left);
 
   const loaded = !!village;
   useEffect(() => {
@@ -226,99 +235,94 @@ export default function VillageScreen({ village, failed, onBack, onShown, onColl
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
-  // Android's back button leaves the village rather than the app.
+  // Android's back button closes an open panel; otherwise it leaves the app.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (wishing) setWishing(null); else if (staffing) setStaffing(null); else onBack();
+      if (wishing) setWishing(null); else if (staffing) setStaffing(null); else return false;
       return true;
     });
     return () => sub.remove();
-  }, [onBack, staffing, wishing]);
+  }, [staffing, wishing]);
 
   const waiting = village ? waitingWishes(village).map(w => w.id) : [];
 
   return (
-    <View style={styles.background}>
-      <SafeAreaView style={styles.safe}>
-        <View style={styles.topBar}>
-          <TouchableOpacity style={styles.backBtn} onPress={onBack} accessibilityRole="button" accessibilityLabel={t('map.back')}>
-            <Text style={styles.backText} allowFontScaling={false}>‹</Text>
-          </TouchableOpacity>
-          <View style={styles.counters}>
-            {village && (
-              <>
-                <Counter styles={styles} icon={ART.icon_leaf} value={village.leaves} label={t('village.leavesA11y', { n: village.leaves })} />
-                <Counter styles={styles} icon={ART.icon_coin} value={coins} label={t('village.coinsA11y', { n: coins })} />
-              </>
-            )}
-          </View>
-        </View>
+    <View style={styles.background} onLayout={(e) => setArea(e.nativeEvent.layout)}>
+      <View style={[styles.spot, offset, map]} pointerEvents="box-none">
+        <Image source={ART.village_bg} style={map} />
+        <Shimmer scale={scale} />
+        {SCENE.decor.map(({ art, x, y, size }) => (
+          <Image
+            key={`${art}-${x}`}
+            source={ART[art]}
+            style={[styles.spot, { left: (x - size / 2) * scale, top: (y - size / 2) * scale, width: size * scale, height: size * scale }]}
+            resizeMode="contain"
+          />
+        ))}
+        {village && VILLAGE.shops.map((shop, index) => (
+          <Shop key={shop.id} styles={styles} shop={shop} index={index} scale={scale} fit={fit} village={shown} canBuy={canBuy} onBuy={buy} onStaff={setStaffing} />
+        ))}
+        {village && VILLAGE.wishes.list.map(({ id }) => (
+          <WishSpot key={id} styles={styles} id={id} scale={scale} fit={fit} built={village.wishes.built[id]} waiting={waiting.includes(id)} onOpen={setWishing} />
+        ))}
+      </View>
 
-        <ScrollView contentContainerStyle={styles.content} bounces={false}>
+      <View style={[styles.counters, { top: insets.top + 8 }]} pointerEvents="none">
+        {village && (
+          <>
+            <Counter styles={styles} icon={ART.icon_leaf} value={village.leaves} label={t('village.leavesA11y', { n: village.leaves })} />
+            <Counter styles={styles} icon={ART.icon_coin} value={coins} label={t('village.coinsA11y', { n: coins })} />
+          </>
+        )}
+      </View>
+
+      {/* Sits just above the Play button. */}
+      <View style={[styles.footer, { bottom: insets.bottom + 108 }]} pointerEvents="box-none">
+        {(failed || (village && !VILLAGE.shops.some(shop => village.shops[shop.id].level > 0))) && (
           <View style={styles.heading}>
-            <Text style={styles.title} accessibilityRole="header">{t('village.title')}</Text>
             <Text style={styles.story}>{failed ? t('village.loadError') : t('village.story')}</Text>
           </View>
-
-          {canBoost && (
-            <TouchableOpacity style={styles.boostBtn} onPress={onBoostAd} accessibilityRole="button">
-              <Text style={styles.buyText}>📺 {t('village.boostOffer', { multiplier: VILLAGE.incomeBoost.multiplier, minutes: VILLAGE.incomeBoost.minutes })}</Text>
-            </TouchableOpacity>
-          )}
-          {boostLeft > 0 && (
-            <View style={styles.boostOn} accessible>
-              <Text style={styles.buyText}>✨ {t('village.boostActive', { multiplier: VILLAGE.incomeBoost.multiplier, time: clock(boostLeft) })}</Text>
-            </View>
-          )}
-
-          <View style={{ width, height: SCENE.height * scale }}>
-            <Image source={ART.village_bg} style={{ width, height: SCENE.height * scale }} />
-            <Shimmer scale={scale} />
-            {SCENE.decor.map(({ art, x, y, size }) => (
-              <Image
-                key={`${art}-${x}`}
-                source={ART[art]}
-                style={[styles.spot, { left: (x - size / 2) * scale, top: (y - size / 2) * scale, width: size * scale, height: size * scale }]}
-                resizeMode="contain"
-              />
-            ))}
-            {village && VILLAGE.shops.map((shop, index) => (
-              <Shop key={shop.id} styles={styles} shop={shop} index={index} scale={scale} village={shown} canBuy={canBuy} onBuy={buy} onStaff={setStaffing} />
-            ))}
-            {village && VILLAGE.wishes.list.map(({ id }) => (
-              <WishSpot key={id} styles={styles} id={id} scale={scale} built={village.wishes.built[id]} waiting={waiting.includes(id)} onOpen={setWishing} />
-            ))}
-          </View>
-
-          {__DEV__ && village && (
-            <TouchableOpacity style={styles.devBtn} onPress={onDevGrant} accessibilityRole="button">
-              <Text style={styles.devText}>DEV: +100 leaves, +1000 coins</Text>
-            </TouchableOpacity>
-          )}
-          {__DEV__ && village && (
-            <TouchableOpacity style={styles.devBtn} onPress={onDevNextDay} accessibilityRole="button">
-              <Text style={styles.devText}>DEV: next day's villager</Text>
-            </TouchableOpacity>
-          )}
-
-        </ScrollView>
-
-        {staffing && village && (
-          <FloodlingPicker village={village} shopId={staffing} onAssign={assign} onClose={() => setStaffing(null)} />
         )}
-
-        {wishing && village && (
-          <WishPanel village={village} wishId={wishing} canReward={canBuy} onGrant={grantWish} onRestyle={restyle} onClose={() => setWishing(null)} />
+        {canBoost && (
+          <TouchableOpacity style={styles.boostBtn} onPress={onBoostAd} accessibilityRole="button">
+            <Text style={styles.buyText}>📺 {t('village.boostOffer', { multiplier: VILLAGE.incomeBoost.multiplier, minutes: VILLAGE.incomeBoost.minutes })}</Text>
+          </TouchableOpacity>
         )}
-
-        {village?.pending >= 1 && <WelcomeBack amount={village.pending} onCollect={claim} canDouble={adReady} onDouble={onDoubleAd} />}
-
-        {notice && (
-          <View style={styles.notice} pointerEvents="none">
-            <Text style={styles.noticeText}>🎁 {notice}</Text>
+        {boostLeft > 0 && (
+          <View style={styles.boostOn} accessible>
+            <Text style={styles.buyText}>✨ {t('village.boostActive', { multiplier: VILLAGE.incomeBoost.multiplier, time: clock(boostLeft) })}</Text>
           </View>
         )}
-      </SafeAreaView>
+      </View>
+
+      {__DEV__ && village && (
+        <View style={[styles.devColumn, { top: insets.top + 56 }]} pointerEvents="box-none">
+          <TouchableOpacity style={styles.devBtn} onPress={onDevGrant} accessibilityRole="button" accessibilityLabel="DEV: +100 leaves, +1000 coins">
+            <Text style={styles.devText}>+$</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.devBtn} onPress={onDevNextDay} accessibilityRole="button" accessibilityLabel="DEV: next day's villager">
+            <Text style={styles.devText}>+day</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {menu}
+
+      {staffing && village && (
+        <FloodlingPicker village={village} shopId={staffing} onAssign={assign} onClose={() => setStaffing(null)} />
+      )}
+
+      {wishing && village && (
+        <WishPanel village={village} wishId={wishing} canReward={canBuy} onGrant={grantWish} onRestyle={restyle} onClose={() => setWishing(null)} />
+      )}
+
+      {village?.pending >= 1 && <WelcomeBack amount={village.pending} onCollect={claim} canDouble={adReady} onDouble={onDoubleAd} />}
+
+      {notice && (
+        <View style={[styles.notice, { top: insets.top + 64 }]} pointerEvents="none">
+          <Text style={styles.noticeText}>🎁 {notice}</Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -328,18 +332,14 @@ function createStyles() {
   const ink = '#3C2D28';
   const paper = '#FFF8EC';
   return StyleSheet.create({
-    background: { flex: 1, backgroundColor: SCENE.grass },
-    safe: { flex: 1 },
-    topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 8 },
-    backBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: paper, alignItems: 'center', justifyContent: 'center' },
-    backText: { fontSize: 30, lineHeight: 34, color: ink },
-    counters: { flexDirection: 'row', gap: 8 },
+    background: { flex: 1, backgroundColor: SCENE.grass, overflow: 'hidden' },
+    // Top right, leaving the corner opposite for the menu button.
+    counters: { position: 'absolute', right: 8, flexDirection: 'row', gap: 6 },
     counter: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: paper, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 6 },
     counterIcon: { width: 22, height: 22 },
     counterValue: { fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: lineHeightFor(18), color: ink },
-    content: { gap: 8, paddingBottom: 8 },
+    footer: { position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: 6 },
     heading: { alignSelf: 'center', backgroundColor: paper, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 6, marginHorizontal: 16 },
-    title: { fontFamily: DISPLAY_FONT, fontSize: 26, lineHeight: lineHeightFor(26), color: ink, textAlign: 'center' },
     story: { fontFamily: DISPLAY_FONT, fontSize: 14, lineHeight: lineHeightFor(14), color: ink, textAlign: 'center' },
     spot: { position: 'absolute' },
     wishSpot: { alignItems: 'center', justifyContent: 'center' },
@@ -349,7 +349,7 @@ function createStyles() {
     bang: { position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 10, backgroundColor: '#D9503F', alignItems: 'center', justifyContent: 'center' },
     bangText: { fontSize: 14, lineHeight: 18, fontWeight: 'bold', color: '#FFFFFF' },
     signArea: { position: 'absolute', height: 180, justifyContent: 'center', alignItems: 'center' },
-    sign: { backgroundColor: paper, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4, alignItems: 'center', maxWidth: '100%' },
+    sign: { backgroundColor: paper, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4, alignItems: 'center', alignSelf: 'stretch' },
     shopName: { fontFamily: DISPLAY_FONT, fontSize: 17, lineHeight: lineHeightFor(17), color: ink },
     signText: { alignItems: 'center' },
     boostBtn: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 16, backgroundColor: '#FFD36B', marginHorizontal: 16 },
@@ -360,9 +360,10 @@ function createStyles() {
     buyBtn: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 44, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: '#FFD36B', marginTop: 4 },
     buyBtnOff: { opacity: 0.45 },
     buyText: { fontFamily: DISPLAY_FONT, fontSize: 15, lineHeight: lineHeightFor(15), color: ink },
-    devBtn: { alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: '#3C2D28' },
+    devColumn: { position: 'absolute', left: 8, gap: 6 },
+    devBtn: { width: 44, alignItems: 'center', paddingVertical: 8, borderRadius: 8, backgroundColor: '#3C2D28' },
     devText: { fontSize: 12, color: paper },
-    notice: { position: 'absolute', top: 72, alignSelf: 'center', backgroundColor: '#FFD36B', borderWidth: 2, borderColor: ink, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 8 },
+    notice: { position: 'absolute', alignSelf: 'center', backgroundColor: '#FFD36B', borderWidth: 2, borderColor: ink, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 8 },
     noticeText: { fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: lineHeightFor(18), color: ink },
     statusIcon: { width: 16, height: 16 },
     shopStatus: { fontFamily: DISPLAY_FONT, fontSize: 14, lineHeight: lineHeightFor(14), color: ink },

@@ -47,6 +47,7 @@ const strings = {
   'a11y.bestScore': 'Melhor pontuação: {score}',
 
   'home.stats': 'Estatísticas',
+  'home.menu': 'Menu',
   'home.settings': 'Configurações',
   'home.tagline': 'TROQUE. COMBINE. ENCADEIE.',
   'home.play': 'JOGAR',
