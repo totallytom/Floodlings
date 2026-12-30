@@ -1,9 +1,11 @@
+import Icon from '../Icon';
 import React, { useMemo } from 'react';
 import { ScrollView, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import Sheet from './Sheet';
 import { VILLAGE } from '../../village/config';
 import { accountLevel, activeGoals, nextMission, totalXp, xpFor } from '../../village/account';
 import { ANIMALS } from '../../animals';
+import Avatar, { avatarChoices, avatarSource } from './Avatar';
 import { ART } from '../../village/art';
 import { t } from '../../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
@@ -19,7 +21,7 @@ const GATES = [['city', VILLAGE.cityLevels], ['library', VILLAGE.libraryLevels]]
   .sort((a, b) => a.at - b.at);
 
 // The account level, the goals on offer and what levels open.
-export default function AccountPanel({ village, rescued, onClaim, onOpenMission, onPlayMission, onClose }) {
+export default function AccountPanel({ village, rescued, onPickAvatar, onClaim, onOpenMission, onPlayMission, onClose }) {
   const styles = useMemo(createStyles, []);
   const level = accountLevel(village);
   const top = level >= VILLAGE.account.maxLevel;
@@ -36,6 +38,23 @@ export default function AccountPanel({ village, rescued, onClaim, onOpenMission,
       </View>
       <Text style={styles.note}>{top ? t('village.account.max') : t('village.account.xp', { n: have, max: need })}</Text>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+        {avatarChoices(village, rescued).length > 0 && (
+          <>
+            <Text style={styles.heading} accessibilityRole="header">{t('village.avatar.title')}</Text>
+            <ScrollView horizontal contentContainerStyle={styles.avatars} showsHorizontalScrollIndicator={false}>
+              {avatarChoices(village, rescued).map(({ id, source }, i) => {
+                const chosen = source === avatarSource(village, rescued);
+                const name = id === VILLAGE.special.id ? VILLAGE.special.name : t('animal.name', { type: i });
+                return (
+                  <TouchableOpacity key={id} style={[styles.pick, chosen && styles.picked]} onPress={() => onPickAvatar?.(id)}
+                    accessibilityRole="button" accessibilityState={{ selected: chosen }} accessibilityLabel={t('village.avatar.pick', { name })}>
+                    <Avatar source={source} size={52} />
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </>
+        )}
         <Text style={styles.heading} accessibilityRole="header">{t('village.mission.title')}</Text>
         {!mission && <Text style={styles.note}>{t('village.mission.done')}</Text>}
         {mission && (
@@ -44,19 +63,26 @@ export default function AccountPanel({ village, rescued, onClaim, onOpenMission,
             <Text style={styles.name}>{t('village.mission.rescue', { n: mission.target })}</Text>
             {!!mission.blasts && <Text style={styles.sub}>💥 {t('mission.blasts')}: {mission.blasts}</Text>}
             {mission.noBucket && <Text style={styles.sub}>🚫 {t('mission.noBucket')}</Text>}
-            {!!mission.rise && <Text style={styles.sub}>⏩ {t('mission.fast')}</Text>}
+            {!!mission.rise && <Text style={styles.sub}><Icon name="fast" size={15} /> {t('mission.fast')}</Text>}
             {!mission.open && (
               <View style={styles.costs}>
                 {mission.items.map(item => (
                   <View key={item.id} style={styles.cost} accessible accessibilityLabel={`${t(`village.item.${item.id}`)}: ${item.have}/${item.need}`}>
                     <Image source={ART[`item_${item.id}`]} style={styles.item} />
+                    <Text style={styles.itemName} numberOfLines={2}>{t(`village.item.${item.id}`)}</Text>
                     <Text style={[styles.sub, item.have < item.need && styles.short]}>{Math.min(item.have, item.need)}/{item.need}</Text>
                   </View>
                 ))}
               </View>
             )}
-            {mission.needBakers && <Text style={styles.sub}>🔒 {t('village.mission.needBakers')}</Text>}
-            {mission.needLevel && !mission.open && <Text style={styles.sub}>🔒 {t('village.account.needs', { n: mission.level })}</Text>}
+            {!mission.open && mission.items.some(item => item.have < item.need) && (
+              <Text style={styles.how}><Icon name="baked" /> {t(village.shops.bakery.level > 0 ? 'village.mission.howBake' : 'village.mission.howBuild')}</Text>
+            )}
+            {mission.needBakers && <Text style={styles.sub}><Icon name="lock" size={16} /> {t('village.mission.needBakers')}</Text>}
+            {!mission.open && mission.needShops.map(id => (
+              <Text key={id} style={styles.sub}><Icon name="lock" size={16} /> {t('village.mission.needShop', { name: t(`village.shop.${id}`) })}</Text>
+            ))}
+            {mission.needLevel && !mission.open && <Text style={styles.sub}><Icon name="lock" size={16} /> {t('village.account.needs', { n: mission.level })}</Text>}
             <TouchableOpacity
               style={[styles.button, !mission.open && !mission.ready && styles.off]}
               onPress={() => (mission.open ? onPlayMission(mission.animal) : onOpenMission())}
@@ -89,7 +115,7 @@ export default function AccountPanel({ village, rescued, onClaim, onOpenMission,
         <Text style={styles.heading} accessibilityRole="header">{t('village.account.unlocks')}</Text>
         {GATES.map(gate => (
           <Text key={gate.what + gate.n} style={styles.sub}>
-            {level >= gate.at ? '✓' : '🔒'} {t('common.levelN', { n: gate.at })}: {t(`village.account.${gate.what}Gate`, { n: gate.n })}
+            <Icon name={level >= gate.at ? 'done' : 'lock'} size={16} /> {t('common.levelN', { n: gate.at })}: {t(`village.account.${gate.what}Gate`, { n: gate.n })}
           </Text>
         ))}
         <Text style={styles.note}>{t('village.account.how')}</Text>
@@ -121,9 +147,14 @@ function createStyles() {
     buttonText: { ...name, color: '#FFFFFF' },
     mission: { alignItems: 'center', gap: 6, padding: 10, borderRadius: 14, borderWidth: 2, borderColor: timber, backgroundColor: '#F7E6CC' },
     animal: { width: 80, height: 80 },
+    avatars: { gap: 6 },
+    pick: { padding: 3, borderRadius: 32, borderWidth: 3, borderColor: 'transparent' },
+    picked: { borderColor: '#4F7A2E' },
     shadow: { tintColor: '#3C2D28' },
     costs: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10 },
-    cost: { alignItems: 'center' },
+    cost: { alignItems: 'center', width: 84 },
+    itemName: { ...name, fontSize: 12, lineHeight: lineHeightFor(12), textAlign: 'center' },
+    how: { ...name, fontSize: 14, lineHeight: lineHeightFor(14), textAlign: 'center', alignSelf: 'stretch', padding: 8, borderRadius: 10, overflow: 'hidden', backgroundColor: '#FFE7A8' },
     item: { width: 36, height: 36 },
     short: { color: '#A3301E' },
     off: { opacity: 0.45 },

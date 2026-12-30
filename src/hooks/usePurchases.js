@@ -25,6 +25,8 @@ const CONFIGURED = !!(Purchases && API_KEY);
 const NO_ADS_ENTITLEMENT = 'no_ads';
 const ADS_REMOVED_KEY = 'cf_ads_removed';
 const STARTER_KEY = 'cf_starter_bought';
+// A leaf purchase that hasn't reached the village yet: { order, id, before }.
+const LEAF_ORDER_KEY = 'cf_leaf_order';
 // JSON list of owned decoration pack product ids, so they work offline.
 const PACKS_KEY = 'cf_packs';
 
@@ -40,7 +42,15 @@ export const PRODUCTS = {
   // Village decorations (VILLAGE.packs). Non-consumable: owning it is all that
   // matters, so a restore brings it back.
   winter_pack_v1: { kind: 'pack' },
+  // Leaves for the village. Consumables: bought as often as the player likes.
+  leaves_500: { kind: 'leaves', leaves: 500 },
+  leaves_1500: { kind: 'leaves', leaves: 1500 },
+  leaves_4000: { kind: 'leaves', leaves: 4000, best: true },
 };
+export const LEAF_PACKS = Object.entries(PRODUCTS).filter(([, p]) => p.kind === 'leaves').map(([id, p]) => ({ id, ...p }));
+
+// How many times the store says this account has bought a product.
+const timesBought = (info, id) => (info?.nonSubscriptionTransactions ?? []).filter(tx => tx.productIdentifier === id).length;
 export const PRODUCT_IDS = Object.keys(PRODUCTS);
 
 function hasNoAds(info) {
@@ -49,7 +59,9 @@ function hasNoAds(info) {
   return (info.nonSubscriptionTransactions ?? []).some(tx => tx.productIdentifier === 'remove_ads_v2');
 }
 
-export function usePurchases({ grant }) {
+// `creditLeaves(order, n)` adds bought leaves to the village once per order, and
+// says false if the village can't take them yet.
+export function usePurchases({ grant, creditLeaves }) {
   const [available, setAvailable] = useState(false);
   // Cached so ads stay off in the first seconds of an offline launch.
   const [adsRemoved, setAdsRemoved] = useState(false);
@@ -60,6 +72,24 @@ export function usePurchases({ grant }) {
   const [loading, setLoading] = useState(false);
   const grantRef = useRef(grant);
   grantRef.current = grant;
+  const creditRef = useRef(creditLeaves);
+  creditRef.current = creditLeaves;
+
+  // The order is forgotten only once the village has the leaves.
+  const settle = useCallback((order) => {
+    if (creditRef.current?.(order.order, PRODUCTS[order.id].leaves)) AsyncStorage.removeItem(LEAF_ORDER_KEY).catch(() => {});
+  }, []);
+
+  // A purchase that went through without the leaves arriving (the app closed, or
+  // a parent approved it later) is credited when the store reports it.
+  const recover = useCallback(async (known) => {
+    try {
+      const order = JSON.parse(await AsyncStorage.getItem(LEAF_ORDER_KEY));
+      if (!order || !PRODUCTS[order.id] || !Purchases || !API_KEY) return;
+      const info = known ?? await Purchases.getCustomerInfo();
+      if (timesBought(info, order.id) > order.before) settle(order);
+    } catch (e) {}
+  }, [settle]);
 
   // Only ever adds: an offline or partial answer must not take a pack away.
   const ownedRef = useRef([]);
@@ -80,7 +110,8 @@ export function usePurchases({ grant }) {
     const removed = hasNoAds(info);
     setAdsRemoved(removed);
     AsyncStorage.setItem(ADS_REMOVED_KEY, removed ? '1' : '0');
-  }, [ownPacks]);
+    recover(info);
+  }, [ownPacks, recover]);
 
   // Fetches the store products. Runs at launch and again whenever the shop is
   // opened with nothing loaded (offline launch, slow store), so a failed first
@@ -131,12 +162,24 @@ export function usePurchases({ grant }) {
       ownPacks([id], false);
       return 'ok';
     }
+    // Likewise leaves: free in a development build until the store sells them.
+    if (__DEV__ && !product && def?.kind === 'leaves') {
+      return creditRef.current?.(`dev@${Date.now()}`, def.leaves) ? 'ok' : 'error';
+    }
     if (!Purchases || !product || !def || busy) return 'error';
     setBusy(true);
+    let order = null;
     try {
+      if (def.kind === 'leaves') {
+        // Written down before paying, so the leaves can't be lost on the way.
+        const before = timesBought(await Purchases.getCustomerInfo(), id);
+        order = { order: `${id}@${Date.now()}`, id, before };
+        await AsyncStorage.setItem(LEAF_ORDER_KEY, JSON.stringify(order));
+      }
       const { customerInfo } = await Purchases.purchaseStoreProduct(product);
       track.purchase(id);
-      if (def.kind === 'noads') applyInfo(customerInfo);
+      if (def.kind === 'leaves') settle(order);
+      else if (def.kind === 'noads') applyInfo(customerInfo);
       else if (def.kind === 'pack') ownPacks([id]);
       else grantRef.current(def.items);
       if (def.once) {
@@ -145,11 +188,13 @@ export function usePurchases({ grant }) {
       }
       return 'ok';
     } catch (e) {
+      // Other failures keep the order: the payment may still come through.
+      if (order && e?.userCancelled) AsyncStorage.removeItem(LEAF_ORDER_KEY).catch(() => {});
       return e?.userCancelled ? 'cancelled' : 'error';
     } finally {
       setBusy(false);
     }
-  }, [products, busy, applyInfo, ownPacks]);
+  }, [products, busy, applyInfo, ownPacks, settle]);
 
   // Required by Apple: lets a player re-claim remove_ads_v2 on a new device.
   const restore = useCallback(async () => {
@@ -165,5 +210,5 @@ export function usePurchases({ grant }) {
     }
   }, [busy, applyInfo]);
 
-  return { configured: CONFIGURED, available, loading, adsRemoved, starterBought, packs, products, busy, buy, restore, reload };
+  return { configured: CONFIGURED, available, loading, adsRemoved, starterBought, packs, products, busy, buy, restore, reload, recover };
 }

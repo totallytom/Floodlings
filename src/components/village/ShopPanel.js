@@ -1,18 +1,29 @@
+import Icon from '../Icon';
+import Brewing from './Brewing';
+import Voyage from './Voyage';
+import Workshop from './Workshop';
+import { bakeSpeed } from '../../village/workshops';
 import React, { useMemo } from 'react';
 import { Text, Image, View, TouchableOpacity, StyleSheet } from 'react-native';
 import Sheet from './Sheet';
-import { jobSlots, nextPurchase, shopArtName, shopIncome, workersAt } from '../../village/logic';
+import { jobSlots, nextPurchase, shopArtName, shopRate, workersAt, shopType, isWorkshop } from '../../village/logic';
 import { workerArt, workerName } from './names';
+import { shopSpeed } from '../../village/work';
 import { readyCount } from '../../village/baking';
 import { ART } from '../../village/art';
 import { t } from '../../i18n';
+import { shopName } from './shopName';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
 // One shop: what it earns, who works there, and unlocking or upgrading it.
-export default function ShopPanel({ village, shopId, canBuy, onBuy, onStaff, onBake, onClose }) {
+export default function ShopPanel({ village, shopId, canBuy, onBuy, onStaff, onBake, onBrew, onTakeBrew, canSkip, onSail, onTakeVoyage, onSkipVoyage, onCollectPlanks, onSellFood, onTakeLessons, onPickStudent, onClose }) {
   const styles = useMemo(createStyles, []);
-  const level = village.shops[shopId].level;
-  const name = t(`village.shop.${shopId}`);
+  const level = village.shops[shopId]?.level ?? 0;
+  const workshop = isWorkshop(shopId);
+  // The Garden speeds up baking too, and each dock has its own workers.
+  const type = shopType(shopId);
+  const speed = type === 'bakery' ? bakeSpeed(village) : shopSpeed(village, type === 'dock' ? shopId : type);
+  const name = shopName(shopId);
   const next = nextPurchase(village, shopId);
   const workers = workersAt(village, shopId);
   // A level that gives boosters waits until the inventory has loaded.
@@ -24,16 +35,23 @@ export default function ShopPanel({ village, shopId, canBuy, onBuy, onStaff, onB
       <Text style={styles.title} accessibilityRole="header">{name}</Text>
       {level > 0 && (
         <Text style={styles.body}>
-          {t('common.levelN', { n: level })} · {t('village.perMin', { n: shopIncome(shopId, level, workers.length).toLocaleString() })}
+          {t('common.levelN', { n: level })}{!workshop && ` · ${t('village.perMin', { n: shopRate(village, shopId).toLocaleString() })}`}
         </Text>
       )}
-      {shopId === 'bakery' && level > 0 && (
+      {workshop && <Text style={styles.body}>{t(`village.shops.perk.${shopId}`)}</Text>}
+      {level > 0 && !workshop && speed > 0 && (
+        <Text style={styles.body}>{t('village.work.shop', { n: Math.round(speed * 100) })}</Text>
+      )}
+      {level > 0 && workshop && <Workshop village={village} shopId={shopId} onCollectPlanks={onCollectPlanks} onSellFood={onSellFood} onTakeLessons={onTakeLessons} onPickStudent={onPickStudent} />}
+      {shopType(shopId) === 'bakery' && level > 0 && (
         <TouchableOpacity style={styles.bake} onPress={onBake} accessibilityRole="button">
-          <Text style={styles.bakeText}>🧁 {t('village.bake.button')}</Text>
-          {readyCount(village, Date.now()) > 0 && <Text style={styles.bakeText}>✓ {readyCount(village, Date.now())}</Text>}
+          <Text style={styles.bakeText}><Icon name="baked" size={24} /> {t('village.bake.button')}</Text>
+          {readyCount(village, Date.now()) > 0 && <Text style={styles.bakeText}><Icon name="done" size={22} /> {readyCount(village, Date.now())}</Text>}
         </TouchableOpacity>
       )}
-      {next?.locked && <Text style={styles.body}>🔒 {t('village.account.needs', { n: next.needs })}</Text>}
+      {shopType(shopId) === 'teahouse' && level > 0 && <Brewing village={village} onBrew={onBrew} onCollect={onTakeBrew} />}
+      {shopType(shopId) === 'dock' && level > 0 && <Voyage village={village} dockId={shopId} canSkip={canSkip} onSend={onSail} onCollect={onTakeVoyage} onSkip={onSkipVoyage} />}
+      {next?.locked && <Text style={styles.body}><Icon name="lock" size={16} /> {t('village.account.needs', { n: next.needs })}</Text>}
       {next ? (
         <TouchableOpacity
           style={[styles.button, !enabled && styles.buttonOff]}
@@ -48,7 +66,7 @@ export default function ShopPanel({ village, shopId, canBuy, onBuy, onStaff, onB
           <Text style={styles.name}>{next.unlock ? t('village.unlock') : t('village.upgrade')}</Text>
           <Image source={next.unlock ? ART.icon_leaf : ART.icon_coin} style={styles.icon} />
           <Text style={styles.name}>{next.cost.toLocaleString()}</Text>
-          {next.reward && <Text style={styles.name} allowFontScaling={false}>🎁</Text>}
+          {next.reward && <Text style={styles.name} allowFontScaling={false}><Icon name="gift" size={22} /></Text>}
         </TouchableOpacity>
       ) : (
         <Text style={styles.body}>{t('village.max')}</Text>

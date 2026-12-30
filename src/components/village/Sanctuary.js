@@ -8,8 +8,6 @@ import { SANCTUARY } from '../../village/grid';
 import { t } from '../../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
-// Only so many at once, to keep older phones smooth.
-const MAX_ANIMALS = 8;
 const POST_GAP = 75;
 const AREA = [SANCTUARY];
 const { left, right, top, bottom } = SANCTUARY;
@@ -31,11 +29,9 @@ export function SanctuaryGround() {
   );
 }
 
-// The most recently rescued animals, spread across the meadow.
-export function SanctuaryAnimals({ rescued, positions }) {
-  const first = Math.max(0, rescued - MAX_ANIMALS);
-  return Array.from({ length: rescued - first }, (_, i) => {
-    const type = first + i;
+// The animals there's no room for in town, spread across the meadow.
+export function SanctuaryAnimals({ types, positions }) {
+  return types.map((type, i) => {
     const anchor = { x: left + 120 + (i % 3) * 180, y: top + 130 + Math.floor(i / 3) * 200 };
     return (
       <Walker key={ANIMALS[type].id} source={ANIMALS[type].icon} name={t('animal.name', { type })}
@@ -45,7 +41,7 @@ export function SanctuaryAnimals({ rescued, positions }) {
 }
 
 const styles = StyleSheet.create({
-  meadow: { position: 'absolute', left, top, width: right - left, height: bottom - top, backgroundColor: 'rgba(214, 232, 140, 0.45)', borderWidth: 8, borderColor: '#A87C4B', borderRadius: 30 },
+  meadow: { position: 'absolute', left, top, width: right - left, height: bottom - top, backgroundColor: 'rgba(232, 201, 214, 0.5)', borderWidth: 8, borderColor: '#A87C4B', borderRadius: 30 },
   post: { position: 'absolute', width: 14, height: 40, borderRadius: 6, backgroundColor: '#8A5F35' },
   signRow: { position: 'absolute', left, width: right - left, top: top - 70, alignItems: 'center' },
   sign: { backgroundColor: '#FFF8EC', borderRadius: 24, borderWidth: 4, borderColor: '#8A5F35', paddingHorizontal: 22, paddingVertical: 4 },

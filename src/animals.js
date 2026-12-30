@@ -1,3 +1,4 @@
+import { abilityFor } from './abilities';
 // The zoo roster, in rescue order. A tile's `type` is its index here, so the
 // order must never change - only append.
 //
@@ -36,11 +37,9 @@ export function iconForType(type) {
 }
 
 // The power a tile of this animal leaves behind after a match of 4+ (see
-// resolveBoard). Penguin freezes the water, lion clears a row, capybara floats
-// and saves you once; every other animal gets a 3x3 blast.
-const POWERS = { penguin: 'freeze', lion: 'row', capybara: 'float' };
+// resolveBoard and abilities.js).
 export function powerFor(type) {
-  return POWERS[ANIMALS[type].id] ?? 'blast';
+  return abilityFor(type).kind;
 }
 
 export function colorForType(type) {

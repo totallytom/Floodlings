@@ -10,7 +10,12 @@ export const FLOOD = {
   animalRow: 8,           // water reaching this row = level lost
   floorRows: 0,           // the water never drops below this
   dangerRows: 2,          // urgent UI + warning sound once rows to the animal <= this
-  risePerSecond: 0.12,    // rows the water climbs per second on level 1 (~8s a row)
+  risePerSecond: 0.15,    // rows the water climbs per second on level 1 (~7s a row)
+  // Faster water, so goals are smaller to match: levels are shorter and tenser
+  // without being much harder.
+  goalEase: 0.8,
+  // Rescue missions keep their goals, so their water is held back instead.
+  missionEase: 0.86,
   riseRampPerLevel: 0.015, // +1.5% rise speed per level...
   maxRiseScale: 1.5,      // ...capped at 1.5x speed
   badSwipeRows: 0.6,      // extra rows the water jumps after a swipe with no match
@@ -25,7 +30,7 @@ export const FLOOD = {
   maxBuckets: 3,          // earned buckets you can hold at once
   startBuckets: 1,        // buckets in hand when a level starts
   // Animal powers (left behind by a match of 4+, see resolveBoard / powerFor).
-  freezeSeconds: 6,       // penguin: how long the water stops rising
+  freezeSeconds: 8,       // penguin: how long the water stops rising
   floatDrainRows: 3,      // capybara: rows drained when its float saves you (once)
   // Quiet help after losing the same level repeatedly: the next attempt gets a
   // slower water and an extra starting bucket. Resets on a clear.
@@ -54,9 +59,10 @@ export function floodRiseScale(level) {
 const LEVEL_BANDS = [
   { minLevel: 1, maxLevel: 3, numTypes: 4, baseTarget: 1500 },
   { minLevel: 4, maxLevel: 6, numTypes: 5, baseTarget: 2500 },
-  { minLevel: 7, maxLevel: 9, numTypes: 5, baseTarget: 3500 },
-  { minLevel: 10, maxLevel: 12, numTypes: 6, baseTarget: 6600 },
-  { minLevel: 13, maxLevel: 999, numTypes: 6, baseTarget: 6800, maxTarget: 9000 },
+  { minLevel: 7, maxLevel: 7, numTypes: 5, baseTarget: 4800 },
+  { minLevel: 8, maxLevel: 9, numTypes: 6, baseTarget: 5540 },
+  { minLevel: 10, maxLevel: 12, numTypes: 6, baseTarget: 7200 },
+  { minLevel: 13, maxLevel: 999, numTypes: 6, baseTarget: 7200, maxTarget: 8200 },
 ];
 const LEVELS_RHYTHM_FROM = 16;
 
@@ -82,7 +88,7 @@ export function getLevelConfig(level) {
     ?? LEVEL_BANDS[LEVEL_BANDS.length - 1];
   const stepsIntoBand = level - band.minLevel;
   const rawTarget = Math.min(band.baseTarget * (1 + stepsIntoBand * 0.15), band.maxTarget ?? Infinity);
-  const targetScore = Math.round(applyRhythm(level, rawTarget, LEVELS_RHYTHM_FROM) * TUNING.targetScale);
+  const targetScore = Math.round(applyRhythm(level, rawTarget, LEVELS_RHYTHM_FROM) * FLOOD.goalEase * TUNING.targetScale);
   return { rows: FLOOD.rows, cols: FLOOD.cols, numTypes: band.numTypes, targetScore, riseScale: floodRiseScale(level) };
 }
 
@@ -122,7 +128,7 @@ export function getRescueLevelConfig(level) {
     ?? RESCUE_LEVEL_BANDS[RESCUE_LEVEL_BANDS.length - 1];
   const stepsIntoBand = level - band.minLevel;
   const rawTarget = Math.min(band.baseTarget * (1 + stepsIntoBand * 0.2), band.maxTarget ?? Infinity);
-  const targetCount = Math.max(1, Math.round(applyRhythm(level, rawTarget, RESCUE_RHYTHM_FROM) * TUNING.targetScale));
+  const targetCount = Math.max(1, Math.round(applyRhythm(level, rawTarget, RESCUE_RHYTHM_FROM) * FLOOD.goalEase * TUNING.targetScale));
   const targetSlot = (level - 1) % band.numTypes;
   return { rows: FLOOD.rows, cols: FLOOD.cols, numTypes: band.numTypes, targetSlot, targetCount, riseScale: floodRiseScale(level) };
 }

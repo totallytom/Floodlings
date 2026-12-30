@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, View, Text, Image, TouchableOpacity, StyleSheet, Animated, Easing, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -117,7 +118,7 @@ export default function DailyGiftModal({ visible, onClose, status, inventory, on
         <View style={styles.card}>
           <Awning />
           <ScrollView contentContainerStyle={styles.cardContent} showsVerticalScrollIndicator={false} bounces={false}>
-            <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.2}>🎁 {t('gift.title')}</Text>
+            <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.2}><Icon name="gift" size={24} /> {t('gift.title')}</Text>
             <Text style={styles.sub} maxFontSizeMultiplier={1.3}>
               {status.reset ? t('gift.reset') : t('gift.sub')}
             </Text>
@@ -149,7 +150,7 @@ export default function DailyGiftModal({ visible, onClose, status, inventory, on
                 accessibilityLabel={t('ad.doubleGift')}
                 accessibilityHint={t('ad.doubleGiftHint')}
               >
-                <Text style={styles.remindText} maxFontSizeMultiplier={1.2}>🎬 {t('ad.doubleGift')}</Text>
+                <Text style={styles.remindText} maxFontSizeMultiplier={1.2}><Icon name="ad" /> {t('ad.doubleGift')}</Text>
                 <Text style={styles.remindSub} maxFontSizeMultiplier={1.3}>{t('ad.doubleGiftHint')}</Text>
               </TouchableOpacity>
             )}
@@ -202,7 +203,7 @@ export default function DailyGiftModal({ visible, onClose, status, inventory, on
                   <Image source={iconForType(featuredAnimal)} style={styles.starIcon} resizeMode="contain" />
                 </View>
                 <View style={styles.invBody}>
-                  <Text style={styles.invTitle} maxFontSizeMultiplier={1.2}>⭐ {t('star.title')}</Text>
+                  <Text style={styles.invTitle} maxFontSizeMultiplier={1.2}><Icon name="star" /> {t('star.title')}</Text>
                   <Text style={styles.starName} maxFontSizeMultiplier={1.3}>{t('animal.name', { type: featuredAnimal })}</Text>
                   <Text style={styles.invHint} maxFontSizeMultiplier={1.3}>{t('star.body')}</Text>
                 </View>

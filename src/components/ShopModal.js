@@ -8,8 +8,8 @@ import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 
 const ROWS = [
-  { id: 'starter_pack_v2', icon: '🎁', name: 'shop.starter', desc: 'shop.starterDesc' },
-  { id: 'remove_ads_v2', icon: '🚫', name: 'shop.removeAds', desc: 'shop.removeAdsDesc' },
+  { id: 'starter_pack_v2', art: 'icon_gift', name: 'shop.starter', desc: 'shop.starterDesc' },
+  { id: 'remove_ads_v2', art: 'icon_noads', name: 'shop.removeAds', desc: 'shop.removeAdsDesc' },
   { id: 'buckets_large', art: 'bucket', name: 'shop.large', desc: 'shop.bucketsDesc' },
   { id: 'buckets_small', art: 'bucket', name: 'shop.small', desc: 'shop.bucketsDesc' },
 ];
@@ -62,9 +62,7 @@ export default function ShopModal({ visible, onClose, products, adsRemoved, star
               return (
                 <View key={row.id} style={styles.row}>
                   <View style={styles.art}>
-                    {row.art
-                      ? <Image source={row.art === 'bucket' ? BUCKET : ART[row.art]} style={styles.artImage} resizeMode="contain" />
-                      : <Text style={styles.artEmoji} allowFontScaling={false}>{row.icon}</Text>}
+                    <Image source={row.art === 'bucket' ? BUCKET : ART[row.art]} style={styles.artImage} resizeMode="contain" />
                   </View>
                   <View style={styles.body}>
                     <Text style={styles.name} maxFontSizeMultiplier={1.2}>
@@ -118,7 +116,6 @@ function createStyles() {
     row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 16, borderWidth: 2, borderColor: timber, backgroundColor: '#F7E6CC' },
     art: { width: 52, height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: paper, borderWidth: 2, borderColor: timber },
     artImage: { width: 40, height: 40 },
-    artEmoji: { fontSize: 28 },
     body: { flex: 1, gap: 2 },
     name: { ...text, fontSize: 17, lineHeight: lineHeightFor(17) },
     desc: { ...text, color: '#6B564C', fontSize: 13, lineHeight: lineHeightFor(13) },

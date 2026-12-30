@@ -1,6 +1,9 @@
+import Icon from '../Icon';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import Sheet from './Sheet';
+import PantryPanel from './PantryPanel';
+import { Awning } from '../Cozy';
 import { ANIMALS, rescueLevelFor } from '../../animals';
 import { VILLAGE } from '../../village/config';
 import { bakeTime, ovenCount, timeLeft } from '../../village/baking';
@@ -8,13 +11,15 @@ import { ART } from '../../village/art';
 import { t } from '../../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
-const two = (n) => String(n).padStart(2, '0');
-// "1:05:09", or "5:09" under an hour.
-function duration(ms) {
+// Said in words ("1 hr 30 min"): whole minutes, rounded up, and seconds only
+// in the last minute.
+export function duration(ms) {
   const s = Math.ceil(ms / 1000);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor(s / 60) % 60;
-  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+  if (s < 60) return t('village.time.sec', { n: s });
+  const total = Math.ceil(s / 60);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return [h && t('village.time.hr', { n: h }), m && t('village.time.min', { n: m })].filter(Boolean).join(' ');
 }
 
 // The Bakery's ovens, the bakers who can fill them, and what's in the pantry.
@@ -28,77 +33,94 @@ export default function BakingPanel({ village, rescued, canSkip, onBake, onColle
   // A new bake or collection re-reads the clock straight away.
   useEffect(() => { setNow(Date.now()); }, [village.baking]);
 
+  const [stocking, setStocking] = useState(false); // looking in the pantry
   const { ovens, pantry } = village.baking;
+  const stock = VILLAGE.baking.items.reduce((sum, { id }) => sum + (pantry[id] ?? 0), 0);
   const count = ovenCount(village);
   const full = ovens.length >= count;
 
+  if (stocking) return <PantryPanel pantry={pantry} onBack={() => setStocking(false)} />;
+
   return (
-    <Sheet>
-      <Text style={styles.title} accessibilityRole="header">{t('village.bake.title')}</Text>
+    <Sheet cardStyle={styles.shop}>
+      <Awning inset={14} />
+      <View style={styles.sign}>
+        <Text style={styles.signBread} allowFontScaling={false} accessible={false}>🥐</Text>
+        <Text style={styles.title} accessibilityRole="header">{t('village.bake.title')}</Text>
+        <Text style={styles.signBread} allowFontScaling={false} accessible={false}>🍞</Text>
+      </View>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         {Array.from({ length: Math.max(count, ovens.length) }, (_, i) => {
           const oven = ovens[i];
-          if (!oven) return <View key={i} style={[styles.oven, styles.empty]}><Text style={styles.note}>{t('village.bake.empty')}</Text></View>;
-          const left = timeLeft(oven, now);
-          const name = t(`village.item.${oven.item}`);
+          const left = oven ? timeLeft(oven, now) : 0;
+          const name = oven ? t(`village.item.${oven.item}`) : '';
           return (
             <View key={i} style={styles.oven}>
-              <Image source={ART[`item_${oven.item}`]} style={styles.item} />
-              <View style={styles.grow}>
-                <Text style={styles.name}>{name}</Text>
-                <Text style={styles.note}>{left ? duration(left) : t('village.bake.ready')}</Text>
+              {/* A brick oven: what's baking sits in its arched mouth. */}
+              <View style={styles.bricks} pointerEvents="none">
+                {[0, 1, 2, 3].map(row => (
+                  <View key={row} style={[styles.course, { marginLeft: row % 2 ? -22 : 0 }]}>
+                    {[0, 1, 2, 3, 4, 5, 6, 7].map(n => <View key={n} style={styles.brick} />)}
+                  </View>
+                ))}
               </View>
-              {!left && (
+              <View style={[styles.mouth, oven && left > 0 && styles.hot]}>
+                {oven
+                  ? <Image source={ART[`item_${oven.item}`]} style={styles.item} />
+                  : <Icon name="plank" size={34} style={styles.cold} />}
+                {oven && left > 0 && <Icon name="fire" size={20} style={styles.flames} />}
+              </View>
+              <View style={styles.plate}>
+                <Text style={styles.name} numberOfLines={2}>{oven ? `${name}${oven.extra ? ' ×2' : ''}` : t('village.bake.empty')}</Text>
+                {oven && <Text style={styles.note}>{left ? duration(left) : t('village.bake.ready')}</Text>}
+              </View>
+              {oven && !left && (
                 <TouchableOpacity style={styles.button} onPress={() => onCollect(i)} accessibilityRole="button" accessibilityLabel={t('village.bake.collectA11y', { name })}>
                   <Text style={styles.buttonText}>{t('village.bake.collect')}</Text>
                 </TouchableOpacity>
               )}
               {!!left && canSkip && (
                 <TouchableOpacity style={styles.skip} onPress={() => onSkip(i)} accessibilityRole="button" accessibilityLabel={t('village.bake.skipA11y', { name })}>
-                  <Text style={styles.note}>📺 {t('village.bake.skip')}</Text>
+                  <Text style={styles.note}><Icon name="ad" /> {t('village.bake.skip')}</Text>
                 </TouchableOpacity>
               )}
             </View>
           );
         })}
 
-        <Text style={styles.heading} accessibilityRole="header">{t('village.bake.bakers')}</Text>
-        <View style={styles.grid}>
-          {VILLAGE.baking.items.map(({ id, animal }) => {
-            const here = animal < rescued;
-            const name = t(`village.item.${id}`);
-            const time = duration(bakeTime(village, id));
-            return (
-              <TouchableOpacity
-                key={id}
-                style={[styles.baker, (!here || full) && styles.off]}
-                disabled={!here || full}
-                onPress={() => onBake(id)}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: !here || full }}
-                accessibilityLabel={here ? t('village.bake.startA11y', { name, time }) : `${name}. ${t('village.bake.joins', { n: rescueLevelFor(animal) })}`}
-              >
-                <View style={styles.pair}>
-                  <Image source={ANIMALS[animal].icon} style={styles.animal} />
-                  <Image source={ART[`item_${id}`]} style={styles.item} />
-                </View>
-                <Text style={styles.small} numberOfLines={2}>{name}</Text>
-                <Text style={styles.note} numberOfLines={2}>{here ? `⏱ ${time}` : `🔒 ${t('village.bake.joins', { n: rescueLevelFor(animal) })}`}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        <Text style={styles.heading} accessibilityRole="header">{t('village.bake.pantry')}</Text>
-        <View style={styles.pantry}>
-          {VILLAGE.baking.items.map(({ id }) => (
-            <View key={id} style={styles.stock} accessible accessibilityLabel={`${t(`village.item.${id}`)}: ${pantry[id] ?? 0}`}>
-              <Image source={ART[`item_${id}`]} style={styles.item} />
-              <Text style={styles.name}>{pantry[id] ?? 0}</Text>
-            </View>
-          ))}
+        {/* The bakers' menu, chalked on a board. */}
+        <View style={styles.board}>
+          <Text style={styles.chalkHeading} accessibilityRole="header">~ {t('village.bake.bakers')} ~</Text>
+          <View style={styles.grid}>
+            {VILLAGE.baking.items.map(({ id, animal }) => {
+              const here = animal < rescued;
+              const name = t(`village.item.${id}`);
+              const time = duration(bakeTime(village, id));
+              return (
+                <TouchableOpacity
+                  key={id}
+                  style={[styles.baker, (!here || full) && styles.off]}
+                  disabled={!here || full}
+                  onPress={() => onBake(id)}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !here || full }}
+                  accessibilityLabel={here ? t('village.bake.startA11y', { name, time }) : `${name}. ${t('village.bake.joins', { n: rescueLevelFor(animal) })}`}
+                >
+                  <View style={styles.doily}>
+                    <Image source={ART[`item_${id}`]} style={styles.item} />
+                    <Image source={ANIMALS[animal].icon} style={styles.chef} />
+                  </View>
+                  <Text style={styles.chalk} numberOfLines={2}>{name}</Text>
+                  <Text style={styles.chalkSoft} numberOfLines={2}>{here ? <><Icon name="timer" size={13} /> {time}</> : <><Icon name="lock" size={13} /> {t('village.bake.joins', { n: rescueLevelFor(animal) })}</>}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
       </ScrollView>
+      <TouchableOpacity style={styles.cupboard} onPress={() => setStocking(true)} accessibilityRole="button" accessibilityLabel={`${t('village.bake.pantry')}: ${stock}`}>
+        <Text style={styles.cupboardText}>🫙 {t('village.bake.pantry')} · {stock}</Text>
+      </TouchableOpacity>
       <TouchableOpacity style={styles.plain} onPress={onClose} accessibilityRole="button">
         <Text style={styles.name}>{t('modes.close')}</Text>
       </TouchableOpacity>
@@ -109,30 +131,42 @@ export default function BakingPanel({ village, rescued, canSkip, onBake, onColle
 function createStyles() {
   const ink = '#3C2D28';
   const timber = '#6B3E26';
+  const chalk = '#F6F1E0';
   const name = { fontFamily: DISPLAY_FONT, fontSize: 16, lineHeight: lineHeightFor(16), color: ink };
-  const framed = { borderRadius: 14, borderWidth: 2, borderColor: timber, backgroundColor: '#F7E6CC' };
+  const small = { ...name, fontSize: 13, lineHeight: lineHeightFor(13), textAlign: 'center' };
   return StyleSheet.create({
-    title: { ...name, fontSize: 22, lineHeight: lineHeightFor(22), textAlign: 'center' },
-    heading: { ...name, color: timber, textAlign: 'center', marginTop: 4 },
+    shop: { backgroundColor: '#FBE8C8', borderWidth: 4, borderColor: timber, paddingTop: 0, paddingHorizontal: 14, paddingBottom: 10, overflow: 'hidden' },
+    sign: { flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 4, borderRadius: 16, borderWidth: 3, borderColor: '#F4C14A', backgroundColor: timber },
+    signBread: { fontSize: 22 },
+    title: { ...name, fontSize: 22, lineHeight: lineHeightFor(22), color: '#FFF1D2', textAlign: 'center', letterSpacing: 2 },
     name,
-    small: { ...name, fontSize: 13, lineHeight: lineHeightFor(13), textAlign: 'center' },
-    note: { ...name, fontSize: 13, lineHeight: lineHeightFor(13), color: '#6B564C', textAlign: 'center' },
+    note: { ...small, color: '#6B564C' },
     scroll: { flexGrow: 0, flexShrink: 1 },
     content: { gap: 8 },
-    oven: { ...framed, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 56, paddingHorizontal: 10, paddingVertical: 4 },
-    empty: { justifyContent: 'center', borderStyle: 'dashed', backgroundColor: 'transparent' },
-    grow: { flex: 1, alignItems: 'flex-start' },
+    oven: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 78, padding: 8, borderRadius: 16, borderWidth: 2, borderColor: '#7A3018', backgroundColor: '#E9C9A0', overflow: 'hidden' },
+    bricks: { ...StyleSheet.absoluteFillObject, gap: 3, paddingVertical: 2 },
+    course: { flexDirection: 'row', gap: 3, flex: 1 },
+    brick: { width: 44, borderRadius: 3, backgroundColor: '#C26B45' },
+    mouth: { width: 62, height: 58, alignItems: 'center', justifyContent: 'center', borderTopLeftRadius: 31, borderTopRightRadius: 31, borderWidth: 4, borderColor: '#5A351C', backgroundColor: '#3A2418' },
+    hot: { backgroundColor: '#7A2E12', borderColor: '#F4A93C' },
+    cold: { opacity: 0.55 },
+    flames: { position: 'absolute', bottom: -4 },
+    plate: { flex: 1, alignItems: 'flex-start', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, backgroundColor: '#FFF8EC' },
     item: { width: 40, height: 40 },
-    animal: { width: 40, height: 40 },
-    button: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 14, borderWidth: 2, borderColor: timber, borderBottomWidth: 5, backgroundColor: '#C4402C' },
+    button: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 14, borderWidth: 2, borderColor: '#FFF1D2', borderBottomWidth: 5, backgroundColor: '#4F7A2E' },
     buttonText: { ...name, color: '#FFFFFF' },
-    skip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 14, backgroundColor: '#FFD36B' },
+    skip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8, borderRadius: 14, backgroundColor: '#FFD36B' },
+    board: { gap: 8, padding: 8, borderRadius: 14, borderWidth: 6, borderColor: '#8A5A30', backgroundColor: '#2F4A3C' },
+    chalkHeading: { ...name, color: chalk, textAlign: 'center' },
+    chalk: { ...small, color: chalk },
+    chalkSoft: { ...small, color: '#CFE0C8' },
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    baker: { ...framed, flexBasis: '45%', flexGrow: 1, alignItems: 'center', gap: 2, padding: 6, borderBottomWidth: 5 },
+    baker: { flexBasis: '45%', flexGrow: 1, alignItems: 'center', gap: 2, padding: 6, borderRadius: 12, borderWidth: 1.5, borderColor: 'rgba(246, 241, 224, 0.6)', borderStyle: 'dashed' },
     off: { opacity: 0.45 },
-    pair: { flexDirection: 'row', gap: 4 },
-    pantry: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
-    stock: { alignItems: 'center', width: 48 },
-    plain: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+    doily: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFF8EC', borderWidth: 3, borderColor: '#F4C14A' },
+    chef: { position: 'absolute', right: -14, bottom: -4, width: 28, height: 28 },
+    cupboard: { minHeight: 46, justifyContent: 'center', alignItems: 'center', borderRadius: 14, borderWidth: 3, borderColor: '#5A351C', borderBottomWidth: 6, backgroundColor: '#8A5A30' },
+    cupboardText: { ...name, fontSize: 18, lineHeight: lineHeightFor(18), color: '#FFF1D2' },
+    plain: { minHeight: 40, alignItems: 'center', justifyContent: 'center' },
   });
 }

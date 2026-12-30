@@ -2,10 +2,11 @@ import React, { useMemo } from 'react';
 import { ScrollView, Text, Image, View, TouchableOpacity, StyleSheet } from 'react-native';
 import Sheet from './Sheet';
 import { VILLAGE } from '../../village/config';
-import { jobOf, jobSlots, workerIds, workersAt } from '../../village/logic';
+import { isWorkshop, jobOf, jobSlots, workerIds, workersAt } from '../../village/logic';
 import { ART } from '../../village/art';
 import { workerArt, workerName } from './names';
 import { t } from '../../i18n';
+import { shopName } from './shopName';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
 // Chooses who works in `shopId`. Tapping someone already there sends them home.
@@ -18,15 +19,20 @@ export default function WorkerPicker({ village, shopId, onAssign, onClose }) {
 
   return (
     <Sheet>
-      <Text style={styles.title} accessibilityRole="header">{t(`village.shop.${shopId}`)}</Text>
+      <Text style={styles.title} accessibilityRole="header">{shopName(shopId)}</Text>
       <Text style={styles.body}>{t('village.jobs', { n: here.length, max: slots })}</Text>
-      <Text style={styles.body}>{t('village.jobBonus', { first: Math.round(VILLAGE.floodlingBonus * 100), more: Math.round(VILLAGE.extraWorkerBonus * 100) })}</Text>
+      <Text style={styles.body}>
+        {isWorkshop(shopId)
+          ? t(`village.shops.perk.${shopId}`)
+          : t('village.jobBonus', { first: Math.round(VILLAGE.floodlingBonus * 100), more: Math.round(VILLAGE.extraWorkerBonus * 100) })}
+      </Text>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.list}>
         {workerIds(village).map(id => {
           const at = jobOf(village, id);
           const selected = at === shopId;
           const off = !selected && full;
-          const where = at ? t('village.atShop', { name: t(`village.shop.${at}`) }) : t('village.free');
+          const studying = id === `resident_${(village.school?.student ?? -1) + 1}`;
+          const where = at ? t('village.atShop', { name: shopName(at) }) : t(studying ? 'village.school.studying' : 'village.free');
           const name = workerName(id);
           return (
             <TouchableOpacity

@@ -34,7 +34,6 @@ Start each with: *"In exactly the style, viewing angle and lighting of the attac
 | `item_cake` | One slice of marble cake. |
 | `item_cookie` | A round cookie with rainbow sprinkles. |
 | `account_badge` | A golden shield-shaped badge with a plain, empty middle. |
-| `ground_grass` | A flat square of soft meadow grass seen from above, repeating seamlessly on all four edges. No objects. (Not transparent.) |
 | `house_1` | A small cosy cottage with a red roof, a wooden door and one round window. |
 | `house_2` | A small cosy cottage with a blue roof and a flower box under the window. |
 | `house_3` | A small cosy cottage with a green mossy roof and a little porch. |
@@ -55,3 +54,5 @@ Start each with: *"In exactly the style, viewing angle and lighting of the attac
 ## No longer needed
 
 Residents are now the zoo animals, so the `villager_` pictures aren't used.
+
+Moonshroom Hollow pieces (`moon_mushroom`, `moon_bulbs`, `moon_crystal`, `moon_frond`, `moon_sky`, `moon_water`, `moon_path_0` to `15`) are drawn by `scripts/make-moonshroom-bg.py`. To use your own art, replace a file under the same name and size. The map's dirt road now comes from `moon_path_*`, not `path_*`.

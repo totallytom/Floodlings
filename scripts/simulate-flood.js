@@ -16,9 +16,9 @@
 // `seconds` and `moves`, so a measured think time is roughly seconds / moves minus
 // ANIM; feed it in with THINK='{"casual":5,"aware":3.4,"good":2}'.
 //
-// Specials: POWERS=mixed (default) gives animals the lion/penguin/capybara/blast
-// powers cyclically, POWERS=blast makes every match-4 a 3x3 blast (what early
-// players have), POWERS=off disables special tiles.
+// Specials: POWERS=mixed (default) gives each animal its own ability (see
+// abilities.js), POWERS=blast makes every match-4 a 3x3 blast, POWERS=off
+// disables special tiles.
 //
 // Model: each move costs the bot `think` seconds (the water rises meanwhile) plus
 // ANIM seconds of cascade animation (the water is paused, like the real clock).
@@ -26,9 +26,12 @@
 // good = best real outcome (peeks at refills), fast. Each also fumbles a no-match
 // swipe 8% of the time. Buckets are poured when the water gets within 2.5 rows.
 // Aim for ~70-85% wins on "aware". Think times are assumptions - playtest them.
-import { generateBoard, swapCells, findMatches, resolveBoard, tilesCleared } from '../src/gameLogic.js';
+import { generateBoard, swapCells, findMatches, resolveBoard, addCharges, addDriftwood, isPinned } from '../src/gameLogic.js';
+import { chargeNeed, recommendTeam, traitsFor } from '../src/team.js';
 import { withResearch } from '../src/research.js';
-import { FLOOD, getLevelConfig, getRescueLevelConfig, RUSH, rushSpeed, surgesOn } from '../src/constants.js';
+import { abilityFor, BOOST, POWER } from '../src/abilities.js';
+import { PERKS } from '../src/village/config.js';
+import { FLOOD, getLevelConfig, getRescueLevelConfig, RUSH, rushSpeed, surgesOn, driftwoodOn } from '../src/constants.js';
 
 if (process.env.FLOOD) Object.assign(FLOOD, JSON.parse(process.env.FLOOD));
 
@@ -42,11 +45,30 @@ const CHECK_FROM = Number(process.env.CHECK_FROM) || 10;
 const MIN_WIN = Number(process.env.MIN) || 25;
 const MAX_WIN = Number(process.env.MAX) || 90;
 const POWERS = process.env.POWERS || 'mixed';
-const MIXED = ['blast', 'row', 'freeze', 'float'];
-const powerOf = POWERS === 'off' ? () => null : POWERS === 'blast' ? () => 'blast' : (type) => MIXED[type % MIXED.length];
+const powerOf = process.env.ONLY ? () => process.env.ONLY : POWERS === 'off' ? () => null : POWERS === 'blast' ? () => 'blast' : (type) => abilityFor(type).kind;
 const MAX_SECONDS = 600;
 // RESEARCH=0..3 gives every Library track that level.
 const R = Number(process.env.RESEARCH) || 0;
+// PERKS=0..3 gives that many Tea Houses and Boat Docks.
+const N = Number(process.env.PERKS) || 0;
+const perk = { water: 1 - N * PERKS.teaSlow, bucketRows: N * PERKS.dockRows, buckets: N >= PERKS.docksForBucket ? 1 : 0 };
+// TIER=0..3 plays with every villager at that power tier.
+const TIER = Number(process.env.TIER) || 0;
+// TEAM=starter (the six level animals, the default), weak, good (the suggested team
+// with everyone unlocked) or random. CHARGE=off leaves only match-4 powers.
+const TEAM = process.env.TEAM || 'starter';
+const CHARGE = process.env.CHARGE !== 'off' && POWERS !== 'off';
+if (Number(process.env.CHARGE)) POWER.charge = Number(process.env.CHARGE);
+if (Number(process.env.HELPER)) POWER.helperCharge = Number(process.env.HELPER);
+const teamFor = (size, level) => {
+  if (TEAM === 'good') return recommendTeam({ size, rescued: 22, traits: traitsFor(level) });
+  if (TEAM === 'random') {
+    const all = Array.from({ length: 22 }, (_, i) => i);
+    return Array.from({ length: size }, () => all.splice(Math.floor(Math.random() * all.length), 1)[0]);
+  }
+  if (TEAM === 'weak') return [8, 9, 6, 10, 1, 17].slice(0, size); // the six weakest powers
+  return Array.from({ length: size }, (_, i) => i);
+};
 const only = process.env.TRACKS?.split(',');
 const research = Object.fromEntries(['blast', 'bucket', 'row', 'freeze', 'float'].map(id => [id, !only || only.includes(id) ? R : 0]));
 
@@ -59,6 +81,7 @@ function validSwaps(board) {
         const b = { row: r + dr, col: c + dc };
         if (b.row >= R || b.col >= C) continue;
         const a = { row: r, col: c };
+        if (isPinned(board, a, b)) continue;
         if (findMatches(swapCells(board, a, b)).matchedSet.size > 0) out.push([a, b]);
       }
     }
@@ -67,7 +90,7 @@ function validSwaps(board) {
 }
 
 function resolveWith(board, a, b, types, water) {
-  const opts = { swap: { a, b }, waterRows: Math.floor(water), powerOf, research };
+  const opts = { swap: { a, b }, waterRows: Math.floor(water), powerOf, research, tierOf: () => TIER };
   return resolveBoard(swapCells(board, a, b), types, opts);
 }
 
@@ -103,17 +126,18 @@ const BLOCKS = { casual: 0.25, aware: 0.45, good: 0.7 };
 function playGame(cfg, types, objective, bot, level) {
   const think = BOTS[bot];
   let board = generateBoard(cfg.rows, cfg.cols, types);
-  let water = FLOOD.startRows, lastChance = false, lcLeft = 0, frozen = 0, floatSave = false;
-  let buckets = FLOOD.startBuckets, meter = 0, progress = 0, t = 0;
-  const rate = FLOOD.risePerSecond * cfg.riseScale;
-  let play = 0, surgeIn = RUSH.surge.everySeconds, chain = 0; // intensity rules
+  let water = FLOOD.startRows, lastChance = false, lcLeft = 0, frozen = 0, floatSave = false, shield = false, slow = 0;
+  let buckets = FLOOD.startBuckets + perk.buckets, progress = 0, t = 0;
+  const rate = FLOOD.risePerSecond * cfg.riseScale * perk.water;
+  let play = 0, surgeIn = RUSH.surge.everySeconds, chain = 0, driftIn = RUSH.driftwood.everySeconds; // intensity rules
+  let charges = {};
   const trigger = FLOOD.animalRow - 1;
 
   // Advances the clock by `sec` of player time. Returns true if the animal drowned.
   const floats = () => {
     if (!floatSave) return false;
     floatSave = false; lastChance = false;
-    water = Math.max(FLOOD.floorRows, trigger - withResearch('float', FLOOD.floatDrainRows, research));
+    water = Math.max(FLOOD.floorRows, trigger - withResearch('float', FLOOD.floatDrainRows, research) - BOOST.float * TIER);
     return true;
   };
   const elapse = (sec) => {
@@ -121,7 +145,15 @@ function playGame(cfg, types, objective, bot, level) {
     if (frozen > 0) { frozen = Math.max(0, frozen - sec); return false; }
     if (lastChance) { lcLeft -= sec; return lcLeft <= 0 && !floats(); }
     play += sec;
-    water += rate * rushSpeed('levels', level, play).mult * sec;
+    water += rate * rushSpeed('levels', level, play).mult * sec * (slow > 0 ? POWER.slowFactor : 1);
+    slow = Math.max(0, slow - sec);
+    if (driftwoodOn('levels', level, play)) {
+      driftIn -= sec;
+      if (driftIn <= 0) {
+        driftIn = RUSH.driftwood.everySeconds;
+        board = addDriftwood(board, Math.floor(water), RUSH.driftwood.max) ?? board;
+      }
+    }
     if (surgesOn('levels', level, play)) {
       surgeIn -= sec;
       if (surgeIn <= 0) {
@@ -135,7 +167,7 @@ function playGame(cfg, types, objective, bot, level) {
   const pour = () => {
     if (buckets > 0 && !cfg.noBucket) {
       buckets--;
-      water = Math.max(FLOOD.floorRows, water - withResearch('bucket', FLOOD.bucketDrainRows, research));
+      water = Math.max(FLOOD.floorRows, water - withResearch('bucket', FLOOD.bucketDrainRows, research) - perk.bucketRows);
       lastChance = false;
     }
   };
@@ -147,6 +179,7 @@ function playGame(cfg, types, objective, bot, level) {
     if (Math.random() < FUMBLE) {
       chain = 0;
       if (lastChance) { if (floats()) { t += 1; continue; } return false; }
+      if (shield) { shield = false; t += 1; continue; }
       water += FLOOD.badSwipeRows;
       if (water >= trigger) { water = trigger; lastChance = true; lcLeft = FLOOD.lastChanceSeconds; }
       t += 1;
@@ -154,20 +187,20 @@ function playGame(cfg, types, objective, bot, level) {
     }
     const res = pickMove(bot, board, types, objective, water);
     board = res.finalBoard;
+    if (CHARGE) ({ board, charges } = addCharges(board, charges, res.totalTypeCounts, { powerOf, need: chargeNeed(level), waterRows: Math.floor(water) }));
     progress += objective.gain(res);
     fired += res.steps.reduce((n, st) => n + st.fired.length, 0);
     t += ANIM;
     for (const st of res.steps) {
-      if (st.effects.includes('freeze')) frozen = withResearch('freeze', FLOOD.freezeSeconds, research);
+      if (st.effects.includes('freeze')) frozen = withResearch('freeze', FLOOD.freezeSeconds, research) + BOOST.freeze * TIER;
       if (st.effects.includes('float')) floatSave = true;
+      if (st.effects.includes('shield')) { shield = true; water = Math.max(FLOOD.floorRows, water - POWER.shieldRows); }
+      if (st.effects.includes('slow')) slow = POWER.slowSeconds + BOOST.slow * TIER;
+      if (st.effects.includes('iceberg')) frozen = Math.max(frozen, POWER.icebergSeconds + BOOST.iceberg * TIER);
+      if (st.effects.includes('drain')) { water = Math.max(FLOOD.floorRows, water - POWER.drainRows - BOOST.drain * TIER); lastChance = false; }
     }
     if (progress >= objective.target && fired >= (cfg.blasts ?? 0)) return true;
     chain = think <= RUSH.combo.windowSeconds ? chain + 1 : 1;
-    meter += Math.round(tilesCleared(res.steps) * Math.min(RUSH.combo.maxMultiplier, 1 + RUSH.combo.step * (chain - 1)));
-    while (meter >= FLOOD.bucketTiles) {
-      meter -= FLOOD.bucketTiles;
-      if (buckets < FLOOD.maxBuckets) buckets++;
-    }
   }
   return false;
 }
@@ -177,13 +210,17 @@ const violations = [];
 function run(label, cfgFor, objectiveFor) {
   console.log(`\n${label}  (${GAMES} games/level, ${FLOOD.cols}x${FLOOD.rows}, water ${FLOOD.startRows}->${FLOOD.animalRow}, ${FLOOD.risePerSecond} rows/s)`);
   console.log('level  target  casual   aware    good');
-  for (let lvl = 1; lvl <= MAX_LEVEL; lvl++) {
+  for (let lvl = Number(process.env.FROM) || 1; lvl <= MAX_LEVEL; lvl++) {
     const cfg = cfgFor(lvl);
-    const types = Array.from({ length: cfg.numTypes }, (_, i) => i);
-    const objective = objectiveFor(cfg, types);
+    let target;
     const row = Object.keys(BOTS).map(bot => {
       let wins = 0;
-      for (let g = 0; g < GAMES; g++) if (playGame(cfg, types, objective, bot, lvl)) wins++;
+      for (let g = 0; g < GAMES; g++) {
+        const types = teamFor(cfg.numTypes, lvl);
+        const objective = objectiveFor(cfg, types);
+        target = objective.target;
+        if (playGame(cfg, types, objective, bot, lvl)) wins++;
+      }
       const pct = Math.round((wins / GAMES) * 100);
       const hard = lvl >= 15 && lvl % 5 === 0;
       if (CHECK && bot === 'aware' && lvl >= CHECK_FROM && !hard && (pct < MIN_WIN || pct > MAX_WIN)) {
@@ -191,18 +228,17 @@ function run(label, cfgFor, objectiveFor) {
       }
       return `${pct}%`.padStart(6);
     });
-    console.log(`${String(lvl).padStart(5)}  ${String(objective.target).padStart(6)}  ${row.join('  ')}`);
+    console.log(`${String(lvl).padStart(5)}  ${String(target).padStart(6)}  ${row.join('  ')}`);
   }
 }
 
-// Rescue missions (village). Run with POWERS=blast: a player meets these before
-// having the animals whose powers differ.
+// Rescue missions (village).
 async function runMissions() {
   const { VILLAGE } = await import('../src/village/config.js');
   console.log('\nMISSIONS\nanimal  casual  aware   good');
   for (const [i, m] of VILLAGE.missions.entries()) {
     const base = getRescueLevelConfig(m.board);
-    const cfg = { ...base, riseScale: base.riseScale * (m.rise ?? 1), blasts: m.blasts, noBucket: m.noBucket };
+    const cfg = { ...base, riseScale: base.riseScale * (m.rise ?? 1) * FLOOD.missionEase, blasts: m.blasts, noBucket: m.noBucket };
     const types = Array.from({ length: cfg.numTypes }, (_, k) => k);
     const objective = { target: m.target, gain: res => res.totalTypeCounts[0] || 0 };
     const row = Object.keys(BOTS).map(bot => {

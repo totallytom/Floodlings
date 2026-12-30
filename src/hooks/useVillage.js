@@ -1,9 +1,14 @@
+import { collectBrews, startBrews } from '../village/brewing';
+import { collectVoyage, speedVoyage, startVoyage } from '../village/voyages';
+import { addUse } from '../villagers';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { accrue, buyCity, buyLibrary, buyNext, buyResearch, researchLevel, collectPending, comeBack, inviteResident, isVillageUnlocked, setJob, startBoost } from '../village/logic';
-import { buyDecor, buyHouse, moveItem, presentItems, storeDecor, unstoreDecor } from '../village/grid';
-import { claimGoal, openMission, recordClears, settleMission } from '../village/account';
+import { accrue, buyCity, buyLibrary, buyResearch, researchLevel, collectPending, comeBack, welcomeHome, isVillageUnlocked, setJob, startBoost, unlockSpecial, jobOf, creditLeaves, payPlay, buyItem, buyRoad, upgradeHouse } from '../village/logic';
+import { buyShop, buyDecor, buyHouse, moveItem, presentItems, storeDecor, unstoreDecor } from '../village/grid';
+import { collectLessons, collectPlanks, sellFood, setStudent } from '../village/workshops';
+import { dayNumber } from './useRewards';
+import { claimGoal, openMission, recordClears, settleMission, claimLevelUp, setAvatar, finishGuide } from '../village/account';
 import { collectBake, speedBake, startBake } from '../village/baking';
 import { drawPaths } from '../village/paths';
 import { loadVillage, VILLAGE_KEY } from '../village/store';
@@ -72,16 +77,81 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
     if (loaded && cleared) update(v => recordClears(v, cleared));
   }, [loaded, cleared?.levels, cleared?.rescue, update]);
 
-  // A won mission's animal is in the zoo, which is saved apart from here.
+  // The zoo is saved apart from here. An unlocked animal moves in by itself (a
+  // bigger City Hall makes room for more houses), and a won mission closes.
   useEffect(() => {
-    if (loaded && rescued != null) update(v => settleMission(v, rescued));
-  }, [loaded, rescued, village?.account.mission, update]);
+    if (loaded && rescued != null) update(v => welcomeHome(settleMission(v, rescued), rescued));
+  }, [loaded, rescued, village?.cityLevel, village?.account.mission, update]);
 
   const startRescue = useCallback((count) => {
     let done = false;
     update(v => {
       const next = openMission(v, count);
       done = next !== v;
+      return next;
+    });
+    return done;
+  }, [update]);
+
+  const unlockFriend = useCallback(() => {
+    let done = false;
+    update(v => {
+      const next = unlockSpecial(v);
+      done = next !== v;
+      return next;
+    });
+    return done;
+  }, [update]);
+
+  // The team last taken into a level.
+  const pickTeam = useCallback((team) => {
+    update(v => ({ ...v, team }));
+  }, [update]);
+
+  // One move's tiles and fired powers, for the villagers' levels.
+  const useVillagers = useCallback((tiles, fired) => {
+    update(v => ({ ...v, villagers: addUse(v.villagers, tiles, fired) }));
+  }, [update]);
+
+  // Says how many leaves it paid.
+  const rewardPlay = useCallback((fills, endless) => {
+    let leaves = 0;
+    update(v => {
+      const next = payPlay(v, fills, endless);
+      leaves = next.leaves - v.leaves;
+      return next;
+    });
+    return leaves;
+  }, [update]);
+
+  // Says whether it was paid for; the caller then adds the item.
+  const payItem = useCallback((id) => {
+    let done = false;
+    update(v => {
+      const next = buyItem(v, id);
+      done = next !== v;
+      return next;
+    });
+    return done;
+  }, [update]);
+
+  const takeLevelUp = useCallback(() => {
+    update(claimLevelUp);
+  }, [update]);
+
+  const pickAvatar = useCallback((id) => {
+    update(v => setAvatar(v, id));
+  }, [update]);
+
+  const endGuide = useCallback(() => {
+    update(finishGuide);
+  }, [update]);
+
+  const upgradeRoad = useCallback(() => {
+    let done = false;
+    update(v => {
+      const next = buyRoad(v, Date.now());
+      done = next.roadLevel !== v.roadLevel;
       return next;
     });
     return done;
@@ -110,6 +180,13 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
     update(v => ({ ...v, leaves: v.leaves + n }));
   }, [update]);
 
+  // Bought leaves. False if there's no village to put them in yet.
+  const addBought = useCallback((order, n) => {
+    let ready = false;
+    update(v => { ready = true; return creditLeaves(v, order, n); });
+    return ready;
+  }, [update]);
+
   // The ovens (see baking.js). Each says whether anything changed.
   const changeOvens = useCallback((change) => {
     let changed = false;
@@ -124,6 +201,23 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
   const takeBake = useCallback((index) => changeOvens(v => collectBake(v, index, Date.now())), [changeOvens]);
   const skipBake = useCallback((index) => changeOvens(v => speedBake(v, index, Date.now())), [changeOvens]);
 
+  // The Tea House's kettles (see brewing.js).
+  const brew = useCallback(() => changeOvens(v => startBrews(v, Date.now())), [changeOvens]);
+  const takeBrew = useCallback(() => changeOvens(v => collectBrews(v, Date.now())), [changeOvens]);
+
+  // The docks' boats (see voyages.js).
+  const sail = useCallback((dockId, id) => changeOvens(v => startVoyage(v, dockId, id, Date.now())), [changeOvens]);
+  const takeVoyage = useCallback((dockId) => changeOvens(v => collectVoyage(v, dockId, Date.now())), [changeOvens]);
+  const takePlanks = useCallback(() => changeOvens(v => collectPlanks(v, Date.now())), [changeOvens]);
+  const sell = useCallback((itemId) => changeOvens(v => sellFood(v, itemId, dayNumber())), [changeOvens]);
+  const takeLessons = useCallback(() => changeOvens(v => collectLessons(v, Date.now())), [changeOvens]);
+  const study = useCallback((student) => changeOvens(v => {
+    const id = `resident_${student + 1}`;
+    const free = student != null && jobOf(v, id) ? setJob(v, id, null, Date.now()) : v;
+    return setStudent(free, student, Date.now());
+  }), [changeOvens]);
+  const skipVoyage = useCallback((dockId) => changeOvens(v => speedVoyage(v, dockId, Date.now())), [changeOvens]);
+
   // Leaves and coins from outside the village (the daily gift).
   const earn = useCallback(({ leaves = 0, coins = 0 }) => {
     if (!leaves && !coins) return;
@@ -137,10 +231,10 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
     let reward = null;
     let bought = false;
     update(v => {
-      const result = buyNext(v, shopId, Date.now());
+      const result = buyShop(v, shopId, Date.now());
       reward = result.reward;
       bought = result.bought;
-      level = result.village.shops[shopId].level;
+      level = result.village.shops[shopId]?.level ?? 0;
       return result.bought ? result.village : v;
     });
     return { bought, level, reward };
@@ -186,16 +280,6 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
   }, [update]);
 
   // Spends leaves to bring the next resident home.
-  const invite = useCallback((rescued) => {
-    let id = null;
-    update(v => {
-      const next = inviteResident(v, rescued);
-      if (next !== v) id = `resident_${next.residents.arrived}`;
-      return next;
-    });
-    return id;
-  }, [update]);
-
   // Buys a resident's house and stands it near a point on the field. Returns
   // the house's id on the field, or null if it wasn't bought.
   const house = useCallback((residentId, near) => {
@@ -207,6 +291,8 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
     });
     return id;
   }, [update]);
+
+  const betterHouse = useCallback((residentId) => changeOvens(v => upgradeHouse(v, residentId, Date.now())), [changeOvens]);
 
   // Puts a shop or decoration on another spot.
   const move = useCallback((id, cell) => {
@@ -272,5 +358,5 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
   // Once opened it stays open, even after "Start over".
   const unlocked = village?.opened === true || isVillageUnlocked(completedLevels);
 
-  return { village, failed, unlocked, upgradeCity, research, upgradeLibrary, markOpened, collect, buy, addLeaves, earn, takeGoal, startRescue, bake, takeBake, skipBake, assign, claimPending, boost, move, invite, house, buyDecoration, paint, restorePaths, takeOut, putAway };
+  return { village, failed, unlocked, addBought, upgradeCity, research, upgradeLibrary, markOpened, collect, buy, addLeaves, earn, takeGoal, startRescue, unlockFriend, takeLevelUp, pickAvatar, endGuide, upgradeRoad, rewardPlay, useVillagers, pickTeam, payItem, bake, takeBake, skipBake, brew, takeBrew, sail, takeVoyage, takePlanks, sell, takeLessons, study, skipVoyage, betterHouse, assign, claimPending, boost, move, house, buyDecoration, paint, restorePaths, takeOut, putAway };
 }

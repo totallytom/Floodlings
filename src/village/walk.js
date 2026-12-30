@@ -27,6 +27,19 @@ export function walkers(village, positions) {
   }).filter(w => positions[w.near]);
 }
 
+// Only so many at once, to keep older phones smooth.
+export const STROLLERS = 12; // in town, housed villagers included
+export const MEADOW = 8; // in the sanctuary, which opens with City Hall 2
+
+// The unlocked animals with no house, by roster number, newest first: who
+// strolls the town, and who is in the sanctuary.
+export function strollers(village, rescued, level = 1) {
+  const housed = village.residents.housed;
+  const free = Array.from({ length: rescued }, (_, i) => rescued - 1 - i).filter(i => !housed.includes(`resident_${i + 1}`));
+  const town = free.slice(0, Math.max(0, STROLLERS - housed.length));
+  return { town, meadow: level >= 2 ? free.slice(town.length, town.length + MEADOW) : [] };
+}
+
 // Just in front of an item.
 export function anchorOf(positions, itemId) {
   const f = footprint(positions[itemId], itemFor(itemId).cells);

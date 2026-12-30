@@ -51,38 +51,6 @@ function CountUp({ value, visible, delay, reduceMotion, style }) {
 
 // Horizontal bar that grows to `fraction` of its track. Width animates on the
 // JS driver (native can't drive layout), which is fine for a one-shot.
-function FillBar({ fraction, color, visible, delay, reduceMotion, styles, trackStyle }) {
-  const anim = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (!visible) {
-      anim.setValue(0);
-      return;
-    }
-    if (reduceMotion) {
-      anim.setValue(fraction);
-      return;
-    }
-    Animated.timing(anim, {
-      toValue: fraction,
-      duration: 800,
-      delay,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-  }, [visible, fraction, reduceMotion]);
-
-  return (
-    <View style={[styles.barTrack, trackStyle]}>
-      <Animated.View
-        style={[
-          styles.barFill,
-          { backgroundColor: color, width: anim.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) },
-        ]}
-      />
-    </View>
-  );
-}
-
 function ModeTile({ mode, best, level, index, visible, reduceMotion, styles }) {
   const pop = usePopIn(visible, 250 + index * 90, reduceMotion);
   const title = t(`stats.mode.${mode.key}`);
@@ -128,7 +96,6 @@ export default function StatsModal({
   freeBestScore,
   zenBestScore,
   rescueBestScore, rescueBestLevel,
-  levelsStars = {}, rescueStars = {},
 }) {
   const styles = useMemo(() => createStyles(COZY_THEME), []);
   // Padded from the provider's insets rather than a SafeAreaView: inside a
@@ -139,18 +106,8 @@ export default function StatsModal({
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
 
-  const ratings = [...Object.values(levelsStars), ...Object.values(rescueStars)];
-  const levelsCleared = ratings.length;
-  const totalStars = ratings.reduce((sum, n) => sum + n, 0);
-  const maxStars = levelsCleared * 3;
-  const starCounts = [3, 2, 1].map(n => ratings.filter(r => r === n).length);
-  const mostCommon = Math.max(1, ...starCounts);
-
   const best = { levels: highScore, free: freeBestScore, zen: zenBestScore, rescue: rescueBestScore };
   const levelFor = { levels: bestLevel, rescue: rescueBestLevel };
-
-  const heroPop = usePopIn(visible, 80, reduceMotion);
-  const breakdownPop = usePopIn(visible, 650, reduceMotion);
 
   return (
     <Modal
@@ -175,34 +132,6 @@ export default function StatsModal({
         </View>
 
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          <Animated.View
-            style={[styles.hero, heroPop]}
-            accessible
-            accessibilityLabel={t('stats.heroA11y', { stars: totalStars, max: maxStars, n: levelsCleared })}
-          >
-            <View style={styles.heroGlow} pointerEvents="none" />
-            <Text style={styles.heroStar} allowFontScaling={false}>★</Text>
-            <View style={styles.heroBody}>
-              <Text style={styles.heroLabel} maxFontSizeMultiplier={1.3}>{t('stats.starsCollected')}</Text>
-              <View style={styles.heroValueRow}>
-                <CountUp value={totalStars} visible={visible} delay={150} reduceMotion={reduceMotion} style={styles.heroValue} />
-                <Text style={styles.heroMax} maxFontSizeMultiplier={1.3}> / {maxStars}</Text>
-              </View>
-              <FillBar
-                fraction={maxStars ? totalStars / maxStars : 0}
-                color="#FFD60A"
-                visible={visible}
-                delay={250}
-                reduceMotion={reduceMotion}
-                styles={styles}
-                trackStyle={styles.heroTrack}
-              />
-              <Text style={styles.heroSub} maxFontSizeMultiplier={1.3}>
-                {levelsCleared === 0 ? t('stats.noStars') : t('stats.levelsCleared', { n: levelsCleared })}
-              </Text>
-            </View>
-          </Animated.View>
-
           <Text accessibilityRole="header" style={styles.sectionLabel}>{t('stats.personalBests')}</Text>
           <View style={styles.grid}>
             {MODES.map((mode, i) => (
@@ -218,36 +147,6 @@ export default function StatsModal({
               />
             ))}
           </View>
-
-          {levelsCleared > 0 && (
-            <>
-              <Text accessibilityRole="header" style={styles.sectionLabel}>{t('stats.starRatings')}</Text>
-              <Animated.View style={[styles.breakdown, breakdownPop]}>
-                {[3, 2, 1].map((n, i) => (
-                  <View
-                    key={n}
-                    style={styles.breakdownRow}
-                    accessible
-                    accessibilityLabel={t('stats.ratingA11y', { count: starCounts[i], n })}
-                  >
-                    <Text style={styles.breakdownStars} allowFontScaling={false}>
-                      {'★'.repeat(n)}<Text style={styles.breakdownStarsEmpty}>{'★'.repeat(3 - n)}</Text>
-                    </Text>
-                    <FillBar
-                      fraction={starCounts[i] / mostCommon}
-                      color={['#FFD60A', '#FF9F0A', '#FF6B3D'][i]}
-                      visible={visible}
-                      delay={750 + i * 120}
-                      reduceMotion={reduceMotion}
-                      styles={styles}
-                      trackStyle={styles.breakdownTrack}
-                    />
-                    <Text style={styles.breakdownCount} maxFontSizeMultiplier={1.3}>{starCounts[i]}</Text>
-                  </View>
-                ))}
-              </Animated.View>
-            </>
-          )}
         </ScrollView>
       </View>
     </Modal>
@@ -299,91 +198,7 @@ function createStyles(theme) {
     marginLeft: 4,
   },
 
-  // Hero: fixed deep-purple card with gold, readable in both themes.
-  hero: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    backgroundColor: '#6B3E26',
-    borderRadius: 24,
-    paddingVertical: 20,
-    paddingHorizontal: 18,
-    borderBottomWidth: 5,
-    borderBottomColor: '#4A2A18',
-    overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOpacity: 0.45,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 8,
-  },
-  heroGlow: {
-    position: 'absolute',
-    left: -40,
-    top: -40,
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    backgroundColor: 'rgba(255, 214, 10, 0.18)',
-  },
-  heroStar: {
-    fontSize: 64,
-    color: '#FFD60A',
-    textShadowColor: 'rgba(255, 214, 10, 0.8)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 18,
-  },
-  heroBody: {
-    flex: 1,
-    gap: 4,
-  },
-  heroLabel: {
-    fontFamily: DISPLAY_FONT,
-    fontSize: 14,
-    lineHeight: lineHeightFor(14),
-    color: '#F7E6CC',
-    letterSpacing: 2,
-  },
-  heroValueRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-  },
-  heroValue: {
-    fontFamily: DISPLAY_FONT,
-    fontSize: 44,
-    lineHeight: lineHeightFor(44),
-    color: '#FFFFFF',
-  },
-  heroMax: {
-    fontFamily: DISPLAY_FONT,
-    fontSize: 22,
-    lineHeight: lineHeightFor(22),
-    color: '#F7E6CC',
-  },
-  heroTrack: {
-    height: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-  },
-  heroSub: {
-    fontFamily: DISPLAY_FONT,
-    fontSize: 13,
-    lineHeight: lineHeightFor(13),
-    color: '#F7E6CC',
-    letterSpacing: 2,
-    marginTop: 4,
-  },
 
-  barTrack: {
-    flex: 1,
-    height: 10,
-    borderRadius: 6,
-    overflow: 'hidden',
-    backgroundColor: theme.overlayMedium,
-  },
-  barFill: {
-    height: '100%',
-    borderRadius: 6,
-  },
 
   grid: {
     flexDirection: 'row',
@@ -470,39 +285,5 @@ function createStyles(theme) {
     height: 27,
   },
 
-  breakdown: {
-    backgroundColor: theme.card,
-    borderRadius: 20,
-    padding: 16,
-    gap: 12,
-    borderWidth: 1,
-    borderColor: theme.border,
-  },
-  breakdownRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  breakdownStars: {
-    width: 62,
-    fontSize: 18,
-    color: '#FFD60A',
-    letterSpacing: 1,
-  },
-  breakdownStarsEmpty: {
-    color: 'rgba(255, 255, 255, 0.25)',
-  },
-  breakdownTrack: {
-    height: 14,
-    borderRadius: 8,
-  },
-  breakdownCount: {
-    fontFamily: DISPLAY_FONT,
-    fontSize: 20,
-    lineHeight: lineHeightFor(20),
-    color: theme.textOnCard,
-    minWidth: 28,
-    textAlign: 'right',
-  },
   });
 }

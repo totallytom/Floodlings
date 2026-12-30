@@ -6,12 +6,21 @@
 // always saves for the cheapest upgrade among the shops they own. Income is paid
 // by the real accrue() rules, so the 8 hour cap applies. Leaves aren't modelled;
 // each profile just says when the tea house and dock get unlocked.
+import { collectBrews, startBrews } from '../src/village/brewing.js';
 import { pathToFileURL } from 'node:url';
 import { VILLAGE } from '../src/village/config.js';
 import { TRACKS } from '../src/research.js';
-import { accrue, buyCity, buyLibrary, buyResearch, nextLibrary, nextResearch, nextCity, incomePerMinute, inviteResident, jobSlots, nextResident, setJob, buyNext, newVillage, nextPurchase, shopIncome, workerIds, workersAt, jobOf } from '../src/village/logic.js';
+import { accrue, buyCity, buyLibrary, buyResearch, nextLibrary, nextResearch, nextCity, incomePerMinute, welcomeHome, jobSlots, setJob, nextHouse, upgradeHouse, houseLevel, buyNext, newVillage, nextPurchase, shopIncome, workerIds, workersAt, jobOf } from '../src/village/logic.js';
 import { accountLevel, activeGoals, claimGoal, nextMission, openMission, recordClears, settleMission } from '../src/village/account.js';
+import { collectVoyage, startVoyage, voyageMs } from '../src/village/voyages.js';
 import { collectBake, ovenCount, startBake } from '../src/village/baking.js';
+import { collectPlanks, sellFood } from '../src/village/workshops.js';
+
+// The three shops and their copies; job buildings are WORKSHOPS. The simulator
+// staffs each one first, sells spare food at the Market and collects planks.
+// The School and Lifeguard change nothing it measures.
+const SHOPS = VILLAGE.shops.filter(s => !s.workshop);
+const WORKSHOPS = VILLAGE.shops.filter(s => s.workshop);
 
 const HOUR = 3600000;
 const CHECK_INS = [8, 13, 21];
@@ -37,16 +46,16 @@ export function simulate(profile, { floodlings = true, days = 30 } = {}) {
         const hours = (now - start) / HOUR;
         village = accrue(village, now);
 
-        for (const shop of VILLAGE.shops) {
+        for (const shop of SHOPS) {
           const open = shop.id === 'bakery' || hours >= profile[shop.id];
-          if (open && village.shops[shop.id].level === 0) {
+          if (open && !village.shops[shop.id]?.level) {
             village = buyNext(village, shop.id, now).village;
             if (floodlings) village = setJob(village, shop.floodling, shop.id, now);
           }
         }
         for (;;) {
-          const cheapest = VILLAGE.shops
-            .filter(s => village.shops[s.id].level > 0)
+          const cheapest = SHOPS
+            .filter(s => village.shops[s.id]?.level > 0)
             .map(s => ({ id: s.id, next: nextPurchase(village, s.id) }))
             .filter(s => s.next)
             .sort((a, b) => a.next.cost - b.next.cost)[0];
@@ -75,6 +84,7 @@ export function playAll(winsPerDay, { days = 120, researchFirst = false } = {}) 
   const done = {};
   let wins = 0;
   const mark = (name, day) => { done[name] ??= day; };
+  const marketByDay = [];
   let rescued = 4; // the animals in the zoo
   // Collects, claims, plays a mission that's ready (taken as won), then fills
   // the ovens with what the next mission is shortest of.
@@ -89,6 +99,18 @@ export function playAll(winsPerDay, { days = 120, researchFirst = false } = {}) 
       mark(`animal ${rescued}`, day);
     }
     const next = nextMission(village, Math.max(rescued, 6));
+    // Food the next mission doesn't need goes to the Market.
+    const before = village.coins;
+    for (const item of [...VILLAGE.baking.items].reverse()) {
+      const keep = next?.items.find(x => x.id === item.id)?.need ?? 0;
+      while ((village.baking.pantry[item.id] ?? 0) > keep) {
+        const sold = sellFood(village, item.id, day);
+        if (sold === village) break;
+        village = sold;
+      }
+    }
+    marketByDay[day] = (marketByDay[day] ?? 0) + village.coins - before;
+    village = collectPlanks(village, now);
     const planned = {};
     while (village.baking.ovens.length < ovenCount(village)) {
       const short = VILLAGE.baking.items
@@ -105,9 +127,16 @@ export function playAll(winsPerDay, { days = 120, researchFirst = false } = {}) 
     for (let n = 2; n <= accountLevel(village); n++) mark(`account ${n}`, day);
   };
   const hire = (now) => {
+    // Each job building gets one worker, taken from a shop if nobody is free.
+    for (const { id } of WORKSHOPS) {
+      if (!village.shops[id]?.level || workersAt(village, id).length) continue;
+      const free = workerIds(village).find(w => !jobOf(village, w))
+        ?? workerIds(village).find(w => workersAt(village, jobOf(village, w)).length > 1);
+      if (free) village = setJob(village, free, id, now);
+    }
     for (const id of workerIds(village)) {
       if (jobOf(village, id)) continue;
-      const shop = VILLAGE.shops.find(s => workersAt(village, s.id).length < jobSlots(village.shops[s.id].level));
+      const shop = SHOPS.find(s => workersAt(village, s.id).length < jobSlots(village.shops[s.id]?.level));
       if (shop) village = setJob(village, id, shop.id, now);
     }
   };
@@ -128,26 +157,34 @@ export function playAll(winsPerDay, { days = 120, researchFirst = false } = {}) 
         };
       }
       tend(now, day);
+      village = startBrews(collectBrews(village, now), now);
+      // Each dock's boat takes the longest voyage that's back by the next visit.
+      const gap = ((CHECK_INS[visit + 1] ?? CHECK_INS[0] + 24) - hour) * HOUR;
+      for (const { id } of SHOPS.filter(s => s.id.startsWith('dock') && village.shops[s.id]?.level > 0)) {
+        village = collectVoyage(village, id, now);
+        for (const trip of [...VILLAGE.voyages].reverse()) {
+          if (voyageMs(village, id, trip) <= gap) village = startVoyage(village, id, trip.id, now);
+        }
+      }
+      // Playing levels also grows the villagers: about 6 tiles each a win.
+      village = { ...village, villagers: Object.fromEntries(VILLAGE.residents.slice(0, rescued).map((_, i) => [i, { tiles: wins * 6 }])) };
 
       for (;;) {
-        const locked = VILLAGE.shops.filter(s => village.shops[s.id].level === 0 && !nextPurchase(village, s.id).locked).map(s => ({ id: s.id, cost: s.unlockLeaves }));
-        const next = nextResident(village);
-        if (next) locked.push({ id: null, cost: next.leaves });
-        for (const track of researchFirst || !next ? TRACKS : []) {
+        const locked = VILLAGE.shops.filter(s => !village.shops[s.id]?.level && !nextPurchase(village, s.id).locked).map(s => ({ id: s.id, cost: s.unlockLeaves }));
+        village = welcomeHome(village, rescued);
+        for (const track of researchFirst || !locked.length ? TRACKS : []) {
           const step = nextResearch(village, track.id, 99);
-          if (step && !step.lock) locked.push({ track: track.id, cost: step.cost });
+          if (step && !step.lock && village.spheres >= step.spheres) locked.push({ track: track.id, cost: step.cost });
         }
         const pick = locked.sort((a, b) => a.cost - b.cost)[0];
         if (!pick || village.leaves < pick.cost) break;
         if (pick.track) { village = buyResearch(village, pick.track, 99); continue; }
-        if (pick.id) village = buyNext(village, pick.id, now).village;
-        else if (village.residents.arrived < rescued) village = inviteResident(village, rescued);
-        else break;
+        village = buyNext(village, pick.id, now).village;
       }
       for (;;) {
         hire(now);
         const wanted = VILLAGE.shops
-          .filter(s => village.shops[s.id].level > 0 && nextPurchase(village, s.id) && !nextPurchase(village, s.id).locked)
+          .filter(s => village.shops[s.id]?.level > 0 && nextPurchase(village, s.id) && !nextPurchase(village, s.id).locked)
           .map(s => ({ shop: s.id, cost: nextPurchase(village, s.id).cost }));
         const homeless = VILLAGE.residents.slice(0, village.residents.arrived).find(r => !village.residents.housed.includes(r.id));
         if (homeless) wanted.push({ house: homeless.id, cost: homeless.house });
@@ -155,8 +192,13 @@ export function playAll(winsPerDay, { days = 120, researchFirst = false } = {}) 
         if (city && !city.locked) wanted.push({ city: true, cost: city.cost });
         const library = nextLibrary(village);
         if (library && !library.locked) wanted.push({ library: true, cost: library.cost });
+        for (const id of village.residents.housed) {
+          const up = nextHouse(village, id);
+          if (up && village.planks >= up.planks) wanted.push({ upgrade: id, cost: up.coins });
+        }
         const pick = wanted.sort((a, b) => a.cost - b.cost)[0];
         if (!pick || village.coins < pick.cost) break;
+        if (pick.upgrade) { village = upgradeHouse(village, pick.upgrade, now); continue; }
         if (pick.library) { village = buyLibrary(village, now).village; continue; }
         if (pick.city) { village = buyCity(village, now).village; continue; }
         village = pick.shop
@@ -172,12 +214,20 @@ export function playAll(winsPerDay, { days = 120, researchFirst = false } = {}) 
       if (village.cityLevel >= 3) mark('city 3', day);
       if (village.residents.housed.length === VILLAGE.residents.length) mark('town full', day);
       if (village.residents.housed.length === 3) mark('3 houses', day);
+      const levels = village.residents.housed.map(id => houseLevel(village, id));
+      if (levels.some(l => l >= 2)) mark('first upgrade', day);
+      if (levels.filter(l => l >= 2).length === VILLAGE.residents.length) mark('all houses 2', day);
+      if (levels.filter(l => l >= 3).length === VILLAGE.residents.length) mark('all houses 3', day);
       if (village.residents.housed.length >= VILLAGE.cityLevels[0].residents) mark('all housed', day);
-      if (VILLAGE.shops.every(s => village.shops[s.id].level > 0)) mark('all shops open', day);
-      if (VILLAGE.shops.every(s => village.shops[s.id].level === s.levels.length)) mark('all maxed', day);
+      if (WORKSHOPS.every(s => village.shops[s.id]?.level > 0)) mark('all workshops', day);
+      if (WORKSHOPS.every(s => village.shops[s.id]?.level === s.levels.length)) mark('workshops maxed', day);
+      if (SHOPS.filter(s => !s.type).every(s => village.shops[s.id]?.level > 0)) mark('all shops open', day);
+      if (SHOPS.filter(s => !s.type).every(s => village.shops[s.id]?.level === s.levels.length)) mark('all maxed', day);
     }
   }
-  return { ...done, perDay: Math.round(incomePerMinute(village) * 60 * 24) };
+  // Coins a day over the last week: what the Market paid, against the shops' rate.
+  const market = Math.round(marketByDay.slice(-7).reduce((a, b) => a + (b ?? 0), 0) / 7);
+  return { ...done, market, perDay: Math.round(incomePerMinute(village) * 60 * 24) };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -201,7 +251,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     if (name === Object.keys(PLAYERS)[0]) console.log(researchFirst ? ' Buying research as soon as it is cheapest:' : ' Residents before research:');
     const r = playAll(wins, { researchFirst });
     const day = (k) => (r[k] ? `day ${r[k]}` : 'not in 120 days');
-    console.log(`  ${name.padEnd(24)} shops open ${day('all shops open')}, all invited ${day('all invited')}, 3 houses ${day('3 houses')}, all housed ${day('all housed')}, shops maxed ${day('all maxed')}, City Hall 2 ${day('city 2')}, City Hall 3 ${day('city 3')}, all 10 housed ${day('town full')}, Library 2 ${day('library 2')}, Library 3 ${day('library 3')}, all researched ${day('all researched')}`);
+    console.log(`  ${name.padEnd(24)} shops open ${day('all shops open')}, all invited ${day('all invited')}, 3 houses ${day('3 houses')}, all housed ${day('all housed')}, shops maxed ${day('all maxed')}, City Hall 2 ${day('city 2')}, City Hall 3 ${day('city 3')}, all 10 housed ${day('town full')}, Library 2 ${day('library 2')}, Library 3 ${day('library 3')}, all researched ${day('all researched')}, first house upgrade ${day('first upgrade')}, all houses level 2 ${day('all houses 2')}, all level 3 ${day('all houses 3')}, all job buildings ${day('all workshops')}, job buildings maxed ${day('workshops maxed')}. Last week, coins a day: Market ${r.market.toLocaleString()}, shops ${r.perDay.toLocaleString()} if always collected`);
   }
   console.log('\nBakery income per minute by level:', [1, 2, 3, 4, 5].map(l => shopIncome('bakery', l)).join(', '));
 }

@@ -1,24 +1,41 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ANIMALS, rescueLevelFor } from '../../animals';
+import Icon from '../Icon';
+import AbilityIcon from '../AbilityIcon';
+import React, { useMemo, useState } from 'react';
+import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { ANIMALS, BAKERS, rescueLevelFor } from '../../animals';
+import VillagerStats, { Favourites } from '../VillagerStats';
+import { statOf } from '../../villagers';
+import { abilityFor, FAN_TILES, POWER, STASH_POINTS } from '../../abilities';
+import { VILLAGE } from '../../village/config';
 import { FLOOD } from '../../constants';
-import { TRACKS, extraTiles, withResearch } from '../../research';
+import { extraTiles, withResearch } from '../../research';
 import { ART } from '../../village/art';
 import { nextLibrary, nextResearch, researchLevel } from '../../village/logic';
 import { t } from '../../i18n';
 import { BOOSTER_ART } from '../../boosterArt';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
-// Each power's picture. Blast has none yet, so it shows an emoji.
-const PICTURE = { bucket: BOOSTER_ART.moves, row: ANIMALS[6].icon, freeze: ANIMALS[7].icon, float: ANIMALS[21].icon };
 const BASE = { bucket: 'bucketDrainRows', freeze: 'freezeSeconds', float: 'floatDrainRows' };
+// The numbers each ability's description mentions.
+const NUMBERS = {
+  fan: FAN_TILES,
+  stash: STASH_POINTS,
+  feast: POWER.feastTiles,
+  drain: POWER.drainRows,
+  shield: POWER.shieldRows,
+  slow: POWER.slowSeconds,
+  iceberg: POWER.icebergSeconds,
+};
+// Abilities with a research track of their own; other clearing powers share
+// Power Boost ('blast'). Water and score powers can't be researched.
+const OWN_TRACK = ['row', 'freeze', 'float'];
+const CLEARS = ['claws', 'blast', 'column', 'fan', 'plus', 'mimic', 'tall', 'stomp', 'wave', 'corners', 'checker', 'dig', 'iceberg'];
+const trackFor = (kind) => (OWN_TRACK.includes(kind) ? kind : CLEARS.includes(kind) ? 'blast' : null);
 
-// What the power itself does, with the levels already researched counted.
-function about(id, level) {
-  if (id === 'bucket') return t('village.research.bucketAbout');
-  const n = BASE[id] ? withResearch(id, FLOOD[BASE[id]], { [id]: level }).toLocaleString() : undefined;
-  return t(`powers.${id}.desc`, { n });
+// What a power does, with the levels already researched counted.
+function about(kind, research) {
+  const value = BASE[kind] ? withResearch(kind, FLOOD[BASE[kind]], research) : NUMBERS[kind];
+  return t(`powers.${kind}.desc`, { n: value?.toLocaleString() });
 }
 
 // What a track does at a level, in words.
@@ -30,30 +47,21 @@ function effect(id, level) {
   return t(id === 'freeze' ? 'village.research.freezes' : 'village.research.drains', { n });
 }
 
-// One power's page.
-function Track({ styles, village, rescued, track, width, onResearch }) {
-  const { id, animal } = track;
+// One research track: where it stands and what the next level buys.
+function Research({ styles, village, rescued, id, onResearch }) {
   const level = researchLevel(village, id);
   const next = nextResearch(village, id, rescued);
   const name = t(`village.research.name.${id}`);
   return (
-    <View style={[styles.page, { width }]}>
-      {/* The bucket's picture brings its own wooden frame. */}
-      <View style={id === 'bucket' ? styles.framed : styles.frame}>
-        {PICTURE[id]
-          ? <Image source={PICTURE[id]} style={id === 'bucket' ? styles.framed : styles.picture} resizeMode="contain" />
-          : <Text style={styles.emoji} allowFontScaling={false}>💥</Text>}
-      </View>
-      <Text style={styles.title}>{name}</Text>
-      <Text style={styles.stars} accessibilityLabel={t('common.levelN', { n: level })}>{'★'.repeat(level)}{'☆'.repeat(3 - level)}</Text>
-      <Text style={styles.line}>{about(id, level)}</Text>
+    <View style={styles.research}>
+      <Text style={styles.name}>
+        {name} <Text style={styles.stars} accessibilityLabel={t('common.levelN', { n: level })}>{'★'.repeat(level)}{'☆'.repeat(3 - level)}</Text>
+      </Text>
+      {id === 'blast' && <Text style={styles.note}>{t('village.research.boostAbout')}</Text>}
       <Text style={styles.note}>{level ? effect(id, level) : t('village.research.none')}</Text>
       {next && !next.lock && <Text style={styles.next}>➜ {effect(id, next.level)}</Text>}
       {!next && <Text style={styles.next}>{t('village.research.max')}</Text>}
-      {next?.lock === 'animal' && (
-        <Text style={styles.lock}>🔒 {rescueLevelFor(animal) == null ? t('village.research.needMission', { type: animal }) : t('village.research.needAnimal', { type: animal, n: rescueLevelFor(animal) })}</Text>
-      )}
-      {next?.lock === 'library' && <Text style={styles.lock}>🔒 {t('village.research.needLibrary')}</Text>}
+      {next?.lock === 'library' && <Text style={styles.lock}><Icon name="lock" size={15} /> {t('village.research.needLibrary')}</Text>}
       {next && !next.lock && (
         <TouchableOpacity
           style={[styles.unlock, !next.affordable && styles.off]}
@@ -61,70 +69,107 @@ function Track({ styles, village, rescued, track, width, onResearch }) {
           disabled={!next.affordable}
           accessibilityRole="button"
           accessibilityState={{ disabled: !next.affordable }}
-          accessibilityLabel={t('village.research.buyA11y', { name, effect: effect(id, next.level), n: next.cost })}
+          accessibilityLabel={`${t('village.research.buyA11y', { name, effect: effect(id, next.level), n: next.cost })} ${t('village.brew.count', { n: next.spheres })}`}
         >
           <Text style={styles.unlockText}>{t(level ? 'village.research.improve' : 'village.research.unlock')}</Text>
-          <View style={styles.price}>
-            <Image source={ART.icon_leaf} style={styles.coin} />
-            <Text style={styles.unlockText}>{next.cost.toLocaleString()}</Text>
-          </View>
+          <Image source={ART.icon_leaf} style={styles.coin} />
+          <Text style={styles.unlockText}>{next.cost.toLocaleString()}</Text>
+          <Text style={styles.unlockText}><Icon name="sphere" size={18} /> {next.spheres}</Text>
         </TouchableOpacity>
       )}
     </View>
   );
 }
 
-// The Library's panel: one power to a page, swiped sideways, then the
-// Library's own upgrade.
+// What it takes to bring a villager home.
+function Requirement({ styles, index }) {
+  const level = rescueLevelFor(index);
+  if (level != null) return <Text style={styles.lock}><Icon name="lock" size={15} /> {t('village.villager.atLevel', { n: level })}</Text>;
+  const mission = VILLAGE.missions[index - BAKERS];
+  const items = Object.entries(mission.items).map(([id, n]) => `${n} × ${t(`village.item.${id}`)}`).join(', ');
+  return (
+    <View>
+      <Text style={styles.lock}><Icon name="lock" size={15} /> {t('village.villager.mission', { n: mission.level })}</Text>
+      <Text style={styles.line}>{t('village.villager.cost', { items })}</Text>
+      {mission.shops && <Text style={styles.note}>{t('village.villager.shops', { names: mission.shops.map(id => t(`village.shop.${id}`)).join(', ') })}</Text>}
+    </View>
+  );
+}
+
+// The Library's panel: every villager in a grid, the chosen one's ability and
+// its research above it, then the bucket and the Library's own upgrade.
 export default function LibraryResearch({ village, rescued, onResearch, onUpgrade }) {
   const styles = useMemo(createStyles, []);
   const next = nextLibrary(village);
-  const { width: windowW } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  // The width inside the Sheet's card (see Sheet.js).
-  const width = Math.min(360, windowW - insets.left - insets.right - 48) - 40;
-  const pager = useRef(null);
   const [index, setIndex] = useState(0);
-  const goTo = (i) => {
-    pager.current?.scrollTo({ x: i * width, animated: true });
-    setIndex(i);
-  };
-  const onScroll = (e) => {
-    const i = Math.round(e.nativeEvent.contentOffset.x / width);
-    if (i !== index && i >= 0 && i < TRACKS.length) setIndex(i);
-  };
-  const arrow = (to, label, mark) => {
-    const off = to < 0 || to >= TRACKS.length;
-    return (
-      <TouchableOpacity style={[styles.arrow, off && styles.off]} disabled={off} onPress={() => goTo(to)} accessibilityRole="button" accessibilityLabel={label}>
-        <Text style={styles.arrowText} allowFontScaling={false}>{mark}</Text>
-      </TouchableOpacity>
-    );
-  };
+  const nameOf = (i) => t('animal.name', { type: i });
+  const { kind } = abilityFor(index);
+  const unlocked = index < rescued;
+  const track = trackFor(kind);
 
   return (
     <View style={styles.list}>
-      <Text style={styles.note}>{t('village.research.where')}</Text>
+      <Text style={styles.note}>{t('powers.step1')} {t('powers.step2')} {t('village.research.where')}</Text>
       <View style={styles.leaves} accessible accessibilityLabel={t('village.leavesA11y', { n: village.leaves })}>
         <Image source={ART.icon_leaf} style={styles.coin} />
         <Text style={styles.name}>{village.leaves.toLocaleString()}</Text>
+        <Text style={styles.name}><Icon name="sphere" size={20} /> {village.spheres ?? 0}</Text>
       </View>
-      <ScrollView ref={pager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onScroll={onScroll} scrollEventThrottle={32} style={{ width, alignSelf: 'center' }}>
-        {TRACKS.map(track => (
-          <Track key={track.id} styles={styles} village={village} rescued={rescued} track={track} width={width} onResearch={onResearch} />
-        ))}
-      </ScrollView>
-      <View style={styles.nav}>
-        {arrow(index - 1, t('village.research.prev'), '‹')}
-        <View style={styles.dots} accessible accessibilityLabel={t('powers.page', { n: index + 1, total: TRACKS.length })}>
-          {TRACKS.map((track, i) => <View key={track.id} style={[styles.dot, i === index && styles.dotOn]} />)}
+      <Text style={styles.note}>{t('village.brew.where')}</Text>
+
+      <View style={[styles.card, { borderColor: ANIMALS[index].color }]}>
+        <View style={styles.cardTop}>
+          <Image source={ANIMALS[index].icon} style={[styles.portrait, !unlocked && styles.shaded]} resizeMode="contain" />
+          <View style={styles.cardText}>
+            <Text style={styles.note}>{nameOf(index)}</Text>
+            <Text style={styles.title}><AbilityIcon kind={kind} size={26} /> {t(`powers.${kind}.name`)}</Text>
+            <Text style={styles.line}>{about(kind, village.research)}</Text>
+          </View>
         </View>
-        {arrow(index + 1, t('village.research.nextPage'), '›')}
+        {unlocked && <VillagerStats villagers={village.villagers} type={index} />}
+        {!unlocked && <Requirement styles={styles} index={index} />}
+        {unlocked && track && <Research styles={styles} village={village} rescued={rescued} id={track} onResearch={onResearch} />}
       </View>
+
+      <Favourites villagers={village.villagers} />
+
+      <View style={styles.grid}>
+        {ANIMALS.map((animal, i) => {
+          const home = i < rescued;
+          const { level } = statOf(village.villagers, i);
+          return (
+            <TouchableOpacity
+              key={animal.id}
+              style={[styles.cell, !home && styles.cellLocked, level === 10 && styles.cellGold, i === index && styles.cellOn]}
+              onPress={() => setIndex(i)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: i === index }}
+              accessibilityLabel={`${nameOf(i)}: ${t(`powers.${abilityFor(i).kind}.name`)}${home ? '' : ' 🔒'}`}
+            >
+              <Image source={animal.icon} style={[styles.thumb, !home && styles.shaded]} resizeMode="contain" />
+              {home && <Text style={styles.cellLevel} allowFontScaling={false}>{level}</Text>}
+              {home
+                ? <AbilityIcon kind={abilityFor(i).kind} size={24} style={styles.badge} />
+                : <Text style={styles.badge} allowFontScaling={false}><Icon name="lock" size={16} /></Text>}
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <View style={styles.card}>
+        <View style={styles.cardTop}>
+          <Image source={BOOSTER_ART.moves} style={styles.portrait} resizeMode="contain" />
+          <View style={styles.cardText}>
+            <Text style={styles.line}>{t('village.research.bucketAbout')}</Text>
+          </View>
+        </View>
+        <Research styles={styles} village={village} rescued={rescued} id="bucket" onResearch={onResearch} />
+      </View>
+
       {next && (
         <View style={styles.upgrade}>
           <Text style={styles.note}>{t('village.research.opens', { n: next.researchMax })}</Text>
-          {next.locked && <Text style={styles.lock}>🔒 {t('village.account.needs', { n: next.account })}</Text>}
+          {next.locked && <Text style={styles.lock}><Icon name="lock" size={15} /> {t('village.account.needs', { n: next.account })}</Text>}
           <TouchableOpacity
             style={[styles.button, !next.affordable && styles.off]}
             onPress={onUpgrade}
@@ -155,23 +200,25 @@ function createStyles() {
     note: { ...line, fontSize: 13, lineHeight: lineHeightFor(13), color: '#6B564C' },
     next: { ...line, color: '#4F7A2E' },
     lock: { ...line, color: '#A8392A' },
-    title: { ...line, fontSize: 24, lineHeight: lineHeightFor(24) },
+    title: { ...line, fontSize: 20, lineHeight: lineHeightFor(20) },
     leaves: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-    page: { alignItems: 'center', gap: 4, paddingHorizontal: 4 },
-    frame: { width: 140, height: 140, borderRadius: 24, borderWidth: 3, borderColor: timber, backgroundColor: '#F7E6CC', alignItems: 'center', justifyContent: 'center' },
-    framed: { width: 140, height: 140 },
-    picture: { width: 112, height: 112 },
-    emoji: { fontSize: 76, textAlign: 'center' },
-    stars: { fontSize: 22, color: '#D89A1E' },
-    unlock: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 72, marginTop: 6, borderRadius: 18, borderWidth: 2, borderColor: timber, borderBottomWidth: 6, backgroundColor: '#C4402C' },
-    unlockText: { ...name, fontSize: 22, lineHeight: lineHeightFor(22), color: '#FFFFFF' },
-    price: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    arrow: { width: 44, height: 44, borderRadius: 22, backgroundColor: timber, alignItems: 'center', justifyContent: 'center' },
-    arrowText: { fontSize: 28, lineHeight: 32, fontWeight: '900', color: '#FFFFFF' },
-    dots: { flexDirection: 'row', gap: 6 },
-    dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: 'rgba(107, 62, 38, 0.3)' },
-    dotOn: { width: 24, backgroundColor: timber },
+    research: { alignItems: 'center', gap: 2 },
+    card: { gap: 6, padding: 8, borderRadius: 16, borderWidth: 3, borderColor: timber, backgroundColor: '#FFF8EC' },
+    cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    cardText: { flex: 1 },
+    portrait: { width: 72, height: 72 },
+    shaded: { opacity: 0.3 },
+    stars: { fontSize: 16, color: '#D89A1E' },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
+    cell: { width: 56, height: 56, borderRadius: 14, borderWidth: 2, borderColor: 'rgba(107, 62, 38, 0.35)', backgroundColor: '#F7E6CC', alignItems: 'center', justifyContent: 'center' },
+    cellLocked: { backgroundColor: '#CBBFB2' },
+    cellOn: { borderWidth: 4, borderColor: '#C4402C' },
+    cellGold: { borderWidth: 4, borderColor: '#E0A100', backgroundColor: '#FFF3CF' },
+    cellLevel: { position: 'absolute', left: 4, top: 1, fontFamily: DISPLAY_FONT, fontSize: 12, lineHeight: lineHeightFor(12), color: ink },
+    thumb: { width: 44, height: 44 },
+    badge: { position: 'absolute', right: 0, bottom: 0, fontSize: 14 },
+    unlock: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 48, borderRadius: 16, borderWidth: 2, borderColor: timber, borderBottomWidth: 5, backgroundColor: '#C4402C' },
+    unlockText: { ...name, fontSize: 19, lineHeight: lineHeightFor(19), color: '#FFFFFF' },
     upgrade: { gap: 6, padding: 8, borderRadius: 14, borderWidth: 2, borderColor: timber, backgroundColor: '#F7E6CC' },
     button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, borderRadius: 14, backgroundColor: '#FFD36B' },
     off: { opacity: 0.45 },

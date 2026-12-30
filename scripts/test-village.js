@@ -1,9 +1,25 @@
+import { buyRoad, nextRoad } from '../src/village/logic.js';
+import { finishGuide } from '../src/village/account.js';
+import { setAvatar } from '../src/village/account.js';
+import { cleanAccount } from '../src/village/account.js';
 // Village rule and save tests:  npm run test:village
+import { levelUpReward, claimLevelUp, resultOf } from '../src/village/account.js';
+import { scenery } from '../src/village/scenery.js';
+import { cleanTips, knownTips, TIPS } from '../src/tips.js';
+import { collectVoyage, speedVoyage, startVoyage, voyagesReady } from '../src/village/voyages.js';
+import { houseLevel, nextHouse, upgradeHouse } from '../src/village/logic.js';
+import { shopRate } from '../src/village/logic.js';
+import { shopSpeed, skillsOf, speedOf } from '../src/village/work.js';
+import { carpentryAt, collectPlanks } from '../src/village/workshops.js';
+import { marketPrice, marketToday, sellFood } from '../src/village/workshops.js';
+import { collectLessons, schoolAt, setStudent } from '../src/village/workshops.js';
+import { shopPerks } from '../src/village/logic.js';
+import { creditLeaves } from '../src/village/logic.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { VILLAGE } from '../src/village/config.js';
-import { buyLibrary, buyResearch, libraryLevel, nextLibrary, nextResearch, researchLevel, buyCity, cityLevel, limits, nextCity, inviteResident, jobSlots, nextResident, setJob, workersAt, accrue, boostLeftMs, startBoost, buyNext, cleanVillage, collectPending, comeBack, incomePerMinute, isVillageUnlocked, leavesDue, newVillage, nextPurchase, shopArtName, shopIncome, startingCoins } from '../src/village/logic.js';
+import { payPlay, buyItem, specialFriend, unlockSpecial, buyLibrary, buyResearch, libraryLevel, nextLibrary, nextResearch, researchLevel, buyCity, cityLevel, limits, nextCity, welcomeHome, jobSlots, setJob, workersAt, accrue, boostLeftMs, startBoost, buyNext, cleanVillage, collectPending, comeBack, incomePerMinute, isVillageUnlocked, leavesDue, newVillage, nextPurchase, shopArtName, shopIncome, startingCoins } from '../src/village/logic.js';
 import { between, drawPaths, pathCell, pathKey, pathMask, starterPath } from '../src/village/paths.js';
 import { nextMission, openMission, settleMission, accountLevel, activeGoals, claimGoal, recordClears, totalXp, xpFor } from '../src/village/account.js';
 import { bakeTime, collectBake, ovenCount, readyCount, speedBake, startBake, timeLeft } from '../src/village/baking.js';
@@ -11,8 +27,16 @@ import { extraCells, withResearch, TRACKS, RESEARCH_COSTS } from '../src/researc
 import { resolveBoard } from '../src/gameLogic.js';
 import { PLAYERS, PROFILES, playAll, simulate } from './simulate-village.js';
 import { buyHouse, buyDecor, itemFor, ownedDecor, storeDecor, storedDecor, unstoreDecor, ITEMS, WORLD, cellNear, fits, footprint, inField, moveItem, placeItems, presentItems, settleTown, TOWN, land, SANCTUARY } from '../src/village/grid.js';
+import { addUse, favourites, statOf } from '../src/villagers.js';
+import { addCharges } from '../src/gameLogic.js';
+import { chargeNeed, recommendTeam, teamTypes, traitsFor } from '../src/team.js';
+import { endlessPaid } from '../src/village/logic.js';
+import { addRun } from '../src/endless.js';
+import { brewLeft, brewMs, collectBrews, startBrews } from '../src/village/brewing.js';
+import { buyShop } from '../src/village/grid.js';
+import { PERKS } from '../src/village/config.js';
 import { BRIDGE, canPave, riverTop } from '../src/village/grid.js';
-import { anchorOf, clearPath, nextRoute, nextSpot, pathRoute, startSpot, walkable, walkers, WALK } from '../src/village/walk.js';
+import { anchorOf, clearPath, nextRoute, nextSpot, pathRoute, startSpot, walkable, walkers, strollers, WALK } from '../src/village/walk.js';
 import { loadVillage, VILLAGE_KEY, VILLAGE_BACKUP_KEY } from '../src/village/store.js';
 
 function fakeStorage(initial = {}, { failRead = false, failWrite = false } = {}) {
@@ -146,10 +170,11 @@ test('balance: first upgrade inside 2 minutes, the village takes weeks', () => {
     assert.ok(simulate(PROFILES['bakery only'], { floodlings })[2] <= 2 / 60);
   }
   const regular = playAll(PLAYERS['regular (8 wins a day)']);
-  assert.ok(regular['all housed'] >= 10 && regular['all housed'] <= 21, `housed on day ${regular['all housed']}`);
-  assert.ok(regular['all maxed'] >= 14 && regular['all maxed'] <= 30, `maxed on day ${regular['all maxed']}`);
+  assert.ok(regular['all housed'] >= 7 && regular['all housed'] <= 21, `housed on day ${regular['all housed']}`);
+  assert.ok(regular['all maxed'] >= 28 && regular['all maxed'] <= 60, `maxed on day ${regular['all maxed']}`);
+  assert.ok(regular['town full'] >= 40 && regular['town full'] <= 80, `ten houses on day ${regular['town full']}`);
   const casual = playAll(PLAYERS['casual (3 wins a day)']);
-  assert.ok(casual['all housed'] <= 60 && casual['all maxed'] <= 60, 'a casual player can finish in two months');
+  assert.ok(casual['all housed'] <= 60 && casual['all maxed'] <= 75, 'a casual player still gets the basics in two months');
 });
 
 test('a win pays a leaf per tile, a loss 40%, and a continued level never pays twice', () => {
@@ -348,7 +373,7 @@ test('nothing is bought without the coins, past the limit, or unknown', () => {
 });
 
 test('a decoration can be put away and placed again for free', () => {
-  const bought = buyDecor(loaded(2000), 'bench', centre, 0).village;
+  const bought = buyDecor(loaded(20000), 'bench', centre, 0).village;
   const away = storeDecor(storeDecor(bought, 'bench_1'), 'tree1');
   assert.deepEqual(storedDecor(away, 'bench'), ['bench_1']);
   assert.deepEqual(storedDecor(away, 'tree'), ['tree1']);
@@ -380,29 +405,39 @@ test('decorations survive a reload and a damaged save is repaired', () => {
 
 const stocked = (extra) => ({ ...newVillage(0), leaves: 20000, coins: 2000000, paidUntil: 0, shops: { bakery: { level: 1 }, teahouse: { level: 3 }, dock: { level: 0 } }, ...extra });
 const moveIn = (v, n) => {
-  for (let i = 1; i <= n; i++) v = buyHouse(inviteResident(v), `resident_${i}`, centre, 0).village;
+  for (let i = 1; i <= n; i++) v = buyHouse(welcomeHome(v, i), `resident_${i}`, centre, 0).village;
   return v;
 };
 
-test('leaves bring residents home one at a time, in order', () => {
-  assert.equal(inviteResident(stocked({ leaves: 39 })).residents.arrived, 0);
-  let v = inviteResident(stocked());
-  assert.equal(v.leaves, 20000 - VILLAGE.residents[0].leaves);
-  assert.ok(presentItems(v).includes('guest_1'));
-  for (let i = 0; i < 10; i++) v = inviteResident(v);
+test('unlocked animals move in free, with house space as City Hall allows', () => {
+  let v = welcomeHome(stocked(), 4);
+  assert.equal(v.residents.arrived, 4);
+  assert.equal(v.leaves, 20000);
+  assert.ok(!presentItems(v).some(id => id.startsWith('guest_')), 'no one waits on the field');
+  v = welcomeHome(v, 22);
   assert.equal(v.residents.arrived, VILLAGE.cityLevels[0].residents);
-  assert.equal(v.leaves, 20000 - VILLAGE.residents.slice(0, 6).reduce((sum, r) => sum + r.leaves, 0));
-  assert.equal(nextResident(v), null);
+  assert.equal(welcomeHome({ ...v, cityLevel: 2 }, 22).residents.arrived, VILLAGE.cityLevels[1].residents);
+  assert.equal(welcomeHome(v, 2), v, 'nobody leaves');
+});
+
+test('unlocked animals without a house stroll the town, then the sanctuary', () => {
+  const v = moveIn(welcomeHome(stocked(), 8), 1);
+  const town = strollers(v, 8);
+  assert.deepEqual(town, { town: [7, 6, 5, 4, 3, 2, 1], meadow: [] });
+  const all = strollers(v, 22, 2);
+  assert.equal(all.town.length, 11);
+  assert.equal(all.meadow.length, 8);
+  assert.ok(!all.town.includes(0) && !all.meadow.includes(0) && !all.town.some(i => all.meadow.includes(i)));
 });
 
 test('coins buy a house, and the resident moves into it', () => {
-  const v = inviteResident(stocked({ coins: 700 }));
+  const v = welcomeHome(stocked({ coins: 700 }), 1);
   assert.equal(buyHouse(v, 'resident_2', centre, 0).id, null); // not here yet
   assert.equal(buyHouse({ ...v, coins: 499 }, 'resident_1', centre, 0).id, null);
   const home = buyHouse(v, 'resident_1', centre, 0);
   assert.equal(home.id, 'house_1');
   assert.equal(home.village.coins, 200);
-  assert.ok(presentItems(home.village).includes('house_1') && !presentItems(home.village).includes('guest_1'));
+  assert.ok(presentItems(home.village).includes('house_1'));
   assert.equal(buyHouse(home.village, 'resident_1', centre, 0).id, null);
   const positions = placeItems(presentItems(home.village), home.village.layout);
   for (const id of Object.keys(positions)) assert.ok(fits(positions, id, positions[id]), id);
@@ -482,12 +517,12 @@ test('buildings and the river are not walkable', () => {
 });
 
 test('City Hall is bought with coins, in order, and never past level 3', () => {
-  let v = grown({ ...newVillage(0), coins: 5000000, paidUntil: 0 });
+  let v = grown({ ...newVillage(0), coins: 50000000, paidUntil: 0 });
   assert.equal(cityLevel(v), 1);
   assert.equal(buyCity({ ...v, coins: 10 }, 0).bought, false);
   v = buyCity(v, 0).village;
   assert.equal(v.cityLevel, 2);
-  assert.equal(v.coins, 5000000 - VILLAGE.cityLevels[1].cost);
+  assert.equal(v.coins, 50000000 - VILLAGE.cityLevels[1].cost);
   v = buyCity(v, 0).village;
   assert.equal(v.cityLevel, 3);
   assert.equal(nextCity(v), null);
@@ -500,13 +535,12 @@ test('each level raises the limits and takes nothing away', () => {
     for (const key of ['residents', 'decorMax', 'offlineHours']) assert.ok(VILLAGE.cityLevels[i][key] > VILLAGE.cityLevels[i - 1][key], key);
   }
   const full = { ...newVillage(0), leaves: 1e9, residents: { arrived: 6, housed: [], jobs: {} } };
-  assert.equal(nextResident(full), null);
-  assert.equal(inviteResident(full), full);
-  assert.equal(nextResident({ ...full, cityLevel: 2 }).id, 'resident_7');
+  assert.equal(welcomeHome(full, 22), full);
+  assert.equal(welcomeHome({ ...full, cityLevel: 2 }, 7).residents.arrived, 7);
 });
 
 test('new land opens with City Hall and leaves the old village where it was', () => {
-  const spot = cellNear(1300, 1100, 1);
+  const spot = cellNear(1900, 1100, 1);
   assert.ok(!inField(spot, 1, 1) && inField(spot, 1, 2) && inField(spot, 1, 3));
   const south = cellNear(500, 3300, 3);
   assert.ok(!inField(south, 3, 2) && inField(south, 3, 3));
@@ -523,7 +557,7 @@ test('new land opens with City Hall and leaves the old village where it was', ()
 
 test('City Hall level and the new land survive a reload', async () => {
   const v = { ...settleTown(newVillage(0)), cityLevel: 3 };
-  v.layout.bakery = cellNear(1300, 1100, 3);
+  v.layout.bakery = cellNear(1900, 1100, 3);
   const { village } = await loadVillage(fakeStorage({ [VILLAGE_KEY]: JSON.stringify(v) }), 9);
   assert.equal(village.cityLevel, 3);
   assert.deepEqual(village.layout, v.layout);
@@ -538,12 +572,13 @@ test('animals have open ground to stroll on in the sanctuary', () => {
 });
 
 test('research costs leaves, and each Library level opens the next', () => {
-  let v = grown(rich({ leaves: 100000 }));
+  let v = grown(rich({ leaves: 100000, spheres: 10 }));
   for (const level of [1, 2, 3]) {
     const before = v.leaves;
     v = buyResearch(v, 'blast', 4);
     assert.equal(researchLevel(v, 'blast'), level);
     assert.equal(v.leaves, before - RESEARCH_COSTS[level - 1]);
+    assert.equal(v.spheres, [9, 6, 0][level - 1]);
     if (level === 3) break;
     assert.equal(nextResearch(v, 'blast', 4).lock, 'library');
     assert.equal(buyResearch(v, 'blast', 4), v);
@@ -556,7 +591,8 @@ test('research costs leaves, and each Library level opens the next', () => {
 });
 
 test('an animal track waits for the animal, and nothing is bought without enough', () => {
-  const v = rich({ leaves: 100000 });
+  const v = rich({ leaves: 100000, spheres: 10 });
+  assert.equal(buyResearch(rich({ leaves: 100000 }), 'bucket', 4).research.bucket, 0, 'no spheres');
   assert.equal(nextResearch(v, 'row', 6).lock, 'animal');
   assert.equal(buyResearch(v, 'row', 6), v);
   assert.equal(researchLevel(buyResearch(v, 'row', 7), 'row'), 1);
@@ -881,17 +917,454 @@ test('a won mission closes and pays XP once; veterans start from their next anim
   assert.equal(nextMission(v, 22), null);
 });
 
-test('shop levels wait for the account level, and only invited animals are ones rescued', () => {
+test('shop levels wait for the account level, and only unlocked animals move in', () => {
   const low = { ...newVillage(0), leaves: 1e6, coins: 1e7 };
   assert.equal(nextPurchase(low, 'teahouse').locked, true);
   assert.equal(buyNext(low, 'teahouse', 0).bought, false);
   assert.equal(buyNext(low, 'bakery', 0).bought, true);
   const full = { ...low, residents: { ...low.residents, arrived: 4 } };
-  assert.equal(inviteResident(full, 4), full);
-  assert.equal(inviteResident(full, 5).residents.arrived, 5);
+  assert.equal(welcomeHome(full, 4), full);
+  assert.equal(welcomeHome(full, 5).residents.arrived, 5);
 });
 
 test('the town grows taller with City Hall and the river stays south of it', () => {
   assert.ok(land(2).height > land(1).height && land(3).height > land(2).height);
   for (const level of [1, 2, 3]) assert.equal(land(level).areas[0].bottom, riverTop(level));
+});
+
+test('Dooyoo needs level 500 and its leaves, and is bought once', () => {
+  const price = VILLAGE.special.leaves;
+  const at = (levels, leaves) => ({ ...plain({ leaves }), account: { xp: 0, cleared: { levels, rescue: 0 }, mission: null, goals: [] } });
+  assert.equal(specialFriend(at(498, price * 2)).locked, true);
+  const short = at(499, price - 1);
+  assert.equal(unlockSpecial(short), short);
+  const got = unlockSpecial(at(499, price + 1));
+  assert.equal(got.special, true);
+  assert.equal(got.leaves, 1);
+  assert.equal(unlockSpecial(got), got);
+  assert.equal(cleanVillage(JSON.parse(JSON.stringify(got))).special, true);
+});
+
+test('the sloth and polar bear missions wait for the tea house and the dock', () => {
+  const ready = (shops) => {
+    const v = cleanVillage(rich({ shops }));
+    return { ...v, baking: { ...v.baking, pantry: { roll: 99, bun: 99, macaron: 99, tart: 99, cake: 99, cookie: 99 } } };
+  };
+  const none = { bakery: { level: 1 }, teahouse: { level: 1 }, dock: { level: 0 } };
+  for (const animal of [17, 20]) {
+    assert.deepEqual(nextMission(ready(none), animal).needShops, ['dock']);
+    assert.equal(openMission(ready(none), animal).account.mission, null);
+    const built = ready({ ...none, dock: { level: 1 } });
+    assert.equal(openMission(built, animal).account.mission, animal);
+  }
+});
+
+test('a full reward meter pays XP, coins and leaves, never items', () => {
+  const v = plain({ coins: 5, leaves: 5 });
+  const paid = payPlay(v, 3);
+  assert.equal(paid.coins, 5 + 3 * VILLAGE.play.coins);
+  assert.equal(paid.leaves, 5 + 3 * VILLAGE.play.leaves);
+  assert.equal(paid.account.xp, v.account.xp + 3 * VILLAGE.play.xp);
+  assert.equal(payPlay(v, 0), v);
+});
+
+test('the item shop sells buckets for leaves and shuffles for coins', () => {
+  const [bucket, shuffle] = VILLAGE.items.map(i => i.cost);
+  const v = plain({ coins: shuffle, leaves: bucket - 1 });
+  assert.equal(buyItem(v, 'moves'), v);
+  assert.equal(buyItem(v, 'shuffle').coins, 0);
+  assert.equal(buyItem(plain({ leaves: bucket }), 'moves').leaves, 0);
+  assert.equal(buyItem(v, 'nothing'), v);
+});
+
+test('the greenery stays on dry land inside the map', () => {
+  for (const level of [1, 2, 3]) {
+    const { width, height } = land(level);
+    const river = riverTop(level);
+    const { edge, tufts } = scenery(level);
+    assert.ok(edge.length > 20 && tufts.length > 20);
+    for (const p of [...edge, ...tufts]) {
+      assert.ok(p.x > -10 && p.x < width + 10 && p.y > 0 && p.y < height + 20, `level ${level}: ${p.x},${p.y}`);
+      assert.ok(p.y < river || p.y > river + 180, `level ${level}: in the river at ${p.y}`);
+    }
+  }
+});
+
+test('each account level pays leaves and coins once', () => {
+  const at = (xp, levelPaid) => ({ ...plain({ leaves: 0, coins: 0 }), account: cleanAccount({ xp, levelPaid, cleared: { levels: 0, rescue: 0 } }) });
+  assert.equal(levelUpReward(at(0)), null);
+  const v = at(xpFor(3), 1);
+  const reward = levelUpReward(v);
+  assert.deepEqual(reward, { level: 3, levels: 2, leaves: 5 * VILLAGE.levelUp.leaves, coins: 5 * VILLAGE.levelUp.coins });
+  const paid = claimLevelUp(v);
+  assert.equal(paid.leaves, reward.leaves);
+  assert.equal(paid.coins, reward.coins);
+  assert.equal(levelUpReward(paid), null);
+  assert.equal(claimLevelUp(paid), paid);
+  assert.equal(cleanAccount(JSON.parse(JSON.stringify(paid.account))).levelPaid, 3);
+  assert.equal(levelUpReward({ ...v, account: { ...v.account, cleared: null } }), null);
+});
+
+test('the chosen profile picture is kept', () => {
+  const v = setAvatar(plain({}), 'panda');
+  assert.equal(cleanAccount(JSON.parse(JSON.stringify(v.account))).avatar, 'panda');
+  assert.equal(setAvatar(v, 'panda'), v);
+});
+
+test('the first-time guide is shown until finished', () => {
+  const v = plain({});
+  assert.equal(v.account.guideDone ?? false, false);
+  const done = finishGuide(v);
+  assert.equal(cleanAccount(JSON.parse(JSON.stringify(done.account))).guideDone, true);
+  assert.equal(finishGuide(done), done);
+});
+
+test('roads upgrade twice, by account level and coins', () => {
+  const at = (xp, coins) => ({ ...plain({ coins }), paidUntil: 0, account: cleanAccount({ xp }) });
+  assert.equal(nextRoad(at(0, 1e9)).locked, true);
+  assert.equal(buyRoad(at(0, 1e9), 0).roadLevel, 1);
+  const [, cobble, brick] = VILLAGE.roads.map(r => r.cost);
+  let v = buyRoad(at(100000, cobble + brick), 0);
+  assert.equal(v.roadLevel, 2);
+  assert.equal(v.coins, brick);
+  v = buyRoad(v, 0);
+  assert.equal(v.roadLevel, 3);
+  assert.equal(v.coins, 0);
+  assert.equal(nextRoad(v), null);
+  assert.equal(cleanVillage(JSON.parse(JSON.stringify(v))).roadLevel, 3);
+});
+
+test('the result says what a win moved', () => {
+  const v = { ...plain({ leaves: 0, coins: 0 }), account: cleanAccount({ xp: xpFor(3) + 5, cleared: { levels: 0, rescue: 0 } }) };
+  const same = resultOf(v, { xp: xpFor(3) - 5, rescued: 4 }, 4);
+  assert.deepEqual([same.level, same.xp, same.have, same.animal], [3, 10, 5, null]);
+  assert.equal(resultOf(v, { xp: 0, rescued: 6 }, 7).animal, 6);
+});
+
+test('nothing stands in the mushroom border, and what did moves just inside', () => {
+  const edge = cellNear(60, 800, 1);
+  assert.ok(!inField(edge, 1, 1) && !inField(cellNear(800, 150, 1), 1, 1) && !canPave(edge, 1));
+  const v = newVillage(0);
+  const moved = settleTown({ ...v, layout: { ...v.layout, tree1: edge } });
+  const at = footprint(moved.layout.tree1, 1);
+  assert.ok(inField(moved.layout.tree1, 1, 1));
+  assert.ok(Math.hypot(at.x - 60, at.y - 800) < 200, 'stays close to where it was');
+  assert.equal(settleTown(moved).layout.tree1, moved.layout.tree1);
+});
+
+test('extra shops are bought in order, get a spot, and give their perks', () => {
+  const v = { ...newVillage(0), leaves: 1e6, coins: 0 };
+  v.account = { ...v.account, xp: 1e6 };
+  assert.equal(nextPurchase(v, 'teahouse2').first, 'teahouse');
+  assert.equal(buyShop(v, 'teahouse2', 0).bought, false);
+  let town = v;
+  for (const id of ['teahouse', 'teahouse2', 'dock', 'dock2', 'dock3', 'bakery', 'bakery2']) {
+    const result = buyShop(town, id, 0);
+    assert.ok(result.bought, id);
+    town = result.village;
+  }
+  for (const id of ['teahouse2', 'dock3', 'bakery2']) assert.ok(presentItems(town).includes(id) && town.layout[id], id);
+  assert.ok(!presentItems(town).includes('bakery3'));
+  assert.deepEqual(shopPerks(town), { water: 1 - 2 * PERKS.teaSlow, bucketRows: 3 * PERKS.dockRows, startBuckets: 1 });
+  assert.equal(ovenCount(town), 3);
+  assert.equal(cleanVillage(town).shops.dock3.level, 1);
+  assert.ok(incomePerMinute(town) > incomePerMinute(newVillage(0)));
+});
+
+test('villagers earn XP from tiles and powers, and level into stronger powers', () => {
+  assert.deepEqual([statOf(undefined, 0).level, statOf(undefined, 0).tier], [1, 0]);
+  let v = addUse(undefined, { 0: 40, 6: 250 }, [{ type: 6 }, { type: 6 }]);
+  assert.deepEqual([statOf(v, 6).xp, statOf(v, 6).level, statOf(v, 6).tier], [300, 3, 1]);
+  assert.deepEqual(favourites(v).map(f => f.type), [6, 0]);
+  v = addUse(v, { 6: 100000 });
+  assert.deepEqual([statOf(v, 6).level, statOf(v, 6).tier, statOf(v, 6).next], [10, 3, null]);
+  assert.equal(cleanVillage({ ...newVillage(0), villagers: v }).villagers[6].fired, 2);
+});
+
+test('a higher tier clears more tiles and scores more', () => {
+  const make = () => {
+    const b = Array.from({ length: 9 }, (_, r) => Array.from({ length: 7 }, (_, c) => ({ id: r * 7 + c, type: 1 + ((c + 2 * r) % 4) })));
+    for (const c of [1, 2, 3]) b[2][c] = { ...b[2][c], type: 0 };
+    return b;
+  };
+  for (const kind of ['blast', 'double']) {
+    const b = make();
+    b[2][2].special = kind;
+    const plain = resolveBoard(b, [1, 2, 3, 4]).steps[0];
+    const strong = resolveBoard(b, [1, 2, 3, 4], { tierOf: () => 3 }).steps[0];
+    if (kind === 'blast') assert.equal(strong.matchedCells.length, plain.matchedCells.length + 3);
+    else assert.ok(strong.scoreGained > plain.scoreGained);
+  }
+});
+
+test('the suggested team brings a helper for each trait and the board uses it', () => {
+  assert.deepEqual(traitsFor(1), []);
+  const team = recommendTeam({ size: 4, rescued: 12, traits: ['fast', 'drift'], saved: [3, 5, 6, 8] });
+  assert.equal(team.length, 4);
+  assert.ok(team.includes(7) && team.includes(0), `${team}`); // penguin and tiger
+  assert.equal(recommendTeam({ size: 3, rescued: 3, traits: ['fast'] }).join(), '0,1,2');
+  assert.equal(teamTypes(null, 4, 10, [0, 1, 2, 3]), null);
+  assert.deepEqual(teamTypes([4, 5, 6, 7], 4, 10, [0, 1, 2, 3]), [4, 5, 6, 7]);
+  assert.deepEqual(teamTypes([4, 5], 4, 10, [0, 1, 2, 3], [9]), [0, 4, 5, 9]); // a rescue target always rides along
+});
+
+test('clearing enough of an animal turns one of its dry tiles into its power', () => {
+  const board = Array.from({ length: 4 }, (_, r) => Array.from({ length: 4 }, (_, c) => ({ id: r * 4 + c, type: (r + c) % 2 })));
+  const opts = { powerOf: () => 'blast', need: chargeNeed(null), waterRows: 2, random: () => 0.99 };
+  let out = addCharges(board, {}, { 0: 7 }, opts);
+  assert.equal(out.charged.length, 0);
+  out = addCharges(board, out.charges, { 0: 3 }, opts);
+  assert.deepEqual([out.charged.length, out.charged[0].type, out.charges[0]], [1, 0, 2]);
+  assert.ok(out.charged[0].row < 2, 'never on a flooded tile');
+  assert.equal(board.flat().filter(c => c.special).length, 0, 'the given board is untouched');
+  // No dry tile: the charge waits, and doesn't pile up.
+  out = addCharges(board, {}, { 0: 50 }, { ...opts, waterRows: 4 });
+  assert.deepEqual([out.charged.length, out.charges[0]], [0, 8]);
+  assert.equal(chargeNeed(10)(7), 4); // penguin helps with fast water
+  assert.equal(chargeNeed(10)(0), 8);
+});
+
+test('Endless Flood pays more the longer it lasts, up to a daily cap', () => {
+  const start = newVillage(0);
+  const early = payPlay(start, 1, { seconds: 20, day: 5 });
+  assert.equal(early.leaves - start.leaves, 10);
+  const late = payPlay(early, 2, { seconds: 400, day: 5 });
+  assert.equal(late.leaves - early.leaves, 40);
+  const full = payPlay(late, 100, { seconds: 400, day: 5 });
+  assert.equal(endlessPaid(full, 5), 600);
+  assert.equal(full.leaves - start.leaves, 600);
+  const after = payPlay(full, 1, { seconds: 400, day: 5 });
+  assert.deepEqual([after.leaves, after.coins - full.coins], [full.leaves, 20]); // coins and XP keep coming
+  assert.equal(payPlay(after, 1, { seconds: 0, day: 6 }).leaves - after.leaves, 10);
+  assert.equal(payPlay(after, 1).leaves - after.leaves, 5); // other modes aren't capped
+});
+
+test('Endless Flood keeps the best runs, ranked', () => {
+  let saved = addRun({ score: 500, seconds: 90 }, { id: 100, score: 900, seconds: 60 });
+  assert.deepEqual(saved.runs.map(r => r.score), [900, 500]); // the old best is kept
+  assert.deepEqual([saved.score, saved.seconds], [900, 90]);
+  saved = addRun(saved, { id: 100, score: 1200, seconds: 80 }); // continued after an ad
+  assert.deepEqual(saved.runs.map(r => r.score), [1200, 500]);
+  for (let i = 1; i <= 15; i++) saved = addRun(saved, { id: 100 + i, score: i, seconds: 1 });
+  assert.equal(saved.runs.length, 10);
+  assert.equal(saved.runs[0].score, 1200);
+  assert.equal(addRun(saved, { id: 999, score: 0, seconds: 3 }).runs.length, 10);
+});
+
+test('each Tea House brews one sphere at a time', () => {
+  assert.equal(startBrews(rich(), 0).brews.length, 0);
+  let v = buyNext(rich({ leaves: 100000 }), 'teahouse', 0).village;
+  v = startBrews(v, 0);
+  assert.equal(v.brews.length, 1);
+  assert.equal(startBrews(v, 0), v);
+  assert.equal(collectBrews(v, brewMs() - 1), v);
+  v = collectBrews(v, brewMs());
+  assert.deepEqual([v.spheres, v.brews.length], [1, 0]);
+  assert.equal(cleanVillage({ ...v, spheres: -3, brews: [{ readyAt: 'x' }] }).spheres, 0);
+  assert.equal(brewLeft({ readyAt: 10 * brewMs() }, 0), brewMs()); // clock moved back
+});
+
+test('tips skip what a player already used', () => {
+  assert.deepEqual(knownTips(0, newVillage(0)), []);
+  assert.deepEqual(knownTips(5, newVillage(5)), ['puzzle', 'charge']);
+  const v = buyNext(rich({ leaves: 100000 }), 'teahouse', 0).village;
+  assert.ok(!knownTips(0, startBrews(v, 0)).includes('voyage'));
+  assert.ok(knownTips(0, startBrews(v, 0)).includes('teahouse'));
+  assert.ok(knownTips(9, null).every(id => TIPS.includes(id)));
+  assert.deepEqual(cleanTips(['voyage', 'dock']), ['voyage']);
+  assert.deepEqual(cleanTips('x'), []);
+});
+
+test('a dock boat brings planks home', () => {
+  const none = rich();
+  assert.equal(startVoyage(none, 'dock', 'hop', 0), none); // no dock
+  const at = (level) => ({ ...none, shops: { ...none.shops, dock: { level } } });
+  assert.equal(startVoyage(at(1), 'dock', 'river', 0).voyages.dock, undefined);
+  assert.equal(startVoyage(at(1), 'bakery', 'hop', 0).voyages.bakery, undefined);
+  let v = startVoyage(at(5), 'dock', 'sail', 0);
+  assert.equal(startVoyage(v, 'dock', 'hop', 0), v); // one boat
+  assert.equal(collectVoyage(v, 'dock', 1), v);
+  v = speedVoyage(v, 'dock', 0);
+  assert.equal(v.voyages.dock.readyAt, 7 * 3600000);
+  assert.equal(voyagesReady(v, 7 * 3600000), 1);
+  v = collectVoyage(v, 'dock', 7 * 3600000);
+  assert.deepEqual([v.planks, v.voyages], [11, {}]);
+  assert.deepEqual(cleanVillage({ ...v, planks: -1, voyages: { dock: { readyAt: 'x' } } }).voyages, {});
+});
+
+test('a house upgrades with planks and coins', () => {
+  const start = rich({ coins: 10000, planks: 120 });
+  assert.equal(nextHouse(start, 'resident_1'), null); // no house yet
+  let v = { ...start, residents: { ...start.residents, arrived: 1, housed: ['resident_1'] } };
+  assert.equal(houseLevel(v, 'resident_1'), 1);
+  v = upgradeHouse(v, 'resident_1', 0);
+  assert.deepEqual([houseLevel(v, 'resident_1'), v.planks, v.coins], [2, 100, 9850]);
+  v = upgradeHouse(v, 'resident_1', 0);
+  assert.deepEqual([houseLevel(v, 'resident_1'), v.planks, nextHouse(v, 'resident_1')], [3, 10, null]);
+  assert.equal(upgradeHouse(v, 'resident_1', 0), v);
+  assert.equal(houseLevel(cleanVillage(v), 'resident_1'), 3);
+  assert.deepEqual(cleanVillage({ ...v, residents: { ...v.residents, levels: { resident_1: 9, resident_9: 3 } } }).residents.levels, { resident_1: 3 });
+});
+
+test('better houses and played villagers work faster and learn skills', () => {
+  const base = rich({ coins: 0 });
+  const make = (ids, jobs, extra = {}) => ({ ...base, ...extra, residents: { ...base.residents, arrived: 10, housed: ids, jobs } });
+  // Panda (resident 2) in a level 2 house, villager level 6, at the Bakery.
+  const v = make(['resident_2'], { resident_2: 'bakery' }, { villagers: { 1: { tiles: 1500 } } });
+  const better = { ...v, residents: { ...v.residents, levels: { resident_2: 2 } } };
+  assert.equal(speedOf(better, 'resident_2'), 0.2);
+  assert.deepEqual(skillsOf(better, 'resident_2'), ['batch', 'cheer']);
+  assert.deepEqual(skillsOf(v, 'resident_2'), ['batch']);
+  assert.equal(speedOf(make([], {}), 'resident_2'), 0);
+  const oven = { ...better, shops: { ...better.shops, bakery: { level: 5 } } };
+  assert.equal(bakeTime(oven, 'bun'), 2 * HOUR * 0.8);
+  assert.equal(shopRate(oven, 'bakery'), shopIncome('bakery', 5, 1) * 1.1);
+  let baked = oven;
+  for (let i = 0; i < 5; i++) baked = startBake(baked, 'bun', 6, 0);
+  assert.deepEqual(baked.baking.ovens.map(o => !!o.extra), [false, false, false, false, true]);
+  assert.equal(collectBake(cleanVillage(baked), 4, 3 * HOUR).baking.pantry.bun, 2);
+  // Never more than 40% off.
+  const all = ['resident_1', 'resident_2', 'resident_3'];
+  const crowd = make(all, Object.fromEntries(all.map(id => [id, 'bakery'])), { villagers: { 0: { tiles: 6000 }, 1: { tiles: 6000 }, 2: { tiles: 6000 } } });
+  assert.equal(shopSpeed(crowd, 'bakery'), 0.4);
+  // Penguin at the dock: quicker boat, more planks.
+  const dock = make(['resident_8'], { resident_8: 'dock' }, { villagers: { 7: { tiles: 1000 } }, shops: { ...base.shops, dock: { level: 1 } } });
+  const trip = startVoyage(dock, 'dock', 'hop', 0).voyages.dock;
+  assert.deepEqual([trip.planks, trip.ms], [3, 0.95 * HOUR]);
+  // Peacock at the Tea House: a sped brew keeps its own length, and can give two.
+  let tea = make(['resident_4'], { resident_4: 'teahouse' }, { villagers: { 3: { tiles: 1000 } }, shops: { ...base.shops, teahouse: { level: 1 } }, batches: { brew: 4 } });
+  tea = startBrews(tea, 0);
+  assert.equal(tea.brews[0].ms, 4 * HOUR * 0.95);
+  assert.equal(collectBrews(cleanVillage(tea), 4 * HOUR).spheres, 2);
+});
+
+test('job buildings: leaves and an account level buy one, a worker can take it, no coins come of it', () => {
+  const locked = { ...rich({ coins: 1e9 }), account: cleanAccount({ xp: 0 }) };
+  assert.equal(nextPurchase(locked, 'school').locked, true);
+  let v = { ...locked, account: cleanAccount({ xp: 1e6 }) };
+  const before = v.leaves;
+  const bought = buyNext(v, 'garden', 0);
+  v = bought.village;
+  assert.equal(v.leaves, before - 500);
+  assert.equal(jobSlots(v.shops.garden.level), 1);
+  const staffed = setJob(v, 'baker', 'garden', 0);
+  assert.equal(workersAt(staffed, 'garden').join(), 'baker');
+  assert.equal(incomePerMinute(staffed), incomePerMinute(v));
+  const two = buyNext(staffed, 'garden', 0);
+  const three = buyNext(two.village, 'garden', 0);
+  assert.equal(three.village.shops.garden.level, 3);
+  assert.deepEqual([two.reward, three.reward], [null, null]);
+  assert.equal(jobSlots(3), 2);
+  assert.equal(nextPurchase(three.village, 'garden'), null);
+  const back = cleanVillage(JSON.parse(JSON.stringify(three.village)));
+  assert.equal(back.shops.garden.level, 3);
+  assert.equal(workersAt(back, 'garden').join(), 'baker');
+  assert.equal(cleanVillage(newVillage(0)).shops.garden, undefined);
+});
+
+const withWorkshops = () => {
+  let v = { ...rich({ coins: 1e9 }), leaves: 1e6, account: cleanAccount({ xp: 1e6 }), paidUntil: 0 };
+  for (const id of ['bakery', 'garden', 'carpenter']) v = buyNext(v, id, 0).village;
+  return v;
+};
+
+test('the Garden speeds up bakes only while someone works there, within the cap', () => {
+  const v = withWorkshops();
+  const plain = bakeTime(v, 'cake');
+  const worked = setJob(v, 'baker', 'garden', 0);
+  assert.equal(bakeTime(worked, 'cake'), Math.round(plain * 0.9));
+  assert.equal(bakeTime(buyNext(worked, 'garden', 0).village, 'cake'), Math.round(plain * 0.85));
+  assert.equal(bakeTime(setJob(worked, 'baker', null, 0), 'cake'), plain);
+});
+
+test('the Carpenter makes planks while staffed, keeps at most 8 and remembers a half-made one', () => {
+  const HOUR = 3600000;
+  let v = withWorkshops();
+  const planks = v.planks ?? 0;
+  assert.equal(carpentryAt(v, 100 * HOUR).held, 0, 'nobody working');
+  v = setJob(v, 'baker', 'carpenter', 0);
+  assert.equal(carpentryAt(v, 4 * HOUR - 1).held, 0);
+  assert.equal(carpentryAt(v, 9 * HOUR).held, 2);
+  assert.equal(carpentryAt(v, 1000 * HOUR).held, 8);
+  // Sent home an hour into the third plank: three hours are left when work resumes.
+  v = setJob(v, 'baker', null, 9 * HOUR);
+  assert.equal(carpentryAt(v, 50 * HOUR).held, 2);
+  v = setJob(v, 'tea', 'carpenter', 50 * HOUR);
+  assert.equal(carpentryAt(v, 53 * HOUR - 1).held, 2);
+  assert.equal(carpentryAt(v, 53 * HOUR).held, 3);
+  const got = collectPlanks(v, 53 * HOUR);
+  assert.equal(got.planks, planks + 3);
+  assert.equal(got.carpentry.held, 0);
+  assert.equal(collectPlanks(got, 53 * HOUR), got);
+  // A full store waits for a collect, then starts afresh.
+  const full = collectPlanks(got, 200 * HOUR);
+  assert.equal(full.planks, planks + 11);
+  assert.equal(carpentryAt(full, 204 * HOUR).held, 1);
+  // It survives a reload, and faster work counts from the next plank.
+  const back = cleanVillage(JSON.parse(JSON.stringify(v)));
+  assert.deepEqual(back.carpentry, v.carpentry);
+  const better = buyNext(v, 'carpenter', 50 * HOUR).village;
+  assert.equal(carpentryAt(better, 53 * HOUR).held, 3);
+  assert.equal(carpentryAt(better, 56 * HOUR).held, 4);
+});
+
+test('the Market Stall sells pantry food while staffed, up to its limit each day', () => {
+  let v = { ...rich({ coins: 1e9 }), leaves: 1e6, account: cleanAccount({ xp: 1e6 }), paidUntil: 0 };
+  v = buyNext(v, 'market', 0).village;
+  v = { ...v, coins: 0, baking: { ...v.baking, pantry: { cake: 30 } } };
+  assert.equal(sellFood(v, 'cake', 5), v, 'nobody working');
+  v = setJob(v, 'baker', 'market', 0);
+  assert.equal(marketPrice(v, 'cake'), 6000);
+  assert.equal(sellFood(v, 'roll', 5), v, 'none in the pantry');
+  for (let i = 0; i < 12; i++) v = sellFood(v, 'cake', 5);
+  assert.deepEqual([v.coins, v.baking.pantry.cake, marketToday(v, 5).left], [60000, 20, 0]);
+  assert.equal(marketToday(v, 6).left, 10, 'a new day');
+  assert.equal(sellFood(v, 'cake', 6).market.sold, 1);
+  assert.deepEqual(cleanVillage(JSON.parse(JSON.stringify(v))).market, { day: 5, sold: 10 });
+  const better = buyNext({ ...v, coins: 1e9 }, 'market', 0).village;
+  assert.equal(marketPrice(better, 'cake'), 9000);
+  assert.equal(marketToday(better, 5).left, 5, 'a bigger stall sells more the same day');
+});
+
+test('the Lifeguard slows the water only while someone is on watch', () => {
+  let v = { ...rich({ coins: 1e9 }), leaves: 1e6, account: cleanAccount({ xp: 1e6 }), paidUntil: 0 };
+  v = buyNext(v, 'lifeguard', 0).village;
+  assert.equal(shopPerks(v).water, 1);
+  const watched = setJob(v, 'baker', 'lifeguard', 0);
+  assert.equal(shopPerks(watched).water, 0.97);
+  assert.equal(shopPerks(buyNext(watched, 'lifeguard', 0).village).water, 0.95);
+});
+
+test('the School teaches one villager while staffed; study and a job never overlap', () => {
+  const HOUR = 3600000;
+  let v = { ...rich({ coins: 1e9 }), leaves: 1e6, account: cleanAccount({ xp: 1e6 }), paidUntil: 0, villagers: {} };
+  v = buyNext(v, 'school', 0).village;
+  v = setJob(v, 'baker', 'school', 0);
+  assert.equal(schoolAt(v, 100 * HOUR).held, 0, 'no student');
+  v = setStudent(v, 12, 0);
+  assert.equal(schoolAt(v, 3 * HOUR).held, 3);
+  assert.equal(schoolAt(v, 1000 * HOUR).held, 8);
+  v = collectLessons(v, 3 * HOUR);
+  assert.equal(v.villagers[12].tiles, 15);
+  assert.equal(v.school.held, 0);
+  assert.equal(schoolAt(setJob(v, 'baker', null, 4 * HOUR), 100 * HOUR).held, 1, 'no teacher, no new lessons');
+  // Changing student keeps what the first one learned.
+  const swapped = setStudent(v, 3, 5 * HOUR);
+  assert.equal(swapped.villagers[12].tiles, 25);
+  assert.equal(swapped.school.student, 3);
+  assert.deepEqual(cleanVillage(JSON.parse(JSON.stringify(swapped))).school, swapped.school);
+  // Giving a studying villager a job ends the lessons.
+  let housed = { ...swapped, residents: { ...swapped.residents, arrived: 6, housed: ['resident_4'] } };
+  housed = setJob(housed, 'resident_4', 'school', 7 * HOUR);
+  assert.equal(housed.school.student, null, 'the new teacher stops studying');
+});
+
+test('bought leaves are added once per order and survive a reload', () => {
+  const v = plain({ leaves: 10 });
+  const got = creditLeaves(v, 'leaves_500@1', 500);
+  assert.equal(got.leaves, 510);
+  assert.equal(creditLeaves(got, 'leaves_500@1', 500), got);
+  assert.equal(creditLeaves(got, 'leaves_500@2', 500).leaves, 1010);
+  const back = cleanVillage(JSON.parse(JSON.stringify(got)));
+  assert.equal(creditLeaves(back, 'leaves_500@1', 500), back);
 });

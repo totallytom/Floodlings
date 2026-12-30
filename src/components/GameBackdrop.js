@@ -6,10 +6,10 @@ const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 // reads as a different place at a glance: Levels' zoo, Rescue's dense jungle,
 // Zen's sparse, faint garden, Free's busy arcade.
 const VARIANTS = {
-  zoo: { glyphs: ['🐾', '🍃', '🌿', '🌺', '🦋', '🍀', '🌴', '🦜'], cell: 68, baseOpacity: 0.14 },
-  jungle: { glyphs: ['🌿', '🍃', '🌴', '🌱', '🍂', '🌾', '🐾', '🍃'], cell: 56, baseOpacity: 0.18 },
-  garden: { glyphs: ['🌸', '🍃', '✨', '🌙', '💧', '🌸', '🐚', '☁️'], cell: 88, baseOpacity: 0.1 },
-  arcade: { glyphs: ['⚡', '⏱️', '🔥', '⭐', '💥', '⚡', '🏁', '💫'], cell: 60, baseOpacity: 0.16 },
+  zoo: { glyphs: ['🏡', '🌳', '🐾', '🌷', '🧁', '🍃', '🦋', '🌿'], cell: 68, baseOpacity: 0.14 },
+  jungle: { glyphs: ['🌿', '🌳', '🐾', '🌱', '🍄', '🌾', '🏕️', '🍃'], cell: 56, baseOpacity: 0.18 },
+  garden: { glyphs: ['🌸', '🍵', '🍃', '🌷', '💧', '🌸', '🪷', '☁️'], cell: 88, baseOpacity: 0.1 },
+  arcade: { glyphs: ['🎪', '🎈', '🥨', '⭐', '🌽', '🎏', '🧺', '💫'], cell: 60, baseOpacity: 0.16 },
 };
 
 // A colorful, static wallpaper of glyphs behind the game screen - staggered

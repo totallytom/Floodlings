@@ -1,3 +1,5 @@
+import AbilityIcon from './AbilityIcon';
+import Icon from './Icon';
 import React, { useMemo, useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Animated, Easing } from 'react-native';
 import { FLOOD, floodHeadroom } from '../constants';
@@ -100,7 +102,7 @@ function StreakBadge({ streak, styles }) {
         pointerEvents="none"
         style={[styles.streakGlow, { opacity: pulse }]}
       />
-      <Text style={styles.streakFire} allowFontScaling={false}>🔥</Text>
+      <Icon name="fire" size={24} />
       <View>
         <Text style={styles.streakText} maxFontSizeMultiplier={1.3}>{t('common.streak', { n: Math.max(streak, 2) })}</Text>
         <Text style={styles.streakBonus} maxFontSizeMultiplier={1.3}>{hot ? t('hud.onFire') : t('hud.heatingUp')}</Text>
@@ -115,6 +117,14 @@ export default function HUD({ mode = 'levels', level, score, flood = null, combo
   // Rows of water left below the trapped animal (Levels / Rescue).
   const headroom = flood ? Math.max(0, Math.ceil(floodHeadroom(flood.rows))) : null;
   const danger = headroom != null && headroom <= FLOOD.dangerRows;
+  // In the last chance "1 row" sits still while a clock runs, and a freeze
+  // stops that clock, so the line says which of the two is counting.
+  const frozen = flood?.frozenLeft > 0 ? Math.ceil(flood.frozenLeft) : 0;
+  const lastChance = flood?.lastChance === 'active' ? Math.ceil(flood.lastChanceLeft) : 0;
+  const waterLine = headroom == null ? null
+    : frozen ? t('hud.frozen', { s: frozen })
+    : lastChance ? t('hud.lastChance', { s: lastChance })
+    : t('hud.waterLeft', { n: headroom });
   // Levels and Rescue are both move-limited, numbered progressions; Free and Zen
   // are both un-numbered sessions (timed vs untimed) - same split the moves row
   // below uses.
@@ -123,7 +133,7 @@ export default function HUD({ mode = 'levels', level, score, flood = null, combo
   return (
     <View style={styles.container}>
       <View style={styles.row}>
-        <View>
+        <View style={styles.panel}>
           <Text style={styles.label} maxFontSizeMultiplier={1.5}>{isLevelBased ? t('common.level') : t('hud.mode')}</Text>
           <Text style={styles.value} maxFontSizeMultiplier={1.5}>{isLevelBased ? level : (mode === 'zen' ? t('hud.zen') : mode === 'endless' ? t('hud.endless') : t('hud.free'))}</Text>
         </View>
@@ -156,11 +166,11 @@ export default function HUD({ mode = 'levels', level, score, flood = null, combo
             accessibilityHint={paused ? t('hud.resumeHint') : t('hud.pauseHint')}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
-            <Text style={styles.pauseIcon} allowFontScaling={false}>{paused ? '▶' : '⏸'}</Text>
+            <Icon name={paused ? 'play' : 'pause'} size={40} />
           </TouchableOpacity>
-          <View accessible={true} accessibilityLabel={t('a11y.score', { score: score.toLocaleString() })}>
+          <View style={[styles.panel, styles.scorePanel]} accessible={true} accessibilityLabel={t('a11y.score', { score: score.toLocaleString() })}>
             <Text accessible={false} style={[styles.label, styles.labelRight]} maxFontSizeMultiplier={1.5}>{t('common.score')}</Text>
-            <CountUpScore value={score} style={styles.value} />
+            <CountUpScore value={score} style={[styles.value, styles.score]} />
           </View>
         </View>
       </View>
@@ -169,10 +179,10 @@ export default function HUD({ mode = 'levels', level, score, flood = null, combo
         <View style={styles.movesRow}>
           <Text
             style={[styles.movesText, danger && styles.movesOver]}
-            accessibilityLabel={t('hud.waterLeftA11y', { n: headroom })}
+            accessibilityLabel={frozen || lastChance ? waterLine : t('hud.waterLeftA11y', { n: headroom })}
             maxFontSizeMultiplier={1.5}
           >
-            🌊 {t('hud.waterLeft', { n: headroom })}{flood?.frozenLeft > 0 ? ' ❄️' : ''}{flood?.floatSave ? ' 🫧' : ''}
+            {lastChance && !frozen ? <Icon name="sos" size={18} /> : <AbilityIcon kind={frozen ? 'freeze' : 'wave'} size={18} />} {waterLine}{flood?.floatSave ? <> <AbilityIcon kind="float" size={18} /></> : null}
           </Text>
         </View>
       )}
@@ -181,7 +191,11 @@ export default function HUD({ mode = 'levels', level, score, flood = null, combo
 }
 
 function createStyles(theme) {
+  // Solid cards, so the numbers read over the busy artwork.
+  const card = { backgroundColor: theme.card, borderWidth: 2, borderColor: '#6B3E26', borderRadius: 14, overflow: 'hidden' };
   return StyleSheet.create({
+  panel: { ...card, paddingHorizontal: 12, paddingVertical: 2 },
+  scorePanel: { alignItems: 'flex-end' },
   container: {
     paddingHorizontal: 16,
     paddingTop: 8,
@@ -194,9 +208,9 @@ function createStyles(theme) {
   },
   label: {
     fontFamily: DISPLAY_FONT,
-    color: theme.textSecondary,
-    fontSize: 20,
-    lineHeight: lineHeightFor(20),
+    color: theme.hudValue,
+    fontSize: 18,
+    lineHeight: lineHeightFor(18),
     letterSpacing: 1.5,
   },
   value: {
@@ -204,8 +218,13 @@ function createStyles(theme) {
     // Was a fixed #FFFFFF - failed WCAG AA (1.48:1) against the light-lavender
     // game screen background. hudValue flips to white for dark mode instead.
     color: theme.hudValue,
-    fontSize: 24,
-    lineHeight: lineHeightFor(24),
+    fontSize: 34,
+    lineHeight: lineHeightFor(34),
+  },
+  score: {
+    fontSize: 44,
+    lineHeight: lineHeightFor(44),
+    textAlign: 'right',
   },
   center: {
     position: 'absolute',
@@ -222,10 +241,6 @@ function createStyles(theme) {
   },
   labelRight: {
     textAlign: 'right',
-  },
-  pauseIcon: {
-    fontSize: 20,
-    color: theme.textSecondary,
   },
   srOnly: {
     position: 'absolute',
@@ -258,9 +273,6 @@ function createStyles(theme) {
     borderRadius: 16,
     backgroundColor: 'rgba(255, 45, 85, 0.45)',
   },
-  streakFire: {
-    fontSize: 20,
-  },
   // Always on the badge's own dark fill, so fixed light colors are fine in
   // both themes.
   streakText: {
@@ -281,10 +293,12 @@ function createStyles(theme) {
     alignItems: 'center',
   },
   movesText: {
+    ...card,
+    paddingHorizontal: 14,
     fontFamily: DISPLAY_FONT,
-    color: theme.textSecondary,
-    fontSize: 20,
-    lineHeight: lineHeightFor(20),
+    color: theme.hudValue,
+    fontSize: 24,
+    lineHeight: lineHeightFor(24),
   },
   movesOver: {
     // Underline is the non-color cue (WCAG 1.4.1) - red alone wasn't enough.

@@ -1,3 +1,5 @@
+import Icon from './Icon';
+import VillagerStats, { Favourites } from './VillagerStats';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, View, Text, Image, TouchableOpacity, Pressable, StyleSheet, ScrollView, Animated, Easing, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
@@ -28,7 +30,7 @@ function AnimalTile({ styles, index, rescued, visible, reduceMotion, sway, featu
       >
         {featured && (
           <View style={styles.starBadge}>
-            <Text style={styles.starBadgeText} maxFontSizeMultiplier={1.2}>⭐ {t('star.badge')}</Text>
+            <Text style={styles.starBadgeText} maxFontSizeMultiplier={1.2}><Icon name="star" size={13} /> {t('star.badge')}</Text>
           </View>
         )}
         <View style={[styles.portrait, { backgroundColor: colorForType(index) }]}>
@@ -68,7 +70,7 @@ function AnimalTile({ styles, index, rescued, visible, reduceMotion, sway, featu
 
 // Close-up of one animal: a big portrait that springs in, bounces when tapped,
 // and sways like the tiles. Locked animals show as a big mystery silhouette.
-function AnimalDetail({ styles, index, rescued, featured, sway, reduceMotion, onClose }) {
+function AnimalDetail({ styles, villagers, index, rescued, featured, sway, reduceMotion, onClose }) {
   const enter = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
   const hop = useRef(new Animated.Value(0)).current;
   const unlockLevel = rescueLevelFor(index);
@@ -111,7 +113,7 @@ function AnimalDetail({ styles, index, rescued, featured, sway, reduceMotion, on
       >
         {featured && (
           <View style={[styles.starBadge, styles.detailStar]}>
-            <Text style={styles.starBadgeText} maxFontSizeMultiplier={1.2}>⭐ {t('star.badge')}</Text>
+            <Text style={styles.starBadgeText} maxFontSizeMultiplier={1.2}><Icon name="star" size={13} /> {t('star.badge')}</Text>
           </View>
         )}
         <Pressable
@@ -148,13 +150,14 @@ function AnimalDetail({ styles, index, rescued, featured, sway, reduceMotion, on
         <Text style={styles.detailName} maxFontSizeMultiplier={1.3}>{name}</Text>
         <Text style={styles.detailCaption} maxFontSizeMultiplier={1.3}>{caption}</Text>
         {featured && <Text style={styles.detailCaption} maxFontSizeMultiplier={1.3}>{t('star.body')}</Text>}
+        {rescued && <VillagerStats villagers={villagers} type={index} />}
         <Text style={styles.detailTapHint} maxFontSizeMultiplier={1.3}>{t('zoo.detailTapClose')}</Text>
       </Animated.View>
     </Pressable>
   );
 }
 
-export default function ZooModal({ visible, onClose, rescued, featured = null }) {
+export default function ZooModal({ visible, onClose, rescued, featured = null, villagers }) {
   const styles = useMemo(() => createStyles(COZY_THEME), []);
   // Padded from the provider's insets rather than a SafeAreaView: inside a
   // sliding Modal, SafeAreaView measures mid-animation, reads 0 and the header
@@ -212,6 +215,8 @@ export default function ZooModal({ visible, onClose, rescued, featured = null })
         </View>
 
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+
+          <Favourites villagers={villagers} />
           <Animated.View
             style={[styles.hero, heroPop]}
             accessible
@@ -258,6 +263,7 @@ export default function ZooModal({ visible, onClose, rescued, featured = null })
         </ScrollView>
         {selected !== null && (
           <AnimalDetail
+            villagers={villagers}
             styles={styles}
             index={selected}
             rescued={isRescued(selected)}

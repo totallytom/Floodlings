@@ -93,6 +93,32 @@ export function ThemeProvider({ children }) {
   return <ThemeModeContext.Provider value={value}>{children}</ThemeModeContext.Provider>;
 }
 
+// The game screens wear the village's look: cream paper and timber frames,
+// whatever the light or dark choice is.
+const VILLAGE_LOOK = {
+  ...LIGHT,
+  background: '#F3DDB5',
+  card: '#FFF8EC',
+  cardAlt: '#C9935F',
+  border: '#6B3E26',
+  textPrimary: '#3C2D28',
+  textSecondary: '#5A453A',
+  textMuted: '#6B564C',
+  textOnCard: '#3C2D28',
+  hudValue: '#3C2D28',
+  accentOrange: '#8A4A00',
+  accentPurpleText: '#6B3E26',
+  dangerText: '#A52A22',
+  overlaySubtle: 'rgba(107, 62, 38, 0.12)',
+  overlayMedium: 'rgba(107, 62, 38, 0.2)',
+};
+
+export function CozyScope({ children }) {
+  const outer = useContext(ThemeModeContext);
+  const value = useMemo(() => ({ theme: VILLAGE_LOOK, mode: 'light', toggleTheme: outer?.toggleTheme }), [outer]);
+  return <ThemeModeContext.Provider value={value}>{children}</ThemeModeContext.Provider>;
+}
+
 export function useTheme() {
   const ctx = useContext(ThemeModeContext);
   return ctx ? ctx.theme : LIGHT;

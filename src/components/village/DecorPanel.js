@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { ScrollView, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useMemo } from 'react';
+import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import Sheet from './Sheet';
-import PackSection from './PackSection';
+import Showcase from './Showcase';
+import { Board, Scene } from './Fancy';
 import { VILLAGE } from '../../village/config';
 import { ownedDecor, storedDecor } from '../../village/grid';
 import { limits } from '../../village/logic';
@@ -11,36 +12,35 @@ import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
 export const decorName = (kind) => t(`village.decor.${kind}`);
 
-// The store: buy decorations with coins, or place one that was put away.
-export default function DecorPanel({ village, packs = [], packProducts = {}, busy = false, onBuyPack, onRestore, onBuy, onPlace, onClose }) {
+// A decoration's page: what it looks like, how many there are, and buying it or
+// putting a stored one back. Nothing here is sold for real money; items of a
+// pack the village already has can still be placed.
+export default function DecorPanel({ village, onBuy, onPlace, onClose }) {
   const styles = useMemo(createStyles, []);
-  const [message, setMessage] = useState(null); // how the last purchase went
+  const max = limits(village).decorMax;
+  const costs = new Map(VILLAGE.decorations.list.map(d => [d.id, d.cost]));
+  const owned = VILLAGE.packs.flatMap(p => p.items).filter(id => ownedDecor(village, id).length > 0);
+  const kinds = [...costs.keys(), ...owned];
 
-  // `action` resolves to 'ok' | 'cancelled' | 'error'.
-  const run = async (action, done) => {
-    setMessage(null);
-    const result = await action();
-    if (result === 'ok') setMessage(done);
-    else if (result === 'error') setMessage('shop.error');
-  };
-
-  // One decoration's row. `cost` is null for an item of an owned pack.
-  const row = (id, cost) => {
+  const page = (id) => {
     const name = decorName(id);
+    const cost = costs.get(id); // undefined for an item of a pack
+    const have = ownedDecor(village, id).length;
     const stored = storedDecor(village, id).length;
-    const full = ownedDecor(village, id).length >= limits(village).decorMax;
-    const free = cost == null;
-    const enabled = !full && (free || village.coins >= cost);
+    const full = have >= max;
+    const enabled = !full && cost != null && village.coins >= cost;
     return (
-      <View key={id} style={styles.row}>
-        <Image source={ART[id]} style={styles.art} resizeMode="contain" />
-        <Text style={styles.name}>{name}</Text>
+      <View style={styles.card}>
+        <Scene source={ART[id]} height={170} />
+        <Board>{name}</Board>
+        <Text style={styles.about}>{t(`village.decor.about.${id}`)}</Text>
+        <Text style={styles.note}>{t('village.decor.owned', { n: have, max })}</Text>
         {stored > 0 && (
           <TouchableOpacity style={styles.button} onPress={() => onPlace(id)} accessibilityRole="button" accessibilityLabel={t('village.placeA11y', { name, n: stored })}>
             <Text style={styles.label}>{t('village.place', { n: stored })}</Text>
           </TouchableOpacity>
         )}
-        {full ? (
+        {cost != null && (full ? (
           <Text style={styles.label}>{t('village.decorMax')}</Text>
         ) : (
           <TouchableOpacity
@@ -49,40 +49,22 @@ export default function DecorPanel({ village, packs = [], packProducts = {}, bus
             disabled={!enabled}
             accessibilityRole="button"
             accessibilityState={{ disabled: !enabled }}
-            accessibilityLabel={free ? t('village.pack.addA11y', { name }) : t('village.buyA11y', { name, n: cost })}
+            accessibilityLabel={t('village.buyA11y', { name, n: cost })}
           >
-            {!free && <Image source={ART.icon_coin} style={styles.coin} />}
-            <Text style={styles.label}>{free ? t('village.pack.add') : cost.toLocaleString()}</Text>
+            <Image source={ART.icon_coin} style={styles.coin} />
+            <Text style={styles.label}>{cost.toLocaleString()}</Text>
           </TouchableOpacity>
-        )}
+        ))}
       </View>
     );
   };
+
   return (
-    <Sheet>
-      <Text style={styles.title} accessibilityRole="header">{t('village.store.decorations')}</Text>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.list}>
-        {VILLAGE.packs.map(pack => (
-          <PackSection
-            key={pack.id}
-            pack={pack}
-            owned={packs.includes(pack.product)}
-            product={packProducts[pack.product]}
-            busy={busy}
-            onBuy={() => run(() => onBuyPack(pack.product), 'shop.thanks')}
-            renderItem={id => row(id, null)}
-          />
-        ))}
-        {VILLAGE.decorations.list.map(({ id, cost }) => row(id, cost))}
-        {onRestore && (
-          <TouchableOpacity style={styles.plain} onPress={() => run(onRestore, 'shop.restored')} disabled={busy} accessibilityRole="button">
-            <Text style={styles.link}>{t('shop.restore')}</Text>
-          </TouchableOpacity>
-        )}
-      </ScrollView>
-      {message && <Text style={styles.message} accessibilityLiveRegion="polite">{t(message)}</Text>}
+    <Sheet awning>
+      <Board size={24}>{t('village.store.decorations')}</Board>
+      <Showcase keys={kinds} renderPage={page} />
       <TouchableOpacity style={styles.plain} onPress={onClose} accessibilityRole="button">
-        <Text style={styles.name2}>{t('modes.close')}</Text>
+        <Text style={styles.label}>{t('modes.close')}</Text>
       </TouchableOpacity>
     </Sheet>
   );
@@ -90,21 +72,15 @@ export default function DecorPanel({ village, packs = [], packProducts = {}, bus
 
 function createStyles() {
   const ink = '#3C2D28';
-  const name = { fontFamily: DISPLAY_FONT, fontSize: 16, lineHeight: lineHeightFor(16), color: ink };
+  const text = (size) => ({ fontFamily: DISPLAY_FONT, fontSize: size, lineHeight: lineHeightFor(size), color: ink, textAlign: 'center' });
   return StyleSheet.create({
-    title: { fontFamily: DISPLAY_FONT, fontSize: 22, lineHeight: lineHeightFor(22), color: ink, textAlign: 'center' },
-    scroll: { flexGrow: 0, flexShrink: 1 },
-    list: { gap: 8 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    art: { width: 44, height: 44 },
-    name: { ...name, flex: 1 },
-    name2: name,
-    button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 44, paddingHorizontal: 12, borderRadius: 14, backgroundColor: '#FFD36B' },
+    card: { gap: 8, padding: 10, borderRadius: 18, borderWidth: 2, borderColor: '#6B3E26', backgroundColor: '#F7E6CC' },
+    about: text(15),
+    note: text(13),
+    button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 48, borderRadius: 14, borderWidth: 2, borderColor: '#6B3E26', borderBottomWidth: 5, backgroundColor: '#FFD36B' },
     off: { opacity: 0.45 },
-    coin: { width: 18, height: 18 },
-    label: name,
-    link: { ...name, textDecorationLine: 'underline' },
-    message: { ...name, textAlign: 'center' },
+    coin: { width: 20, height: 20 },
+    label: text(18),
     plain: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   });
 }

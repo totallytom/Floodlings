@@ -1,23 +1,11 @@
-// Per-mode look for the game screen, layered over the app theme so each mode
-// feels like its own place: Levels keeps the default purple zoo, Species Rescue
-// is a green jungle, Zen a calm misty-blue garden, Free a fiery orange time
-// attack. Split light/dark the same way useTheme is - the HUD keeps using theme
-// text colors, so each background here is checked against that mode's
-// hudValue/textSecondary. Panels are dark in both modes and carry fixed light
-// text.
+// Per-mode look for the game screen. All four belong to the village (cream,
+// timber, one tint each): Levels keeps the plain village surfaces, Species
+// Rescue is leaf green, Zen a tea-garden teal, Free a warm brick. Panels carry
+// fixed light text, so they stay deep.
 const PALETTES = {
-  rescue: {
-    light: { background: '#BCD8A6', frame: '#86B06B', frameBorder: '#3F5E2C', panel: '#2F5A3D', panelBorder: '#1D3A27' },
-    dark: { background: '#0D2A1F', frame: '#16402F', frameBorder: '#2E6B4A', panel: '#143A2B', panelBorder: '#2E6B4A' },
-  },
-  zen: {
-    light: { background: '#CFE3EA', frame: '#A9CBD6', frameBorder: '#4F7F8F', panel: '#2E5866', panelBorder: '#1F3F4A' },
-    dark: { background: '#0F1E2E', frame: '#16304A', frameBorder: '#3D6E8F', panel: '#16304A', panelBorder: '#3D6E8F' },
-  },
-  free: {
-    light: { background: '#FFD6A5', frame: '#F4A261', frameBorder: '#9C4A12', panel: '#3A1A08', panelBorder: '#1F0D03' },
-    dark: { background: '#24120A', frame: '#3A1E0E', frameBorder: '#C2410C', panel: '#3A1E0E', panelBorder: '#C2410C' },
-  },
+  rescue: { background: '#DCE7C2', frame: '#A9BE7C', frameBorder: '#4F6B2E', panel: '#3F5E2C', panelBorder: '#2A401D' },
+  zen: { background: '#D3E8E2', frame: '#9CC7BE', frameBorder: '#2F6F68', panel: '#1F5F5A', panelBorder: '#14403C' },
+  free: { background: '#F8D9BC', frame: '#E0A074', frameBorder: '#8A3A1C', panel: '#7A3018', panelBorder: '#4E1D0D' },
 };
 
 // Backdrop variant (see GameBackdrop) per mode.
@@ -31,12 +19,10 @@ export const ZEN_MIST = '#9FD8E8';
 export const FREE_EMBER = '#FF9F0A';
 
 // null for Levels, which keeps the default theme surfaces.
-export function modePalette(mode, theme) {
-  const p = PALETTES[mode];
-  if (!p) return null;
-  return theme.mode === 'dark' ? p.dark : p.light;
+export function modePalette(mode) {
+  return PALETTES[mode] ?? null;
 }
 
-export function rescuePalette(theme) {
-  return modePalette('rescue', theme);
+export function rescuePalette() {
+  return modePalette('rescue');
 }

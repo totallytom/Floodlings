@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import React, { useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
 import { useTheme } from '../hooks/useTheme';
@@ -73,7 +74,7 @@ export default function LevelPath({ currentLevel, stars }) {
                 ) : (
                   <View style={[styles.node, done ? styles.nodeDone : styles.nodeLocked]}>
                     <Text style={[styles.nodeText, !done && styles.nodeLockedText]} allowFontScaling={false}>
-                      {done ? l : '🔒'}
+                      {done ? l : <Icon name="lock" size={16} />}
                     </Text>
                   </View>
                 )}

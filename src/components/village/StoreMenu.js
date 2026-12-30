@@ -1,25 +1,92 @@
+import Icon from '../Icon';
 import React, { useMemo, useState } from 'react';
 import { ScrollView, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import Sheet from './Sheet';
-import { VILLAGE } from '../../village/config';
-import { cityLevel, libraryLevel, shopArtName } from '../../village/logic';
+import Showcase from './Showcase';
+import { Board, Scene } from './Fancy';
+import { ABOUT, each } from './buildingAbout';
+import { PERKS, VILLAGE } from '../../village/config';
+import { cityLevel, jobSlots, nextPurchase, shopArtName, shopsOwned, shopType } from '../../village/logic';
+import { buyShop } from '../../village/grid';
 import { ART } from '../../village/art';
+import { BOOSTER_ART } from '../../boosterArt';
 import { t } from '../../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
-// The buildings with a panel of their own, and the picture each shows now.
-function buildings(village) {
-  return [
-    { id: 'city_hall', art: `city_hall_${cityLevel(village)}`, name: t('village.town.city_hall') },
-    { id: 'library', art: `library_${libraryLevel(village)}`, name: t('village.town.library') },
-    ...VILLAGE.shops.map(({ id }) => ({ id, art: shopArtName(id, village.shops[id].level) ?? 'plot_empty', name: t(`village.shop.${id}`) })),
-  ];
+// The item shop's names and price icons.
+const ITEMS = {
+  moves: { name: 'inv.buckets', icon: 'icon_leaf' },
+  shuffle: { name: 'inv.shuffles', icon: 'icon_coin' },
+};
+
+// What can be built again and again (City Hall, the Library and the Store are
+// one of a kind), and what owning each one does.
+const TYPES = ['bakery', 'teahouse', 'dock', 'garden', 'market', 'carpenter', 'lifeguard', 'school'];
+const PERK = {
+  bakery: {},
+  teahouse: { n: Math.round(PERKS.teaSlow * 100) },
+  dock: { n: PERKS.dockRows, docks: PERKS.docksForBucket },
+};
+
+// One kind of building: what it does, what it takes and the next one to build.
+function Building({ styles, village, type, onBuy }) {
+  const all = VILLAGE.shops.filter(s => shopType(s.id) === type);
+  const { levels, workshop } = all[0];
+  const owned = shopsOwned(village, type);
+  const nextId = all.find(s => !(village.shops[s.id]?.level > 0))?.id;
+  const next = nextId && nextPurchase(village, nextId);
+  const full = !!next?.affordable && !!buyShop(village, nextId, Date.now()).full;
+  const enabled = !!next?.affordable && !full;
+  const name = t(`village.shop.${type}`);
+  return (
+    <View style={styles.building}>
+      <Scene source={ART[shopArtName(type, Math.max(1, village.shops[type]?.level ?? 0))]} />
+      <Board>{name}</Board>
+      <Text style={styles.about}>{t(`village.shops.about.${type}`, ABOUT[type]())}</Text>
+      {!workshop && <Text style={styles.about}>{t(`village.shops.perk.${type}`, PERK[type])}</Text>}
+      <View style={styles.facts}>
+        <Text style={styles.note}>{t('village.shops.owned', { n: owned, max: all.length })}</Text>
+        {!workshop && <Text style={styles.note}>{t('village.shops.earns', { from: levels[0].coinsPerMinute, to: levels[levels.length - 1].coinsPerMinute })}</Text>}
+        <Text style={styles.note}>{t('village.shops.jobs', { n: jobSlots(levels.length) })}</Text>
+        <Text style={styles.note}>{t('village.shops.upgrades', { n: each(levels.slice(1).map(l => l.upgradeCost)) })}</Text>
+      </View>
+      {!next && <Text style={styles.note}>{t('village.shops.max')}</Text>}
+      {next?.locked && <Text style={styles.lock}><Icon name="lock" size={15} /> {t('village.account.needs', { n: next.needs })}</Text>}
+      {full && <Text style={styles.lock}>{t('village.shops.noRoom')}</Text>}
+      {next && (
+        <TouchableOpacity
+          style={[styles.buy, styles.build, !enabled && styles.off]}
+          onPress={() => onBuy(nextId)}
+          disabled={!enabled}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !enabled }}
+          accessibilityLabel={t('village.shops.buyA11y', { name, n: next.cost })}
+        >
+          <Text style={styles.name}>{t('village.shops.buy')}</Text>
+          <Image source={ART.icon_leaf} style={styles.coin} />
+          <Text style={styles.name}>{next.cost.toLocaleString()}</Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
 }
 
 // The store: a way to everything without finding it on the field.
-export default function StoreMenu({ village, onDecorations, onShop, onBuilding, onClose }) {
+export default function StoreMenu({ village, inventory, onBuyItem, onDecorations, onShop, onBuyShop, onClose, leafPacks = [], onBuyLeaves, startPage = null }) {
+  const [message, setMessage] = useState(null); // how the last leaf purchase went
+  const [buying, setBuying] = useState(false);
+  const buyLeaves = async (id) => {
+    setBuying(true);
+    setMessage(null);
+    const result = await onBuyLeaves(id);
+    setBuying(false);
+    if (result === 'ok') setMessage('shop.thanks');
+    else if (result === 'error') setMessage('shop.error');
+  };
   const styles = useMemo(createStyles, []);
-  const [listing, setListing] = useState(false); // showing the buildings
+  const [page, setPage] = useState(startPage); // 'buildings' or 'items'
+  const inner = page !== startPage; // Back returns to the store; otherwise it closes
+  const listing = page === 'buildings';
 
   // A button that is mostly its picture, with the name under it.
   const tile = (key, art, name, onPress, size) => (
@@ -32,26 +99,85 @@ export default function StoreMenu({ village, onDecorations, onShop, onBuilding, 
   const half = { tile: styles.half, art: styles.halfArt, name: styles.halfName };
 
   return (
-    <Sheet>
-      <Text style={styles.title} accessibilityRole="header">{t(listing ? 'village.store.buildings' : 'village.town.store')}</Text>
+    <Sheet awning>
+      <Board size={24}>{t(listing ? 'village.store.buildings' : page === 'items' ? 'village.store.items' : 'village.town.store')}</Board>
+      {listing ? (
+        <Showcase keys={TYPES} renderPage={type => <Building styles={styles} village={village} type={type} onBuy={onBuyShop} />} />
+      ) : (
       <ScrollView style={styles.scroll} contentContainerStyle={styles.list}>
-        {listing ? (
-          <View style={styles.pair}>
-            {buildings(village).map(b => tile(b.id, b.art, b.name, () => onBuilding(b.id), half))}
-          </View>
+        {page === 'items' ? (
+          <>
+          {VILLAGE.items.map(({ id, currency, cost }) => {
+            const name = t(ITEMS[id].name);
+            const enough = village[currency] >= cost;
+            return (
+              <View key={id} style={styles.item}>
+                <Image source={BOOSTER_ART[id]} style={styles.itemArt} />
+                <View style={styles.itemText}>
+                  <Text style={styles.name}>{name}</Text>
+                  <Text style={styles.note}>{t('village.store.owned', { n: inventory[id] })}</Text>
+                </View>
+                <TouchableOpacity
+                  style={[styles.buy, !enough && styles.off]}
+                  onPress={() => onBuyItem(id)}
+                  disabled={!enough}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !enough }}
+                  accessibilityLabel={t(`village.store.buy.${currency}`, { name, n: cost })}
+                >
+                  <Image source={ART[ITEMS[id].icon]} style={styles.coin} />
+                  <Text style={styles.name}>{cost.toLocaleString()}</Text>
+                </TouchableOpacity>
+              </View>
+            );
+          })}
+          {onBuyLeaves && leafPacks.length > 0 && (
+            <>
+              <Text style={styles.leafHead} accessibilityRole="header">{t('village.store.leaves')}</Text>
+              {leafPacks.map(({ id, leaves, price, best }) => (
+                <View key={id} style={[styles.item, best && styles.best]}>
+                  <Image source={ART.icon_leaf} style={styles.leafArt} />
+                  <View style={styles.itemText}>
+                    <Text style={styles.name}>{t('village.store.leafPack', { n: leaves.toLocaleString() })}</Text>
+                    {best && <Text style={styles.note}>{t('shop.best')}</Text>}
+                  </View>
+                  <TouchableOpacity
+                    style={[styles.buy, buying && styles.off]}
+                    onPress={() => buyLeaves(id)}
+                    disabled={buying}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: buying }}
+                    accessibilityLabel={t('village.store.leafA11y', { n: leaves, price })}
+                  >
+                    <Text style={styles.name}>{price}</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+              {message && <Text style={styles.message} accessibilityLiveRegion="polite">{t(message)}</Text>}
+            </>
+          )}
+          </>
         ) : (
           <>
             {onShop && tile('shop', 'store', t('village.store.shop'), onShop, big)}
             <View style={styles.pair}>
               {tile('decor', 'flowers', t('village.store.decorations'), onDecorations, half)}
-              {tile('buildings', `city_hall_${cityLevel(village)}`, t('village.store.buildings'), () => setListing(true), half)}
+              {tile('buildings', `city_hall_${cityLevel(village)}`, t('village.store.buildings'), () => setPage('buildings'), half)}
             </View>
+            {onBuyItem && (
+              <TouchableOpacity style={styles.itemShop} onPress={() => setPage('items')} accessibilityRole="button">
+                <Image source={BOOSTER_ART.moves} style={styles.itemArt} />
+                <Text style={styles.name}>{t('village.store.items')}</Text>
+                <Image source={BOOSTER_ART.shuffle} style={styles.itemArt} />
+              </TouchableOpacity>
+            )}
           </>
         )}
       </ScrollView>
+      )}
       <View>
-        <TouchableOpacity style={styles.plain} onPress={listing ? () => setListing(false) : onClose} accessibilityRole="button">
-          <Text style={styles.name}>{t(listing ? 'village.store.back' : 'modes.close')}</Text>
+        <TouchableOpacity style={styles.plain} onPress={inner ? () => setPage(null) : onClose} accessibilityRole="button">
+          <Text style={styles.name}>{t(inner ? 'village.store.back' : 'modes.close')}</Text>
         </TouchableOpacity>
       </View>
     </Sheet>
@@ -62,10 +188,15 @@ function createStyles() {
   const ink = '#3C2D28';
   const name = { fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: lineHeightFor(18), color: ink };
   return StyleSheet.create({
-    title: { ...name, fontSize: 22, lineHeight: lineHeightFor(22), textAlign: 'center' },
     scroll: { flexGrow: 0, flexShrink: 1 },
     list: { gap: 10 },
     tile: { alignItems: 'center', justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 4, borderRadius: 18, borderWidth: 2, borderColor: '#6B3E26', borderBottomWidth: 5, backgroundColor: '#F7E6CC' },
+    building: { gap: 6, padding: 10, borderRadius: 18, borderWidth: 2, borderColor: '#6B3E26', backgroundColor: '#F7E6CC' },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    about: { ...name, fontSize: 15, lineHeight: lineHeightFor(15), textAlign: 'center' },
+    facts: { gap: 2, padding: 8, borderRadius: 12, backgroundColor: '#FFF8EC', alignItems: 'center' },
+    build: { justifyContent: 'center', borderWidth: 2, borderColor: '#6B3E26', borderBottomWidth: 5 },
+    lock: { ...name, fontSize: 13, lineHeight: lineHeightFor(13), color: '#A8392A', textAlign: 'center' },
     pair: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
     half: { flexBasis: '45%', flexGrow: 1 },
     bigArt: { width: '100%', height: 170 },
@@ -73,6 +204,18 @@ function createStyles() {
     halfArt: { width: '100%', height: 100 },
     halfName: { fontSize: 20, lineHeight: lineHeightFor(20), textAlign: 'center' },
     name,
+    leafHead: { ...name, textAlign: 'center' },
+    message: { ...name, fontSize: 14, lineHeight: lineHeightFor(14), textAlign: 'center' },
+    leafArt: { width: 36, height: 36 },
+    best: { borderColor: '#E0A100', backgroundColor: '#FFF3CF' },
+    note: { ...name, fontSize: 13, lineHeight: lineHeightFor(13) },
+    item: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 18, borderWidth: 2, borderColor: '#6B3E26', backgroundColor: '#F7E6CC' },
+    itemShop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, minHeight: 60, borderRadius: 18, borderWidth: 2, borderColor: '#6B3E26', borderBottomWidth: 5, backgroundColor: '#FFE7A8' },
+    itemArt: { width: 44, height: 44 },
+    itemText: { flex: 1 },
+    buy: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#FFD36B' },
+    off: { opacity: 0.45 },
+    coin: { width: 20, height: 20 },
     plain: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   });
 }

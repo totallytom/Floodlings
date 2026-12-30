@@ -1,11 +1,13 @@
+import AbilityIcon from '../components/AbilityIcon';
+import Icon from '../components/Icon';
 import React, { useRef, useEffect, useState, useMemo } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet, Animated, Easing, ScrollView, Alert, Linking, Modal } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SettingsModal from '../components/SettingsModal';
 import StatsModal from '../components/StatsModal';
 import ZooModal from '../components/ZooModal';
-import PowersModal from '../components/PowersModal';
 import DailyGiftModal from '../components/DailyGiftModal';
+import HowItWorks from '../components/HowItWorks';
 import { useTheme } from '../hooks/useTheme';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { featuredPromo, storeUrlFor } from '../crossPromo';
@@ -51,12 +53,12 @@ const DEV_NOTES = [
   ] },
 ];
 
-export default function HomeScreen({
+export default function HomeScreen({ onReplayTips,
   onPlayEndless, endlessBest, onOpenShop, highScore, onPlay, onOpenMap, onRestart, bestLevel, levelsProgress, levelsStars,
   freeBestScore, onPlayFree,
   zenBestScore, onPlayZen,
   rescueBestScore, onPlayRescue, onRestartRescue, rescueBestLevel, rescueProgress, rescueStars,
-  soundEnabled, toggleSound,
+  soundEnabled, toggleSound, villagers,
   settingsOpen, setSettingsOpen, languageChoice, onChangeLanguage,
   zooRescued, zooTotal,
   rewards, giftAutoShown, onGiftAutoShown, adBoost,
@@ -66,8 +68,8 @@ export default function HomeScreen({
   const styles = useMemo(() => createStyles(theme), [theme]);
   const [statsVisible, setStatsVisible] = useState(false);
   const [zooVisible, setZooVisible] = useState(false);
-  const [powersVisible, setPowersVisible] = useState(false);
   const [giftVisible, setGiftVisible] = useState(false);
+  const [rulesVisible, setRulesVisible] = useState(false);
   const giftReady = !!rewards?.loaded && rewards.status.available;
 
   // Open the daily gift by itself the first time Home shows with one waiting
@@ -164,11 +166,12 @@ export default function HomeScreen({
             accessibilityLabel={hasLevelsProgress ? t('home.continueA11y', { n: levelsProgress.level }) : t('home.playA11y')}
             accessibilityHint={t('modes.openHint')}
           >
-            <Text style={styles.playIcon} allowFontScaling={false}>▶</Text>
+            <Icon name="play" size={40} />
             <View style={styles.playLabels}>
               <Text style={styles.playText} maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit>{t('home.playLevel')}</Text>
               <Text style={styles.playSubtext} maxFontSizeMultiplier={1.2}>{t('common.levelN', { n: levelsProgress.level })}</Text>
             </View>
+            <Text style={styles.playSprig} allowFontScaling={false} accessible={false}><Icon name="sprig" size={18} /></Text>
           </TouchableOpacity>
         </Animated.View>
       </View>
@@ -191,10 +194,10 @@ export default function HomeScreen({
 
       {menuOpen && (
         <View style={[styles.menuPanel, { top: insets.top + 56 }]}>
-          {row('🎁', t('gift.open'), () => setGiftVisible(true), giftReady && <View style={styles.rowDot} />)}
+          {row(<Icon name="gift" size={24} />, t('gift.open'), () => setGiftVisible(true), giftReady && <View style={styles.rowDot} />)}
           {row('🐾', t('zoo.open'), () => setZooVisible(true),
             <Text style={styles.menuCount} allowFontScaling={false}>{zooRescued}/{zooTotal}</Text>)}
-          {row('⚡', t('powers.title'), () => setPowersVisible(true))}
+          {row('📖', t('rules.title'), () => setRulesVisible(true))}
           {row('🏆', t('home.stats'), () => setStatsVisible(true))}
           {onOpenShop && row('🛒', t('home.shopA11y'), onOpenShop)}
           {row('⚙️', t('home.settings'), () => setSettingsOpen(true))}
@@ -243,7 +246,7 @@ export default function HomeScreen({
               accessibilityHint={hasLevelsProgress ? t('home.continueHint') : t('home.playHint')}
             >
               <View style={[styles.modeCardArt, { backgroundColor: '#A8392A' }]}>
-                <Text style={styles.modeCardEmoji} allowFontScaling={false}>⭐</Text>
+                <Icon name="star" size={46} />
               </View>
               <View style={styles.modeCardBody}>
                 <Text style={styles.modeCardName} maxFontSizeMultiplier={1.2}>{t('modes.levels')}</Text>
@@ -301,7 +304,7 @@ export default function HomeScreen({
               accessibilityHint={t('endless.hint')}
             >
               <View style={[styles.modeCardArt, { backgroundColor: '#3D74A8' }]}>
-                <Text style={styles.modeCardEmoji} allowFontScaling={false}>🌊</Text>
+                <AbilityIcon kind="wave" size={46} />
               </View>
               <View style={styles.modeCardBody}>
                 <Text style={styles.modeCardName} maxFontSizeMultiplier={1.2}>{t('endless.title')}</Text>
@@ -378,17 +381,13 @@ export default function HomeScreen({
           featuredAnimal={featuredAnimal}
         />
       )}
+      <HowItWorks visible={rulesVisible} onClose={() => setRulesVisible(false)} onReplayTips={onReplayTips} />
       <ZooModal
         visible={zooVisible}
         onClose={() => setZooVisible(false)}
         rescued={zooRescued}
         featured={featuredAnimal}
-      />
-      <PowersModal
-        visible={powersVisible}
-        onClose={() => setPowersVisible(false)}
-        rescued={zooRescued}
-        research={research}
+        villagers={villagers}
       />
       <StatsModal
         visible={statsVisible}
@@ -399,8 +398,6 @@ export default function HomeScreen({
         zenBestScore={zenBestScore}
         rescueBestScore={rescueBestScore}
         rescueBestLevel={rescueBestLevel}
-        levelsStars={levelsStars}
-        rescueStars={rescueStars}
       />
     </View>
   );
@@ -409,7 +406,7 @@ export default function HomeScreen({
 function createStyles(theme) {
   return StyleSheet.create({
     overlay: { ...StyleSheet.absoluteFillObject },
-    menuBtn: { position: 'absolute', left: 8, width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFF8EC', alignItems: 'center', justifyContent: 'center' },
+    menuBtn: { position: 'absolute', left: 8, width: 46, height: 46, borderRadius: 23, borderWidth: 2, borderColor: '#6B3E26', borderBottomWidth: 5, backgroundColor: '#FFF1D2', alignItems: 'center', justifyContent: 'center' },
     menuBtnIcon: { fontSize: 22, lineHeight: 28, color: '#3C2D28' },
     menuShade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(40, 28, 22, 0.35)' },
     menuPanel: { position: 'absolute', left: 8, minWidth: 220, maxWidth: '85%', backgroundColor: '#FFF8EC', borderRadius: 18, paddingVertical: 6 },
@@ -442,8 +439,8 @@ function createStyles(theme) {
     },
     // Play, in the village's look: the store's red with a timber frame.
     playShadow: { borderRadius: 18, shadowColor: '#000000', shadowOpacity: 0.3, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
-    playBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 210, minHeight: 56, paddingHorizontal: 16, paddingVertical: 6, borderRadius: 18, borderWidth: 3, borderColor: '#6B3E26', borderBottomWidth: 6, backgroundColor: '#C4402C' },
-    playIcon: { fontSize: 20, color: '#FFF8EC' },
+    playBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 220, minHeight: 62, paddingLeft: 10, paddingRight: 18, paddingVertical: 6, borderRadius: 31, borderWidth: 3, borderColor: '#FFE7A8', borderBottomWidth: 7, borderBottomColor: '#6B3E26', backgroundColor: '#C4402C' },
+    playSprig: { position: 'absolute', top: -14, right: 10, fontSize: 20 },
     playLabels: { flexShrink: 1, alignItems: 'flex-start' },
     playText: { fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: lineHeightFor(18), color: '#FFFFFF', letterSpacing: 2 },
     playSubtext: { fontFamily: DISPLAY_FONT, fontSize: 13, lineHeight: lineHeightFor(13), color: '#FBE3B8' },

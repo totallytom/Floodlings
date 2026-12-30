@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import React, { useRef, useEffect, useMemo, useState } from 'react';
 import { View, Text, Image, Animated, Easing, StyleSheet } from 'react-native';
 import { iconForType, colorForType } from '../animals';
@@ -121,13 +122,9 @@ export default function RescueObjectiveBar({ rescueCount, targetCount, targetTyp
             <View style={styles.fillShine} />
           </Animated.View>
           {/* Leaf "knob" riding the end of the vine. */}
-          <Animated.Text
-            accessible={false}
-            allowFontScaling={false}
-            style={[styles.leaf, { left: fillWidth }]}
-          >
-            {complete ? '⭐' : '🍃'}
-          </Animated.Text>
+          <Animated.View style={[styles.leaf, { left: fillWidth }]}>
+            <Icon name={complete ? 'star' : 'sprig'} size={20} />
+          </Animated.View>
         </View>
       </View>
     </View>
@@ -230,7 +227,6 @@ function createStyles(palette) {
     leaf: {
       position: 'absolute',
       marginLeft: -9,
-      fontSize: 16,
     },
   });
 }

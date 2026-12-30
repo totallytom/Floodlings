@@ -1,3 +1,8 @@
+import AbilityIcon from '../components/AbilityIcon';
+import Icon from '../components/Icon';
+import RunList from '../components/RunList';
+import TipCard from '../components/TipCard';
+import { addRun } from '../endless';
 import React, { useRef, useEffect, useMemo, useState, useCallback } from 'react';
 import { View, Text, Image, StyleSheet, Animated, Easing, TouchableOpacity, Platform, AccessibilityInfo } from 'react-native';
 import { BOOSTER_ART } from '../boosterArt';
@@ -7,12 +12,18 @@ import HUD from '../components/HUD';
 import ObjectiveBar from '../components/ObjectiveBar';
 import RescueObjectiveBar from '../components/RescueObjectiveBar';
 import FreeModeTimer from '../components/FreeModeTimer';
+import * as Haptics from 'expo-haptics';
+import ChargeBar from '../components/ChargeBar';
+import WaterMeter, { METER_WIDTH } from '../components/WaterMeter';
 import GameBackdrop from '../components/GameBackdrop';
 import { FLOOD, floodHeadroom, FREE_MODE_SECONDS, FREE_MODE_URGENT_THRESHOLD, COMBO_CALLOUT_COLORS, ZEN_BLOOM_POINTS } from '../constants';
 import { ANIMALS, iconForType, colorForType } from '../animals';
 import { t } from '../i18n';
+import { goalText } from '../components/village/AccountPanel';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useTheme } from '../hooks/useTheme';
+import PlayReward from '../components/village/PlayReward';
+import { VILLAGE } from '../village/config';
 import { modePalette, MODE_BACKDROPS, RESCUE_GOLD, ZEN_MIST, FREE_EMBER } from '../modeThemes';
 import ZenBloomBar from '../components/ZenBloomBar';
 import RescueCelebration from '../components/RescueCelebration';
@@ -22,7 +33,7 @@ import LeafReward from '../components/village/LeafReward';
 // Single source of truth for the boardFrame's padding/border - both the style
 // below and the size math in GameScreen read from these, so they can't drift
 // out of sync with each other.
-const FRAME_PADDING = 26;
+const FRAME_PADDING = 14;
 const FRAME_BORDER = 2;
 
 // Today's star animal: its portrait + "x2", and a "+N" that floats up each
@@ -45,7 +56,7 @@ function FeaturedChip({ styles, type, bonus, reduceMotion }) {
       <View style={[styles.starChipPortrait, { backgroundColor: colorForType(type) }]}>
         <Image source={iconForType(type)} style={styles.starChipIcon} resizeMode="contain" />
       </View>
-      <Text style={styles.starChipText} maxFontSizeMultiplier={1.2}>⭐ ×2</Text>
+      <Text style={styles.starChipText} maxFontSizeMultiplier={1.2}><Icon name="star" size={15} /> ×2</Text>
       {bonus && (
         <Animated.Text
           style={[
@@ -61,6 +72,12 @@ function FeaturedChip({ styles, type, bonus, reduceMotion }) {
     </View>
   );
 }
+
+const METER_GAP = 6;
+// Room left at each side of the board and its water meter. The meter's narrow
+// tube already sits in from its own edge, so its side needs less.
+const BOARD_MARGIN = 16;
+const METER_MARGIN = 8;
 
 function TopBar({ styles, mode, level, score, flood, combo, streak, paused, onPause }) {
   return (
@@ -109,19 +126,18 @@ function PauseOverlay({ styles, onResume, onMenu }) {
   );
 }
 
-// Per-mode intro card looks - each a fixed dark fill with its own trim, so all
-// text on them uses fixed light colors in both themes.
+// Per-mode intro card looks: cream paper with the mode's own trim and button.
 const INTRO_LOOKS = {
-  rescue: { card: '#143A2B', trim: RESCUE_GOLD, badgeText: '#3A2A00', chipValue: RESCUE_GOLD, soft: '#BFE5C9', btn: '#30D158', btnLip: '#1E8E3E', btnText: '#0A2E14' },
-  zen: { card: '#16304A', trim: ZEN_MIST, badgeText: '#0D2433', chipValue: ZEN_MIST, soft: '#CDEAF2', btn: ZEN_MIST, btnLip: '#5FA8BE', btnText: '#0D2433' },
-  free: { card: '#2A1206', trim: FREE_EMBER, badgeText: '#2A1206', chipValue: '#FFD60A', soft: '#FFD3A8', btn: FREE_EMBER, btnLip: '#B86F00', btnText: '#2A1206' },
+  rescue: { card: '#FFF8EC', trim: '#4F6B2E', badgeText: '#FFFFFF', chipValue: '#3F5E2C', soft: '#5A453A', btn: '#4F7A2E', btnLip: '#35551E', btnText: '#FFFFFF' },
+  zen: { card: '#FFF8EC', trim: '#1F7F78', badgeText: '#FFFFFF', chipValue: '#1F5F5A', soft: '#5A453A', btn: '#1F7F78', btnLip: '#145752', btnText: '#FFFFFF' },
+  free: { card: '#FFF8EC', trim: '#A8431F', badgeText: '#FFFFFF', chipValue: '#8A3A1C', soft: '#5A453A', btn: '#C4402C', btnLip: '#8A2B1C', btnText: '#FFFFFF' },
 };
 
 // Shared shell for the Rescue/Zen/Free intros: a badge on the top edge, a
 // title, a hero (portrait or big emoji), stat chips, a hint and a start
 // button, all in the mode's colors - so each mode opens with its own identity
 // instead of the generic level card Levels uses.
-function ModeIntroCard({ styles, look, badge, title, hero, chips, chipsLabel, hint, buttonText, buttonLabel, buttonHint, onStart }) {
+function ModeIntroCard({ styles, look, badge, title, hero, chips, chipsLabel, hint, buttonText, buttonLabel, buttonHint, onStart, children }) {
   const reduceMotion = useReduceMotion();
   // Card and hero are both visible from the first frame and only bounce in
   // scale. They used to fade in from invisible (the hero on its own delayed
@@ -143,9 +159,11 @@ function ModeIntroCard({ styles, look, badge, title, hero, chips, chipsLabel, hi
           <Text style={[styles.briefingBadgeText, { color: look.badgeText }]} maxFontSizeMultiplier={1.3}>{badge}</Text>
         </View>
         <Text accessibilityRole="header" style={styles.briefingTitle} maxFontSizeMultiplier={1.3}>{title}</Text>
-        <Animated.View style={[styles.briefingPortraitHalo, { backgroundColor: `${look.trim}2E`, transform: [{ scale: heroBounce }] }]}>
-          {hero}
-        </Animated.View>
+        {hero && (
+          <Animated.View style={[styles.briefingPortraitHalo, { backgroundColor: `${look.trim}2E`, transform: [{ scale: heroBounce }] }]}>
+            {hero}
+          </Animated.View>
+        )}
         <View style={styles.briefingChips} accessible accessibilityLabel={chipsLabel}>
           {chips.map(chip => (
             <View key={chip.key} style={styles.briefingChip}>
@@ -155,6 +173,7 @@ function ModeIntroCard({ styles, look, badge, title, hero, chips, chipsLabel, hi
           ))}
         </View>
         <Text style={[styles.briefingHint, { color: look.soft }]} maxFontSizeMultiplier={1.3}>{hint}</Text>
+        {children}
         <TouchableOpacity
           style={[styles.briefingBtn, { backgroundColor: look.btn, borderBottomColor: look.btnLip }]}
           onPress={onStart}
@@ -176,7 +195,7 @@ const clockText = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padSt
 function EndlessBar({ seconds, speed }) {
   return (
     <View style={rushStyles.endlessBar} accessible accessibilityLabel={`${t('endless.survived')} ${clockText(seconds)}`}>
-      <Text style={rushStyles.endlessText} allowFontScaling={false}>⏱ {clockText(seconds)}</Text>
+      <Text style={rushStyles.endlessText} allowFontScaling={false}><Icon name="timer" size={18} /> {clockText(seconds)}</Text>
       <Text style={rushStyles.endlessText} allowFontScaling={false}>{t('endless.speed', { n: speed + 1 })}</Text>
     </View>
   );
@@ -187,7 +206,7 @@ function EndlessBar({ seconds, speed }) {
 function BonusBucketButton({ styles, adBoost }) {
   const [used, setUsed] = useState(false);
   if (!adBoost?.canStartBucket && !used) return null;
-  if (used) return <Text style={styles.introStatLabel} accessibilityLiveRegion="polite">🪣 {t('ad.bucketAdded')}</Text>;
+  if (used) return <Text style={styles.introStatLabel} accessibilityLiveRegion="polite"><Image source={BOOSTER_ART.moves} style={{ width: 18, height: 18 }} /> {t('ad.bucketAdded')}</Text>;
   return (
     <TouchableOpacity
       style={styles.resumeBtn}
@@ -196,23 +215,26 @@ function BonusBucketButton({ styles, adBoost }) {
       accessibilityRole="button"
       accessibilityLabel={t('ad.startBucket')}
     >
-      <Text style={styles.resumeText}>🎬 {t('ad.startBucket')}</Text>
+      <Text style={styles.resumeText}><Icon name="ad" /> {t('ad.startBucket')}</Text>
     </TouchableOpacity>
   );
 }
 
 function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore, endlessBest, onStart, adBoost = null }) {
   if (mode === 'endless') {
+    // With past runs to show, the record takes the picture's and chips' place.
+    const played = !!endlessBest?.runs?.length || endlessBest?.score > 0;
+    const runs = endlessBest?.runs ?? (played ? addRun(endlessBest, { id: 0, score: 0, seconds: 0 }).runs : []);
     return (
       <ModeIntroCard
         styles={styles}
         look={INTRO_LOOKS.free}
-        badge={`🌊 ${t('endless.badge')}`}
+        badge={<><AbilityIcon kind="wave" size={18} /> {t('endless.badge')}</>}
         title={t('endless.title')}
-        hero={<Text style={styles.briefingHeroEmoji} allowFontScaling={false}>🌊</Text>}
-        chips={[
-          { key: 'score', value: (endlessBest?.score ?? 0).toLocaleString(), label: t('common.best') },
-          { key: 'time', value: clockText(endlessBest?.seconds ?? 0), label: t('endless.survived') },
+        hero={!played && <AbilityIcon kind="wave" size={72} />}
+        chips={played ? [] : [
+          { key: 'score', value: '0', label: t('common.best') },
+          { key: 'time', value: clockText(0), label: t('endless.survived') },
         ]}
         chipsLabel={t('endless.hint')}
         hint={t('endless.hint')}
@@ -220,7 +242,9 @@ function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore
         buttonLabel={t('common.start')}
         buttonHint={t('endless.hint')}
         onStart={onStart}
-      />
+      >
+        <RunList runs={runs} />
+      </ModeIntroCard>
     );
   }
   if (mode === 'zen') {
@@ -251,13 +275,13 @@ function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore
     const rules = !mission ? [] : [
       !!mission.blasts && { key: 'blasts', value: `💥 ${mission.blasts}`, label: t('mission.blasts') },
       mission.noBucket && { key: 'bucket', value: '🚫', label: t('mission.noBucket') },
-      mission.fast && { key: 'fast', value: '⏩', label: t('mission.fast') },
+      mission.fast && { key: 'fast', value: <Icon name="fast" size={24} />, label: t('mission.fast') },
     ].filter(Boolean);
     return (
       <ModeIntroCard
         styles={styles}
         look={INTRO_LOOKS.rescue}
-        badge={`🎖️ ${mission ? t('mission.badge') : t('rescue.badge', { n: level })}`}
+        badge={<><Icon name="medal" size={18} /> {mission ? t('mission.badge') : t('rescue.badge', { n: level })}</>}
         title={t('rescue.title', goal)}
         hero={(
           <View style={[styles.briefingPortrait, { borderColor: colorForType(config.targetType) }]}>
@@ -265,11 +289,11 @@ function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore
           </View>
         )}
         chips={[
-          { key: 'target', value: `🎯 ${config.targetCount}`, label: t('rescue.toRescue') },
-          { key: 'water', value: `🌊 ${floodHeadroom(FLOOD.startRows)}`, label: t('intro.water') },
+          { key: 'target', value: <><Icon name="target" size={22} /> {config.targetCount}</>, label: t('rescue.toRescue') },
+          { key: 'water', value: <><AbilityIcon kind="wave" size={22} /> {floodHeadroom(FLOOD.startRows)}</>, label: t('intro.water') },
           ...rules,
         ]}
-        chipsLabel={[t('rescue.goalA11y', goal), ...rules.map(r => `${r.label} ${r.value}`)].join('. ')}
+        chipsLabel={[t('rescue.goalA11y', goal), ...rules.map(r => (r.key === 'blasts' ? `${r.label} ${mission.blasts}` : r.label))].join('. ')}
         hint={t('rescue.hint', goal)}
         buttonText={t('rescue.start')}
         buttonLabel={t('rescue.startA11y')}
@@ -287,11 +311,11 @@ function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore
         look={INTRO_LOOKS.free}
         badge={`⚡ ${t('free.badge')}`}
         title={t('free.title')}
-        hero={<Text style={styles.briefingHeroEmoji} allowFontScaling={false}>⏱️</Text>}
+        hero={<Icon name="timer" size={72} />}
         chips={[
           { key: 'time', value: timeLabel, label: t('free.onTheClock') },
           { key: 'best', value: freeBestScore.toLocaleString(), label: t('common.best') },
-          { key: 'water', value: '🚫🌊', label: t('free.noWater') },
+          { key: 'water', value: <>🚫<AbilityIcon kind="wave" size={22} /></>, label: t('free.noWater') },
         ]}
         chipsLabel={t('free.chipsA11y', { time: timeLabel, score: freeBestScore.toLocaleString() })}
         hint={t('free.hint')}
@@ -318,7 +342,7 @@ function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore
           </View>
           <View style={styles.introStat}>
             <Text accessible={false} style={styles.introStatLabel}>{t('intro.water')}</Text>
-            <Text accessible={false} style={styles.introStatValue}>🌊 {floodHeadroom(FLOOD.startRows)}</Text>
+            <Text accessible={false} style={styles.introStatValue}><AbilityIcon kind="wave" size={18} /> {floodHeadroom(FLOOD.startRows)}</Text>
           </View>
         </View>
         <TouchableOpacity
@@ -333,50 +357,6 @@ function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore
         </TouchableOpacity>
         <BonusBucketButton styles={styles} adBoost={adBoost} />
       </View>
-    </View>
-  );
-}
-
-// Earned stars slam in one after another; unearned ones just fade in dim.
-function AnimatedStar({ styles, earned, index, reduceMotion }) {
-  const anim = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
-
-  useEffect(() => {
-    if (reduceMotion) return;
-    Animated.sequence([
-      Animated.delay(250 + index * 220),
-      earned
-        ? Animated.spring(anim, { toValue: 1, friction: 4, tension: 140, useNativeDriver: true })
-        : Animated.timing(anim, { toValue: 1, duration: 200, useNativeDriver: true }),
-    ]).start();
-  }, []);
-
-  return (
-    <Animated.Text
-      style={[
-        styles.star,
-        !earned && styles.starEmpty,
-        {
-          opacity: anim.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 1, 1] }),
-          transform: earned
-            ? [
-                { scale: anim.interpolate({ inputRange: [0, 1], outputRange: [2.6, 1] }) },
-                { rotate: anim.interpolate({ inputRange: [0, 1], outputRange: ['-90deg', '0deg'] }) },
-              ]
-            : [],
-        },
-      ]}
-      maxFontSizeMultiplier={1.3}
-    >★</Animated.Text>
-  );
-}
-
-function Stars({ styles, count, reduceMotion }) {
-  return (
-    <View style={styles.starsRow} accessible accessibilityLabel={t('end.starsA11y', { count })}>
-      {[0, 1, 2].map(i => (
-        <AnimatedStar key={i} styles={styles} earned={i < count} index={i} reduceMotion={reduceMotion} />
-      ))}
     </View>
   );
 }
@@ -420,10 +400,8 @@ function TauntCallout({ styles, taunt, reduceMotion }) {
   return (
     <>
     {/* Big thumbs-down slamming onto the board, two smaller ones tumbling. */}
-    <Animated.Text
+    <Animated.View
       pointerEvents="none"
-      allowFontScaling={false}
-      accessible={false}
       style={[
         styles.tauntThumb,
         {
@@ -434,13 +412,13 @@ function TauntCallout({ styles, taunt, reduceMotion }) {
           ],
         },
       ]}
-    >👎</Animated.Text>
+    >
+      <Icon name="oops" size={120} />
+    </Animated.View>
     {!reduceMotion && [-1, 1].map(side => (
-      <Animated.Text
+      <Animated.View
         key={side}
         pointerEvents="none"
-        allowFontScaling={false}
-        accessible={false}
         style={[
           styles.tauntThumbSmall,
           side < 0 ? { left: '14%' } : { right: '14%' },
@@ -452,7 +430,9 @@ function TauntCallout({ styles, taunt, reduceMotion }) {
             ],
           },
         ]}
-      >👎</Animated.Text>
+      >
+        <Icon name="oops" size={56} />
+      </Animated.View>
     ))}
     <Animated.View
       pointerEvents="none"
@@ -479,7 +459,7 @@ function TauntCallout({ styles, taunt, reduceMotion }) {
       <View style={styles.tauntBubble}>
         <View style={styles.tauntTail} />
         <Text style={styles.tauntText} allowFontScaling={false}>{text}</Text>
-        {taunt.waterUp > 0 && <Text style={styles.tauntCost} allowFontScaling={false}>{t('taunt.waterUp', { n: taunt.waterUp })}</Text>}
+        {taunt.waterUp > 0 && <Text style={styles.tauntCost} allowFontScaling={false}><AbilityIcon kind="wave" size={16} /> {t('taunt.waterUp', { n: taunt.waterUp })}</Text>}
       </View>
     </Animated.View>
     </>
@@ -490,7 +470,7 @@ function announceTaunt(text, waterUp) {
   if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(waterUp > 0 ? `${text} ${t('taunt.waterUpA11y', { n: waterUp })}` : text);
 }
 
-function ComboCallout({ styles, tier, streak, reduceMotion, word: customWord = null, color: customColor = null }) {
+function ComboCallout({ styles, tier, streak, reduceMotion, word: customWord = null, color: customColor = null, calm = false }) {
   const anim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -507,6 +487,7 @@ function ComboCallout({ styles, tier, streak, reduceMotion, word: customWord = n
   const color = customColor ?? COMBO_CALLOUT_COLORS[Math.min(tier, COMBO_CALLOUT_COLORS.length - 1)];
   // Alternate the tilt so back-to-back callouts don't look identical.
   const tilt = tier % 2 === 0 ? '-6deg' : '5deg';
+  const size = (calm ? 40 : 58) + Math.min(tier, 5) * (calm ? 4 : 6);
 
   return (
     <Animated.View
@@ -523,14 +504,16 @@ function ComboCallout({ styles, tier, streak, reduceMotion, word: customWord = n
       ]}
     >
       <Text
-        style={[styles.calloutText, { color, fontSize: 40 + Math.min(tier, 5) * 4, textShadowColor: color }]}
+        style={[styles.calloutText, { color, fontSize: size, textShadowColor: color }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
         allowFontScaling={false}
         accessible={false}
       >
         {word}
       </Text>
       {streak >= 2 && !customWord && (
-        <Text style={styles.calloutStreak} allowFontScaling={false}>🔥 {t('common.streak', { n: streak })}</Text>
+        <Text style={styles.calloutStreak} allowFontScaling={false}><Icon name="fire" size={20} /> {t('common.streak', { n: streak })}</Text>
       )}
     </Animated.View>
   );
@@ -549,12 +532,13 @@ export default function GameScreen({
   freeTimeLeft, freeBestScore, zenBestScore,
   combo, streak, phase, config, pendingResolution,
   startPlaying, attemptSwap, finishResolution, adBoost = null,
-  paused, togglePause, returnToMenu,
+  paused, togglePause, returnToMenu, tips,
   levelStats,
   leavesEarned = 0,
   celebration, zooRescued, onFinishCelebration,
+  result = null, onNext = null, onVillage,
   shuffles = 0, onShuffle,
-  buckets = 0, bucketMeter = 0, giftBuckets = 0, onBucket, onOpenShop, onBucketAd = null, bucketRows = FLOOD.bucketDrainRows,
+  buckets = 0, rewardMeter = 0, charges = {}, playReward = 0, endlessLeaves = null, giftBuckets = 0, onBucket, onOpenShop, onBucketAd = null, bucketRows = FLOOD.bucketDrainRows,
   revivePrompt = false, canWatchAd = false, onRevive, onReviveBooster, onDeclineRevive,
   featuredType = null, featuredBonus = null, taunt = null,
   rushEvent = null, rushMult = 1, endlessBest = null,
@@ -624,17 +608,23 @@ export default function GameScreen({
   // Fired by Board as each cascade step starts popping. Step 0 (the swap's own
   // match) only earns a callout for a 4+ match; every chained step gets one,
   // escalating NICE! -> LEGENDARY!, plus a flash and (from step 2) a shake.
+  const calm = mode === 'zen'; // Zen keeps everything gentle
   const onCascadeStep = useCallback((step) => {
     const bigMatch = step.runs.some(r => r.length >= 4);
     if (step.cascadeIndex === 0 && !bigMatch) return;
     calloutNonce.current += 1;
     setCallout({ nonce: calloutNonce.current, tier: step.cascadeIndex });
 
+    // The buzz grows with the chain (the first match buzzes in useGame).
+    if (!calm && step.cascadeIndex > 0) {
+      Haptics.impactAsync(step.cascadeIndex >= 2 ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Medium);
+    }
     if (reduceMotion) return;
-    flash.setValue(Math.min(0.15 + step.cascadeIndex * 0.08, 0.4));
+    // One soft flash per step; steps are far enough apart not to strobe.
+    flash.setValue(calm ? 0.15 : Math.min(0.2 + step.cascadeIndex * 0.12, 0.55));
     Animated.timing(flash, { toValue: 0, duration: 350, useNativeDriver: true }).start();
-    if (step.cascadeIndex >= 2) {
-      const mag = Math.min(4 + step.cascadeIndex * 2, 12);
+    if (!calm && step.cascadeIndex >= 1) {
+      const mag = Math.min(4 + step.cascadeIndex * 3, 16);
       Animated.sequence([
         Animated.timing(shakeX, { toValue: mag, duration: 40, useNativeDriver: true }),
         Animated.timing(shakeX, { toValue: -mag, duration: 60, useNativeDriver: true }),
@@ -642,7 +632,24 @@ export default function GameScreen({
         Animated.timing(shakeX, { toValue: 0, duration: 40, useNativeDriver: true }),
       ]).start();
     }
-  }, [reduceMotion]);
+  }, [reduceMotion, calm]);
+
+  // Danger: HURRY! slams in, and the board trembles in short bursts.
+  const inDanger = floodDanger && phase === 'playing' && !paused;
+  const tremble = useRef(new Animated.Value(0)).current;
+  const boardShift = useRef(Animated.add(shakeX, tremble)).current;
+  useEffect(() => {
+    if (!floodDanger || lastChance) return;
+    calloutNonce.current += 1;
+    setCallout({ nonce: calloutNonce.current, tier: 5, word: t('flood.hurry'), color: '#FF453A' });
+  }, [floodDanger]);
+  useEffect(() => {
+    if (!inDanger || reduceMotion) return;
+    const step = (toValue) => Animated.timing(tremble, { toValue, duration: 45, useNativeDriver: true });
+    const loop = Animated.loop(Animated.sequence([step(3), step(-3), step(2), step(-2), step(0), Animated.delay(550)]));
+    loop.start();
+    return () => { loop.stop(); tremble.setValue(0); };
+  }, [inDanger, reduceMotion]);
 
   useEffect(() => {
     Animated.timing(streakGlow, { toValue: streak >= 2 ? 1 : 0, duration: 300, useNativeDriver: true }).start();
@@ -669,7 +676,7 @@ export default function GameScreen({
   // (it's a rectangle, taller than wide) rather than being capped to a square by
   // whichever of width/height is smaller.
   const frameChrome = FRAME_PADDING * 2 + FRAME_BORDER * 2;
-  const boardMaxWidth = Math.max(0, boardArea.width - frameChrome);
+  const boardMaxWidth = Math.max(0, boardArea.width - BOARD_MARGIN - (flood ? METER_MARGIN : BOARD_MARGIN) - frameChrome - (flood ? METER_WIDTH + METER_GAP : 0));
   const boardMaxHeight = Math.max(0, boardArea.height - frameChrome);
 
   useEffect(() => {
@@ -688,8 +695,8 @@ export default function GameScreen({
     if (urgentAndPlaying && !reduceMotion) {
       const loop = Animated.loop(
         Animated.sequence([
-          Animated.timing(vignetteOpacity, { toValue: 0.28, duration: 450, useNativeDriver: true }),
-          Animated.timing(vignetteOpacity, { toValue: 0, duration: 450, useNativeDriver: true }),
+          Animated.timing(vignetteOpacity, { toValue: 1, duration: 450, useNativeDriver: true }),
+          Animated.timing(vignetteOpacity, { toValue: 0.25, duration: 450, useNativeDriver: true }),
         ])
       );
       loopRef.current = loop;
@@ -697,11 +704,27 @@ export default function GameScreen({
     } else {
       // Reduce Motion: hold the vignette at its peak instead of pulsing, so the
       // low-moves/low-time cue still shows without the rhythmic flashing.
-      Animated.timing(vignetteOpacity, { toValue: urgentAndPlaying ? 0.28 : 0, duration: 300, useNativeDriver: true }).start();
+      Animated.timing(vignetteOpacity, { toValue: urgentAndPlaying ? 0.7 : 0, duration: 300, useNativeDriver: true }).start();
     }
   }, [mode, floodDanger, freeTimeLeft <= FREE_MODE_URGENT_THRESHOLD, phase, paused, reduceMotion]);
 
   const isDisabled = phase !== 'playing' || paused;
+  // A first-time tip holds the game, water and clocks included, until it's read.
+  const [tip, setTip] = useState(null);
+  const wantedTip = phase !== 'playing' || !tips ? null
+    : tips.wants('puzzle') ? 'puzzle'
+    : tips.wants('charge') && board?.some(row => row.some(cell => cell?.special)) ? 'charge'
+    : null;
+  useEffect(() => {
+    if (tip || paused || !wantedTip) return;
+    setTip(wantedTip);
+    togglePause();
+  }, [tip, paused, wantedTip]);
+  const closeTip = (close) => {
+    close();
+    setTip(null);
+    togglePause();
+  };
   const isRescue = mode === 'rescue';
   const palette = modePalette(mode, theme);
 
@@ -713,7 +736,15 @@ export default function GameScreen({
         { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right },
       ]}
     >
-      <GameBackdrop variant={MODE_BACKDROPS[mode]} />
+      {mode === 'levels' ? (
+        // The goal card's picture, softened so the board and score read.
+        <View style={StyleSheet.absoluteFill} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
+          <Image source={require('../../assets/village/village_bg_moonshroom.png')} style={styles.backdropArt} resizeMode="cover" />
+          <View style={styles.backdropVeil} />
+        </View>
+      ) : (
+        <GameBackdrop variant={MODE_BACKDROPS[mode]} />
+      )}
       {/* Pause/cleared/failed overlays below cover this content visually but don't
           unmount it - hide it from the accessibility tree too while that's true, so
           VoiceOver/Switch Control can't land on the board or score currently hidden
@@ -758,13 +789,42 @@ export default function GameScreen({
           </Text>
         )}
 
-        <View style={styles.boardContainer} onLayout={onBoardContainerLayout}>
+        {/* What's being earned, above the board: the bottom bar is for buttons. */}
+        <View style={styles.statusRow}>
+            <View
+              style={styles.rewardChip}
+              accessible
+              accessibilityLabel={mode === 'endless' && endlessLeaves != null
+                ? t('play.endless', { percent: Math.round(rewardMeter * 100), have: endlessLeaves, max: VILLAGE.endless.dailyCap })
+                : t('play.meter', { percent: Math.round(rewardMeter * 100), ...VILLAGE.play })}
+            >
+              <View style={styles.rewardTexts}>
+                <Text style={styles.shuffleLabel} maxFontSizeMultiplier={1.2}><Icon name="star" size={15} /> {playReward * VILLAGE.play.xp} XP</Text>
+                {mode === 'endless' && endlessLeaves != null && (
+                  <Text style={styles.shuffleLabel} maxFontSizeMultiplier={1.2}>🍃 {endlessLeaves}/{VILLAGE.endless.dailyCap}</Text>
+                )}
+              </View>
+              <View style={[styles.bucketMeterTrack, styles.rewardTrack]}>
+                <View style={[styles.bucketMeterFill, { width: `${Math.round(rewardMeter * 100)}%` }]} />
+              </View>
+            </View>
+            {featuredType != null && (
+              <FeaturedChip styles={styles} type={featuredType} bonus={featuredBonus} reduceMotion={reduceMotion} />
+            )}
+        </View>
+
+        {config?.types && <ChargeBar types={config.types} charges={charges} level={mode === 'levels' ? level : null} />}
+
+        <View style={[styles.boardContainer, flood && styles.boardWithMeter]} onLayout={onBoardContainerLayout}>
+          {flood && boardArea.height > 0 && (
+            <WaterMeter rows={flood.rows} height={Math.round(boardArea.height * 0.82)} danger={floodDanger} frozen={flood.frozenLeft > 0} shield={flood.shield} slowed={flood.slowLeft > 0} reduceMotion={reduceMotion} />
+          )}
           {boardArea.width > 0 && boardArea.height > 0 && (
             <Animated.View
               style={[
                 styles.boardFrame,
                 palette && { backgroundColor: palette.frame, borderColor: palette.frameBorder },
-                { opacity: boardReveal, transform: [{ translateX: shakeX }] },
+                { opacity: boardReveal, transform: [{ translateX: boardShift }] },
               ]}
             >
               {mode === 'zen' && (
@@ -790,13 +850,14 @@ export default function GameScreen({
                 onCascadeStep={onCascadeStep}
                 highlightType={isRescue ? config.targetType : null}
                 featuredType={featuredType}
+                calm={calm}
               />
               <Animated.View pointerEvents="none" style={[styles.boardFlash, { opacity: flash }]} />
             </Animated.View>
           )}
           {flood?.surgeWarn > 0 && !lastChance && phase === 'playing' && (
             <View pointerEvents="none" style={rushStyles.wave} accessibilityLiveRegion="polite">
-              <Text style={rushStyles.waveTitle} allowFontScaling={false}>🌊 {t('rush.wave')} {Math.ceil(flood.surgeWarn)}</Text>
+              <Text style={rushStyles.waveTitle} allowFontScaling={false}><AbilityIcon kind="wave" size={24} /> {t('rush.wave')} {Math.ceil(flood.surgeWarn)}</Text>
               <Text style={rushStyles.waveHint} allowFontScaling={false}>{t('rush.waveHint')}</Text>
             </View>
           )}
@@ -811,16 +872,13 @@ export default function GameScreen({
               streak={streak}
               word={callout.word}
               color={callout.color}
+              calm={calm}
               reduceMotion={reduceMotion}
             />
           )}
         </View>
 
-        {(mode === 'levels' || mode === 'rescue' || mode === 'endless' || featuredType != null) && (
-          <View style={styles.boosterBar}>
-            {featuredType != null && (
-              <FeaturedChip styles={styles} type={featuredType} bonus={featuredBonus} reduceMotion={reduceMotion} />
-            )}
+        <View style={styles.boosterBar}>
             {flood && !config.mission?.noBucket && (
               <TouchableOpacity
                 style={[styles.bucketBtn, buckets + giftBuckets <= 0 && !onBucketAd && styles.shuffleBtnEmpty, floodDanger && buckets + giftBuckets > 0 && styles.bucketBtnUrgent]}
@@ -829,7 +887,7 @@ export default function GameScreen({
                 activeOpacity={0.8}
                 accessibilityRole="button"
                 accessibilityLabel={buckets + giftBuckets <= 0 && onBucketAd ? t('over.continueA11y', { n: FLOOD.reviveDrainRows }) : t('bucket.a11y', { n: buckets + giftBuckets, rows: bucketRows.toLocaleString() })}
-                accessibilityHint={t('bucket.hint', { rows: bucketRows.toLocaleString(), tiles: FLOOD.bucketTiles })}
+                accessibilityHint={t('bucket.hint', { rows: bucketRows.toLocaleString() })}
                 accessibilityState={{ disabled: (buckets + giftBuckets <= 0 && !onOpenShop && !onBucketAd) || phase !== 'playing' || paused }}
               >
                 <Image source={BOOSTER_ART.moves} style={styles.boosterArt} />
@@ -837,12 +895,9 @@ export default function GameScreen({
                   <Text style={[styles.shuffleLabel, rushMult > 1 && rushStyles.rushLabel]} maxFontSizeMultiplier={1.2}>
                     {rushMult > 1 ? t('rush.chip', { n: rushMult }) : t('bucket.label')}
                   </Text>
-                  <View style={styles.bucketMeterTrack}>
-                    <View style={[styles.bucketMeterFill, { width: `${Math.round(bucketMeter * 100)}%` }]} />
-                  </View>
                 </View>
                 <View style={[styles.shuffleCount, buckets + giftBuckets <= 0 && styles.shuffleCountEmpty]}>
-                  <Text style={styles.shuffleCountText} maxFontSizeMultiplier={1.2}>{buckets + giftBuckets <= 0 && onBucketAd ? '📺' : buckets + giftBuckets}</Text>
+                  <Text style={styles.shuffleCountText} maxFontSizeMultiplier={1.2}>{buckets + giftBuckets <= 0 && onBucketAd ? <Icon name="ad" size={18} /> : buckets + giftBuckets}</Text>
                 </View>
               </TouchableOpacity>
             )}
@@ -860,12 +915,11 @@ export default function GameScreen({
               <Image source={BOOSTER_ART.shuffle} style={styles.boosterArt} />
               <Text style={styles.shuffleLabel} maxFontSizeMultiplier={1.2}>{t('booster.shuffleBtn')}</Text>
               <View style={[styles.shuffleCount, shuffles <= 0 && styles.shuffleCountEmpty]}>
-                <Text style={styles.shuffleCountText} maxFontSizeMultiplier={1.2}>{shuffles > 0 ? shuffles : '🎁'}</Text>
+                <Text style={styles.shuffleCountText} maxFontSizeMultiplier={1.2}>{shuffles > 0 ? shuffles : <Icon name="gift" size={18} />}</Text>
               </View>
             </TouchableOpacity>
             )}
           </View>
-        )}
       </View>
 
       <Animated.View
@@ -873,7 +927,8 @@ export default function GameScreen({
         pointerEvents="none"
       />
 
-      {paused && <PauseOverlay styles={styles} onResume={togglePause} onMenu={returnToMenu} />}
+      {paused && !tip && <PauseOverlay styles={styles} onResume={togglePause} onMenu={returnToMenu} />}
+      {tip && <TipCard id={tip} onDone={() => closeTip(() => tips.done(tip))} onSkipAll={() => closeTip(tips.skipAll)} />}
 
       {phase === 'intro' && !paused && (
         <IntroOverlay
@@ -908,11 +963,54 @@ export default function GameScreen({
                 accessibilityLabel={t('end.levelCompleteA11y')}
               >{t('end.levelComplete')}</Text>
             )}
-            <Stars styles={styles} count={levelStats.stars} reduceMotion={reduceMotion} />
             <LeafReward amount={leavesEarned} />
+            <PlayReward fills={playReward} />
           </View>
         </View>
       )}
+      {/* What the win moved, and where to go. */}
+      {phase === 'result' && !paused && (
+        <View style={styles.overlay}>
+          <View style={styles.modalCard} accessibilityViewIsModal>
+            <Text style={[styles.overlayText, styles.clearText]} accessibilityRole="header">
+              {t(config.mission ? 'result.mission' : 'end.levelComplete')}
+            </Text>
+            <LeafReward amount={leavesEarned} />
+            <PlayReward fills={playReward} />
+            {result && (
+              <>
+                <Text style={styles.introStatLabel}>
+                  {t('village.account.title', { n: result.level })}{result.xp > 0 ? ` · +${result.xp} XP` : ''}
+                </Text>
+                <View style={styles.xpTrack} accessible accessibilityLabel={result.top ? t('village.account.max') : t('village.account.xp', { n: result.have, max: result.need })}>
+                  <View style={[styles.xpBar, { width: `${result.top ? 100 : Math.min(100, (result.have / result.need) * 100)}%` }]} />
+                </View>
+                {result.animal != null && (
+                  <View style={styles.resultRow}>
+                    <Image source={iconForType(result.animal)} style={styles.resultAnimal} />
+                    <Text style={styles.introStatLabel}>{t('result.joined', { name: t('animal.name', { type: result.animal }) })}</Text>
+                  </View>
+                )}
+                {result.ready.length > 0 && (
+                  <View style={styles.resultReady}>
+                    <Text style={styles.introStatLabel}>{t('result.ready')}</Text>
+                    {result.ready.map(goal => <Text key={goal.id} style={styles.introStatLabel}><Icon name="done" size={15} /> {goalText(goal)}</Text>)}
+                  </View>
+                )}
+              </>
+            )}
+            {onNext && !config.mission && (
+              <TouchableOpacity style={styles.resumeBtn} onPress={onNext} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={t('result.next')}>
+                <Text style={styles.resumeText}>{t('result.next')}</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={styles.resultVillage} onPress={onVillage} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={t('result.village')}>
+              <Text style={styles.introStatLabel}><Icon name="residents" size={16} /> {t('result.village')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
       {phase === 'celebrate' && celebration !== null && !paused && (
         <RescueCelebration type={celebration} rescued={zooRescued} onDone={onFinishCelebration} />
       )}
@@ -935,7 +1033,7 @@ export default function GameScreen({
                     accessibilityRole="button"
                     accessibilityLabel={t('over.continueA11y', { n: FLOOD.reviveDrainRows })}
                   >
-                    <Text style={styles.reviveAdText}>📺 {t('over.continue')}</Text>
+                    <Text style={styles.reviveAdText}><Icon name="ad" size={20} /> {t('over.continue')}</Text>
                     <Text style={styles.reviveAdSub}>{t('over.continueSub', { n: FLOOD.reviveDrainRows })}</Text>
                   </TouchableOpacity>
                 )}
@@ -947,7 +1045,7 @@ export default function GameScreen({
                     accessibilityRole="button"
                     accessibilityLabel={t('over.useMovesA11y', { n: FLOOD.reviveDrainRows, count: giftBuckets })}
                   >
-                    <Text style={styles.reviveBucketText}>🪣 {t('over.useMoves', { n: FLOOD.reviveDrainRows })}</Text>
+                    <Text style={styles.reviveBucketText}><Image source={BOOSTER_ART.moves} style={{ width: 22, height: 22 }} /> {t('over.useMoves', { n: FLOOD.reviveDrainRows })}</Text>
                   </TouchableOpacity>
                 )}
                 <TouchableOpacity onPress={onDeclineRevive} accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 16, right: 16 }}>
@@ -965,6 +1063,9 @@ export default function GameScreen({
 function createStyles(theme) {
   return StyleSheet.create({
     // Booster bar under the board (Levels / Rescue).
+    // Above the board; the +N from today's star floats over what's higher.
+    statusRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingBottom: 2, zIndex: 2 },
+    rewardTexts: { flexDirection: 'row', gap: 8 },
     boosterBar: {
       flexDirection: 'row',
       justifyContent: 'center',
@@ -986,16 +1087,11 @@ function createStyles(theme) {
       position: 'absolute',
       top: '38%',
       alignSelf: 'center',
-      fontSize: 110,
       zIndex: 19,
-      textShadowColor: 'rgba(0, 0, 0, 0.45)',
-      textShadowOffset: { width: 0, height: 4 },
-      textShadowRadius: 8,
     },
     tauntThumbSmall: {
       position: 'absolute',
       top: '30%',
-      fontSize: 52,
       zIndex: 19,
     },
     tauntPortrait: {
@@ -1059,7 +1155,7 @@ function createStyles(theme) {
       paddingRight: 8,
       paddingVertical: 3,
       borderRadius: 14,
-      backgroundColor: 'rgba(255, 214, 10, 0.16)',
+      backgroundColor: '#6B3E26',
       borderWidth: 1.5,
       borderColor: '#FFD60A',
     },
@@ -1101,9 +1197,9 @@ function createStyles(theme) {
       paddingRight: 5,
       paddingVertical: 3,
       borderRadius: 15,
-      backgroundColor: '#1F7A4D',
+      backgroundColor: '#4F7A2E',
       borderBottomWidth: 3,
-      borderBottomColor: '#145233',
+      borderBottomColor: '#35551E',
     },
     bucketBtn: {
       flexDirection: 'row',
@@ -1113,14 +1209,16 @@ function createStyles(theme) {
       paddingRight: 5,
       paddingVertical: 3,
       borderRadius: 15,
-      backgroundColor: '#1B6FB8',
+      backgroundColor: '#1F7F78',
       borderBottomWidth: 3,
-      borderBottomColor: '#124B7D',
+      borderBottomColor: '#145752',
     },
     bucketBtnUrgent: {
-      backgroundColor: '#D63A2F',
+      backgroundColor: '#C4402C',
       borderBottomColor: '#8E221B',
     },
+    rewardChip: { minWidth: 76, alignItems: 'center', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 15, backgroundColor: '#6B3E26', borderBottomWidth: 3, borderBottomColor: '#4A2A19' },
+    rewardTrack: { alignSelf: 'stretch' },
     bucketMeterTrack: {
       height: 4,
       borderRadius: 2,
@@ -1142,15 +1240,15 @@ function createStyles(theme) {
       fontFamily: DISPLAY_FONT,
       fontSize: 20,
       lineHeight: lineHeightFor(20),
-      color: '#FFFFFF',
+      color: '#3C2D28',
       textAlign: 'center',
       letterSpacing: 2,
     },
     reviveAdBtn: {
-      backgroundColor: '#1C1C2E',
+      backgroundColor: '#F4A93C',
       borderRadius: 16,
       borderWidth: 2,
-      borderColor: '#FF9F0A',
+      borderColor: '#6B3E26',
       paddingVertical: 12,
       paddingHorizontal: 20,
       alignItems: 'center',
@@ -1160,21 +1258,21 @@ function createStyles(theme) {
       fontFamily: DISPLAY_FONT,
       fontSize: 20,
       lineHeight: lineHeightFor(20),
-      color: '#FF9F0A',
+      color: '#3C2D28',
       letterSpacing: 4,
     },
     reviveAdSub: {
       fontFamily: DISPLAY_FONT,
       fontSize: 13,
       lineHeight: lineHeightFor(13),
-      color: '#FFD9A0',
+      color: '#3C2D28',
       letterSpacing: 1,
     },
     reviveBucketBtn: {
-      backgroundColor: '#143A2B',
+      backgroundColor: '#1F7F78',
       borderRadius: 16,
       borderWidth: 2,
-      borderColor: '#30D158',
+      borderColor: '#145752',
       paddingVertical: 10,
       alignItems: 'center',
     },
@@ -1182,14 +1280,14 @@ function createStyles(theme) {
       fontFamily: DISPLAY_FONT,
       fontSize: 18,
       lineHeight: lineHeightFor(18),
-      color: '#30D158',
+      color: '#FFFFFF',
       letterSpacing: 3,
     },
     reviveNo: {
       fontFamily: DISPLAY_FONT,
       fontSize: 15,
       lineHeight: lineHeightFor(15),
-      color: 'rgba(255, 255, 255, 0.6)',
+      color: '#6B564C',
       textAlign: 'center',
       letterSpacing: 2,
     },
@@ -1234,9 +1332,11 @@ function createStyles(theme) {
   },
   boardContainer: {
     flex: 1,
+    paddingHorizontal: BOARD_MARGIN,
     justifyContent: 'center',
     alignItems: 'center',
   },
+  boardWithMeter: { flexDirection: 'row', gap: METER_GAP, paddingLeft: METER_MARGIN },
   boardFrame: {
     alignSelf: 'center',
     backgroundColor: theme.cardAlt,
@@ -1285,7 +1385,7 @@ function createStyles(theme) {
     fontFamily: DISPLAY_FONT,
     fontSize: 26,
     lineHeight: lineHeightFor(26),
-    color: '#FFFFFF',
+    color: '#3C2D28',
     letterSpacing: 2,
     textAlign: 'center',
   },
@@ -1316,14 +1416,11 @@ function createStyles(theme) {
   },
   briefingChip: {
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    backgroundColor: '#F7E6CC',
     borderRadius: 14,
     paddingVertical: 8,
     paddingHorizontal: 16,
     minWidth: 104,
-  },
-  briefingHeroEmoji: {
-    fontSize: 60,
   },
   briefingChipValue: {
     fontFamily: DISPLAY_FONT,
@@ -1378,7 +1475,7 @@ function createStyles(theme) {
   boardFlash: {
     ...StyleSheet.absoluteFillObject,
     borderRadius: 20,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFF3B0',
   },
   calloutWrap: {
     position: 'absolute',
@@ -1388,6 +1485,9 @@ function createStyles(theme) {
     zIndex: 30,
   },
   calloutText: {
+    alignSelf: 'stretch',
+    textAlign: 'center',
+    paddingHorizontal: 12,
     fontFamily: DISPLAY_FONT,
     letterSpacing: 3,
     textShadowOffset: { width: 0, height: 0 },
@@ -1406,7 +1506,9 @@ function createStyles(theme) {
   vignette: {
     position: 'absolute',
     top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: '#FF2D55',
+    borderWidth: 16,
+    borderColor: 'rgba(255, 45, 85, 0.75)',
+    backgroundColor: 'rgba(255, 45, 85, 0.08)',
     zIndex: 5,
   },
   overlay: {
@@ -1414,7 +1516,7 @@ function createStyles(theme) {
     top: 0, left: 0, right: 0, bottom: 0,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    backgroundColor: 'rgba(40, 28, 22, 0.6)',
     zIndex: 10,
   },
   modalCard: {
@@ -1424,7 +1526,8 @@ function createStyles(theme) {
     maxWidth: '85%',
     backgroundColor: theme.card,
     borderRadius: 24,
-    borderWidth: 1,
+    borderWidth: 3,
+    borderBottomWidth: 7,
     borderColor: theme.border,
     paddingVertical: 32,
     paddingHorizontal: 28,
@@ -1454,6 +1557,14 @@ function createStyles(theme) {
     alignItems: 'center',
     gap: 2,
   },
+  xpTrack: { alignSelf: 'stretch', height: 10, borderRadius: 5, overflow: 'hidden', backgroundColor: '#E6CFA8' },
+  xpBar: { height: '100%', backgroundColor: '#4F7A2E' },
+  resultRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  resultAnimal: { width: 40, height: 40 },
+  resultReady: { alignItems: 'center', gap: 2 },
+  resultVillage: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 20 },
+  backdropArt: { width: '100%', height: '100%' },
+  backdropVeil: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(255, 248, 236, 0.28)' },
   introStatLabel: {
     fontFamily: DISPLAY_FONT,
     fontSize: 13,
@@ -1472,16 +1583,16 @@ function createStyles(theme) {
     fontFamily: DISPLAY_FONT,
     fontSize: 48,
     lineHeight: lineHeightFor(48),
-    color: '#FFFFFF',
+    color: '#000000',
     letterSpacing: 8,
     marginBottom: 8,
   },
   resumeBtn: {
-    backgroundColor: '#BF5AF2',
+    backgroundColor: '#C4402C',
     paddingHorizontal: 48,
     paddingVertical: 16,
     borderRadius: 14,
-    shadowColor: '#FF2D55',
+    shadowColor: '#6B3E26',
     shadowOpacity: 0.6,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 0 },
@@ -1502,15 +1613,15 @@ function createStyles(theme) {
     minWidth: 240,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#2A2A3E',
+    borderColor: '#6B3E26',
     borderRadius: 14,
-    backgroundColor: '#554e4e'
+    backgroundColor: '#FFF8EC',
   },
   menuText: {
     fontFamily: DISPLAY_FONT,
     fontSize: 15,
     lineHeight: lineHeightFor(15),
-    color: '#f3f3fa',
+    color: '#3C2D28',
     letterSpacing: 2,
 
   },
@@ -1521,12 +1632,12 @@ function createStyles(theme) {
     letterSpacing: 4,
   },
   clearText: {
-    color: '#30D158',
+    color: '#3F6B22',
     fontSize: 28,
     textAlign: 'center',
   },
   failText: {
-    color: '#FF2D55',
+    color: '#A52A22',
   },
   starsRow: {
     flexDirection: 'row',
@@ -1534,10 +1645,10 @@ function createStyles(theme) {
   },
   star: {
     fontSize: 40,
-    color: '#FFD60A',
+    color: '#E0A100',
   },
   starEmpty: {
-    color: 'rgba(255, 255, 255, 0.3)',
+    color: 'rgba(107, 62, 38, 0.25)',
   },
   statsText: {
     fontSize: 16,
@@ -1548,7 +1659,7 @@ function createStyles(theme) {
 }
 
 const rushStyles = StyleSheet.create({
-  endlessBar: { flexDirection: 'row', justifyContent: 'space-between', alignSelf: 'stretch', marginHorizontal: 16, paddingHorizontal: 14, paddingVertical: 5, borderRadius: 12, backgroundColor: 'rgba(30, 110, 220, 0.85)' },
+  endlessBar: { flexDirection: 'row', justifyContent: 'space-between', alignSelf: 'stretch', marginHorizontal: 16, paddingHorizontal: 14, paddingVertical: 5, borderRadius: 12, backgroundColor: 'rgba(107, 62, 38, 0.95)' },
   endlessText: { fontSize: 17, fontWeight: '800', color: '#FFFFFF', letterSpacing: 1 },
   wave: { position: 'absolute', top: 8, alignSelf: 'center', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 8, borderRadius: 16, backgroundColor: 'rgba(10, 70, 170, 0.92)', borderWidth: 2, borderColor: '#FFFFFF', zIndex: 20 },
   waveTitle: { fontSize: 19, fontWeight: '900', color: '#FFFFFF', letterSpacing: 1 },

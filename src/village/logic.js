@@ -1,9 +1,13 @@
 // Village rules as plain functions: no React, no storage, so they run under
 // Node (see scripts/test-village.js).
-import { VILLAGE } from './config.js';
+import { cleanCarpentry, cleanMarket, cleanSchool, lifeguardSlow, setStudent, tendWorkshops } from './workshops.js';
+import { cleanBrews } from './brewing.js';
+import { cleanVoyages } from './voyages.js';
+import { cheerBonus } from './work.js';
+import { PERKS, VILLAGE } from './config.js';
 import { accountLevel, cleanAccount } from './account.js';
 import { cleanBaking } from './baking.js';
-import { RESEARCH_COSTS, RESEARCH_MAX, TRACKS } from '../research.js';
+import { RESEARCH_COSTS, RESEARCH_SPHERES, RESEARCH_MAX, TRACKS } from '../research.js';
 
 // 2 added villager wishes, 3 replaced them with residents, 4 added City Hall
 // levels, 5 Library research, 6 paths, 7 baking,
@@ -40,13 +44,19 @@ export function newVillage(completedLevels = 0) {
     pending: 0, // coins earned while away, waiting to be collected
     boostUntil: null, // time (ms) the ad's income boost ends
     floodlings: Object.fromEntries(VILLAGE.floodlings.map(f => [f, null])), // shop id or null
-    shops: Object.fromEntries(VILLAGE.shops.map(s => [s.id, { level: 0 }])),
+    shops: Object.fromEntries(VILLAGE.shops.filter(s => !s.type && !s.workshop).map(s => [s.id, { level: 0 }])),
     residents: cleanResidents(),
     layout: {}, // where the player has put things: id -> grid cell
     decor: cleanDecor(),
     paths: [], // laid squares, "i,j" (see paths.js)
     baking: cleanBaking(),
+    spheres: 0, // magic spheres from the Tea House (see brewing.js)
+    brews: [],
+    planks: 0, // from the Boat Dock's voyages (see voyages.js)
+    voyages: {}, // dock id -> the boat that's out
     account: cleanAccount(),
+    special: false, // the special friend is unlocked
+    roadLevel: 1, // see VILLAGE.roads
   };
 }
 
@@ -93,13 +103,14 @@ export function nextResearch(village, id, rescued) {
   const lock = track.animal != null && !(rescued > track.animal) ? 'animal'
     : level > VILLAGE.libraryLevels[libraryLevel(village) - 1].researchMax ? 'library'
     : null;
-  return { level, cost, lock, affordable: !lock && village.leaves >= cost };
+  const spheres = RESEARCH_SPHERES[level - 1];
+  return { level, cost, spheres, lock, affordable: !lock && village.leaves >= cost && count(village.spheres) >= spheres };
 }
 
 export function buyResearch(village, id, rescued) {
   const next = nextResearch(village, id, rescued);
   if (!next?.affordable) return village;
-  return { ...village, leaves: village.leaves - next.cost, research: { ...village.research, [id]: next.level } };
+  return { ...village, leaves: village.leaves - next.cost, spheres: village.spheres - next.spheres, research: { ...village.research, [id]: next.level } };
 }
 
 export function nextLibrary(village) {
@@ -124,7 +135,11 @@ function cleanResidents(saved) {
   const arrived = Math.min(VILLAGE.residents.length, Math.floor(count(saved?.arrived)));
   const here = VILLAGE.residents.slice(0, arrived).map(r => r.id);
   const housed = here.filter(id => Array.isArray(saved?.housed) && saved.housed.includes(id));
-  return { ...saved, arrived, housed, jobs: { ...saved?.jobs } };
+  const levels = Object.fromEntries(housed
+    .map(id => [id, Math.min(VILLAGE.houseUpgrades.planks.length + 1, Math.floor(count(saved?.levels?.[id])))])
+    .filter(([, level]) => level > 1));
+  const { levels: _, ...rest } = saved ?? {};
+  return { ...rest, arrived, housed, jobs: { ...saved?.jobs }, ...(Object.keys(levels).length && { levels }) };
 }
 
 // Saves from before residents had villager wishes. A granted one is kept as a
@@ -156,6 +171,8 @@ function cleanDecor(saved) {
 export function cleanVillage(saved) {
   const shops = { ...saved.shops };
   for (const shop of VILLAGE.shops) {
+    // A copy or job building has an entry only once it's built.
+    if ((shop.type || shop.workshop) && !shops[shop.id]) continue;
     const level = Math.floor(count(shops[shop.id]?.level));
     shops[shop.id] = { ...shops[shop.id], level: Math.min(shop.levels.length, level) };
   }
@@ -179,6 +196,9 @@ export function cleanVillage(saved) {
     cityLevel: cityLevel(saved),
     libraryLevel: libraryLevel(saved),
     research: cleanResearch(saved.research),
+    ...(saved.carpentry && { carpentry: cleanCarpentry(saved.carpentry) }),
+    ...(saved.market && { market: cleanMarket(saved.market) }),
+    ...(saved.school && { school: cleanSchool(saved.school) }),
     leaves: Math.floor(count(saved.leaves)),
     coins: count(saved.coins),
     paidUntil: count(saved.paidUntil) || null,
@@ -188,7 +208,13 @@ export function cleanVillage(saved) {
     shops,
     decor: cleanDecor(saved.decor),
     baking: cleanBaking(saved.baking),
+    spheres: Math.floor(count(saved.spheres)),
+    brews: cleanBrews(saved.brews),
+    planks: Math.floor(count(saved.planks)),
+    voyages: cleanVoyages(saved.voyages),
     account: cleanAccount(saved.account),
+    special: saved.special === true,
+    roadLevel: roadLevel(saved),
     paths: [...new Set(Array.isArray(saved.paths) ? saved.paths.filter(k => typeof k === 'string' && /^-?\d+,-?\d+$/.test(k)) : [])],
     // Spots are checked when they're drawn (see grid.js).
     layout: saved.layout && typeof saved.layout === 'object' ? { ...saved.layout } : {},
@@ -198,12 +224,27 @@ export function cleanVillage(saved) {
 
 // Placeholder art for a shop: null while it's still an empty plot, then the
 // level 1, 3 or 5 picture.
-export function shopArtName(shopId, level) {
-  if (level < 1) return null;
-  return `${shopId}_${level >= 5 ? 5 : level >= 3 ? 3 : 1}`;
+// 'teahouse2' is a 'teahouse'.
+export const shopType = (id) => id.replace(/\d+$/, '');
+const shopConfig = (id) => VILLAGE.shops.find(s => s.id === id);
+export const isWorkshop = (id) => !!shopConfig(id)?.workshop;
+export const shopsOwned = (village, type) => VILLAGE.shops.filter(s => shopType(s.id) === type && village?.shops?.[s.id]?.level > 0).length;
+export function shopPerks(village) {
+  const tea = shopsOwned(village, 'teahouse');
+  const docks = shopsOwned(village, 'dock');
+  return {
+    water: 1 - tea * PERKS.teaSlow - lifeguardSlow(village),
+    bucketRows: docks * PERKS.dockRows,
+    startBuckets: docks >= PERKS.docksForBucket ? 1 : 0,
+  };
 }
 
-const shopConfig = (id) => VILLAGE.shops.find(s => s.id === id);
+export function shopArtName(shopId, level) {
+  if (level < 1) return null;
+  if (isWorkshop(shopId)) return shopId; // one picture for every level
+  return `${shopType(shopId)}_${level >= 5 ? 5 : level >= 3 ? 3 : 1}`;
+}
+
 
 // `workers` is how many work there.
 export function shopIncome(shopId, level, workers = 0) {
@@ -231,8 +272,12 @@ export function workersAt(village, shopId) {
   return workerIds(village).filter(id => jobOf(village, id) === shopId);
 }
 
+// What one shop earns a minute, cheerful workers included.
+export const shopRate = (village, shopId) =>
+  shopIncome(shopId, village.shops[shopId]?.level ?? 0, workersAt(village, shopId).length) * (1 + cheerBonus(village, shopId));
+
 export function incomePerMinute(village) {
-  return VILLAGE.shops.reduce((sum, s) => sum + shopIncome(s.id, village.shops[s.id].level, workersAt(village, s.id).length), 0);
+  return VILLAGE.shops.reduce((sum, s) => sum + shopRate(village, s.id), 0);
 }
 
 // Pays the income earned since the last payment, at the current rate, for at
@@ -245,7 +290,8 @@ export function accrue(village, now) {
   const boostUntil = village.boostUntil && Math.min(village.boostUntil, now + boostMs());
   const boosted = boostUntil ? Math.max(0, Math.min(since + ms, boostUntil) - since) : 0;
   const paidMinutes = (ms + boosted * (VILLAGE.incomeBoost.multiplier - 1)) / 60000;
-  return { ...village, coins: village.coins + incomePerMinute(village) * paidMinutes, paidUntil: now, boostUntil };
+  // The workshops' timers are brought up to date the same way.
+  return tendWorkshops({ ...village, coins: village.coins + incomePerMinute(village) * paidMinutes, paidUntil: now, boostUntil }, now);
 }
 
 const boostMs = () => VILLAGE.incomeBoost.minutes * 60000;
@@ -264,22 +310,25 @@ export function startBoost(village, now) {
 // next upgrade (paid in coins), or null when it's at the top level.
 export function nextPurchase(village, shopId) {
   const shop = shopConfig(shopId);
-  const level = village.shops[shopId].level;
+  const level = village.shops[shopId]?.level ?? 0;
   if (level >= shop.levels.length) return null;
   const next = level + 1;
   const unlock = level === 0;
   const currency = unlock ? 'leaves' : 'coins';
   const cost = unlock ? shop.unlockLeaves : shop.levels[next - 1].upgradeCost;
   const needs = shop.levels[next - 1].account ?? 1;
-  const locked = accountLevel(village) < needs;
+  // A copy waits for the one before it.
+  const first = unlock && shop.after && !(village.shops[shop.after]?.level > 0) ? shop.after : null;
+  const locked = accountLevel(village) < needs || !!first;
   return {
+    first,
     level: next,
     needs,
     locked,
     unlock,
     currency,
     cost,
-    reward: VILLAGE.upgradeRewards[next] ?? null,
+    reward: shop.workshop ? null : VILLAGE.upgradeRewards[next] ?? null,
     affordable: !locked && village[currency] >= cost,
   };
 }
@@ -317,6 +366,30 @@ const withJob = (village, id, shopId) => (VILLAGE.floodlings.includes(id)
 
 // Gives a worker a job, moving them from wherever they were; a null shop sends
 // them home. A shop with one job swaps its worker; a full bigger one refuses.
+// 0 without a house; a bought house is level 1.
+export const houseLevel = (village, id) => (village?.residents.housed.includes(id)
+  ? Math.max(1, Math.floor(count(village.residents.levels?.[id]))) : 0);
+
+export function nextHouse(village, id) {
+  const level = houseLevel(village, id);
+  const planks = VILLAGE.houseUpgrades.planks[level - 1];
+  if (!level || !planks) return null;
+  const coins = Math.round(residentConfig(id).house * VILLAGE.houseUpgrades.coinShare[level - 1]);
+  return { level: level + 1, planks, coins, affordable: count(village.planks) >= planks && village.coins >= coins };
+}
+
+export function upgradeHouse(village, id, now) {
+  const paid = accrue(village, now);
+  const next = nextHouse(paid, id);
+  if (!next?.affordable) return village;
+  return {
+    ...paid,
+    coins: paid.coins - next.coins,
+    planks: paid.planks - next.planks,
+    residents: { ...paid.residents, levels: { ...paid.residents.levels, [id]: next.level } },
+  };
+}
+
 export function setJob(village, id, shopId, now) {
   if (!workerIds(village).includes(id) || jobOf(village, id) === shopId) return village;
   const slots = shopId == null ? 0 : jobSlots(village.shops[shopId]?.level ?? 0);
@@ -325,21 +398,17 @@ export function setJob(village, id, shopId, now) {
   if (shopId != null && there.length >= slots && slots > 1) return village;
   let next = accrue(village, now);
   if (shopId != null && there.length >= slots) next = withJob(next, there[0], null);
-  return withJob(next, id, shopId);
+  // A villager can't work and study: taking a job ends their lessons.
+  if (shopId != null && id === `resident_${(next.school?.student ?? -1) + 1}`) next = setStudent(next, null, now);
+  return tendWorkshops(withJob(next, id, shopId), now);
 }
 
-// The next resident who could come home, or null when the town has no more room
-// for now.
-export function nextResident(village) {
-  const { arrived } = village.residents;
-  return arrived < limits(village).residents ? VILLAGE.residents[arrived] : null;
-}
-
-// An animal has to be in the zoo (`rescued` counts it) before it can move in.
-export function inviteResident(village, rescued = Infinity) {
-  const next = nextResident(village);
-  if (!next || village.residents.arrived >= rescued || village.leaves < next.leaves) return village;
-  return { ...village, leaves: village.leaves - next.leaves, residents: { ...village.residents, arrived: village.residents.arrived + 1 } };
+// Every unlocked animal moves in by itself: the first ones, as many as City
+// Hall has houses for, can have a house built (`rescued` counts the unlocked
+// animals). Nobody already here ever leaves.
+export function welcomeHome(village, rescued) {
+  const arrived = Math.min(rescued ?? 0, limits(village).residents);
+  return arrived > village.residents.arrived ? { ...village, residents: { ...village.residents, arrived } } : village;
 }
 
 // Called when the app is opened or returns to the front. Income from a longer
@@ -352,8 +421,89 @@ export function comeBack(village, now) {
   return { ...paid, coins: village.coins, pending: village.pending + (paid.coins - village.coins) };
 }
 
+// Leaves bought with real money. Each order is added once, however many times
+// it's reported; the last few are remembered in the save.
+export function creditLeaves(village, order, n) {
+  const orders = village.leafOrders ?? [];
+  if (orders.includes(order) || !(n > 0)) return village;
+  return { ...village, leaves: village.leaves + n, leafOrders: [...orders, order].slice(-30) };
+}
+
 // `multiplier` is 2 when the player has earned the double-earnings ad reward.
 export function collectPending(village, multiplier = 1) {
   if (!(village.pending > 0)) return village;
   return { ...village, coins: village.coins + village.pending * multiplier, pending: 0 };
+}
+
+// The special friend. `reached` is the Levels mode level the player is up to.
+export function specialFriend(village) {
+  const { level, leaves } = VILLAGE.special;
+  const reached = (village.account.cleared?.levels ?? 0) + 1;
+  const locked = reached < level;
+  return { ...VILLAGE.special, owned: village.special, locked, affordable: !village.special && !locked && village.leaves >= leaves };
+}
+
+export function unlockSpecial(village) {
+  const friend = specialFriend(village);
+  if (!friend.affordable) return village;
+  return { ...village, leaves: village.leaves - friend.leaves, special: true };
+}
+
+// The reward for `fills` full meters in a game.
+// Leaves Endless Flood has paid on `day` (see dayNumber).
+export function endlessPaid(village, day) {
+  return village?.endlessPay?.day === day ? count(village.endlessPay.leaves) : 0;
+}
+
+export function endlessRate(seconds) {
+  return VILLAGE.endless.leaves.filter(([from]) => seconds >= from).pop()[1];
+}
+
+// `endless` is { seconds, day } for an Endless Flood fill, else null.
+export function payPlay(village, fills = 1, endless = null) {
+  const n = count(fills);
+  if (!n) return village;
+  const { xp, coins } = VILLAGE.play;
+  let { leaves } = VILLAGE.play;
+  let endlessPay = village.endlessPay;
+  if (endless) {
+    const paid = endlessPaid(village, endless.day);
+    const due = Math.min(n * endlessRate(endless.seconds), Math.max(0, VILLAGE.endless.dailyCap - paid));
+    endlessPay = { day: endless.day, leaves: paid + due };
+    leaves = due / n;
+  }
+  return {
+    ...village,
+    ...(endlessPay && { endlessPay }),
+    coins: village.coins + n * coins,
+    leaves: village.leaves + n * leaves,
+    account: { ...village.account, xp: village.account.xp + n * xp },
+  };
+}
+
+// Pays for one item from the item shop. The same village if it can't be paid.
+export function buyItem(village, id) {
+  const item = VILLAGE.items.find(i => i.id === id);
+  if (!item || village[item.currency] < item.cost) return village;
+  return { ...village, [item.currency]: village[item.currency] - item.cost };
+}
+
+export function roadLevel(village) {
+  return Math.min(VILLAGE.roads.length, Math.max(1, Math.floor(count(village?.roadLevel))));
+}
+
+// The next road upgrade, or null when the roads are the best there is.
+export function nextRoad(village) {
+  const level = roadLevel(village) + 1;
+  const road = VILLAGE.roads[level - 1];
+  if (!road) return null;
+  const locked = accountLevel(village) < road.account;
+  return { level, cost: road.cost, account: road.account, locked, affordable: !locked && village.coins >= road.cost };
+}
+
+export function buyRoad(village, now) {
+  const paid = accrue(village, now);
+  const next = nextRoad(paid);
+  if (!next?.affordable) return paid;
+  return { ...paid, coins: paid.coins - next.cost, roadLevel: next.level };
 }

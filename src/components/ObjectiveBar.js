@@ -5,10 +5,11 @@ import { useTheme } from '../hooks/useTheme';
 import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 
-const NORMAL_HEIGHT = 5;
-const URGENT_HEIGHT = 12;
+const NORMAL_HEIGHT = 12;
+const URGENT_HEIGHT = 18;
 const CALM_OPACITY = 0.55;
-const TRACK_WIDTH = Dimensions.get('window').width - 32;
+// The window less the card's margins, padding and border.
+const TRACK_WIDTH = Dimensions.get('window').width - 48;
 
 export default function ObjectiveBar({ levelScore, targetScore, urgent = false }) {
   const theme = useTheme();
@@ -78,9 +79,14 @@ export default function ObjectiveBar({ levelScore, targetScore, urgent = false }
       {/* The bar's accessibilityLabel below already carries these numbers to
           screen readers - this Text is the same info made visible for sighted
           players, who otherwise only had the fill's proportion to go on. */}
-      <Text accessible={false} style={styles.progressText} maxFontSizeMultiplier={1.5}>
-        {levelScore.toLocaleString()} / {targetScore.toLocaleString()}
-      </Text>
+      <View style={styles.numbers}>
+        <Text accessible={false} style={styles.toGo} maxFontSizeMultiplier={1.2}>
+          {t('objective.toGo', { n: Math.max(0, targetScore - levelScore).toLocaleString() })}
+        </Text>
+        <Text accessible={false} style={styles.progressText} maxFontSizeMultiplier={1.5}>
+          {levelScore.toLocaleString()} / {targetScore.toLocaleString()}
+        </Text>
+      </View>
       <Animated.View
         style={[styles.track, { height, opacity }]}
         accessible={true}
@@ -96,20 +102,36 @@ export default function ObjectiveBar({ levelScore, targetScore, urgent = false }
 
 function createStyles(theme) {
   return StyleSheet.create({
+    // A solid card, so the numbers read over the busy artwork.
     container: {
-      marginHorizontal: 16,
+      marginHorizontal: 12,
       marginTop: 4,
+      paddingHorizontal: 10,
+      borderRadius: 14,
+      borderWidth: 2,
+      borderColor: '#6B3E26',
+      backgroundColor: theme.card,
+    },
+    numbers: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'flex-end',
+    },
+    toGo: {
+      fontFamily: DISPLAY_FONT,
+      fontSize: 28,
+      lineHeight: lineHeightFor(28),
+      color: theme.hudValue,
     },
     progressText: {
       fontFamily: DISPLAY_FONT,
-      fontSize: 14,
-      lineHeight: lineHeightFor(14),
-      color: theme.textSecondary,
-      alignSelf: 'flex-end',
+      fontSize: 16,
+      lineHeight: lineHeightFor(16),
+      color: theme.hudValue,
       marginBottom: 3,
     },
     track: {
-      backgroundColor: '#1C1C2E',
+      backgroundColor: '#6B3E26',
       borderRadius: 6,
       marginVertical: 4,
       overflow: 'hidden',

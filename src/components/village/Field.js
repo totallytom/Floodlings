@@ -1,22 +1,32 @@
 // The village field: grass, river and everything standing on it. One finger
 // drags the view and two pinch to zoom; while arranging, a finger on an item
 // moves it instead. Uses React Native's own touch handling.
+import Icon from '../Icon';
+import { brewsReady } from '../../village/brewing';
+import { voyageLeft } from '../../village/voyages';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Shimmer, Smoke, FloatingCoin } from './Effects';
-import { cityLevel, jobOf, nextCity, nextPurchase, shopArtName, libraryLevel, nextLibrary, nextResearch } from '../../village/logic';
+import { houseLevel, cityLevel, jobOf, nextCity, nextPurchase, shopArtName, isWorkshop, libraryLevel, nextLibrary, nextResearch, roadLevel } from '../../village/logic';
 import { TRACKS } from '../../research';
+import { carpentryAt, schoolAt } from '../../village/workshops';
 import { VILLAGE } from '../../village/config';
-import { WORLD, canPave, cellNear, fits, footprint, itemFor, land, riverTop } from '../../village/grid';
+import { WORLD, canPave, cellNear, fits, footprint, itemFor, land, riverTop, TOWN } from '../../village/grid';
 import { readyCount } from '../../village/baking';
 import { between, pathCell, pathKey, pathMask } from '../../village/paths';
 import { ART, residentArt } from '../../village/art';
 import { residentName } from './names';
 import Walker from './Walker';
+import { ANIMALS } from '../../animals';
+import Scenery from './Scenery';
+import { scenery } from '../../village/scenery';
+import Night from './Night';
+import { useThemeMode } from '../../hooks/useTheme';
 import { SanctuaryAnimals, SanctuaryGround } from './Sanctuary';
 import { workerArt, workerName } from './names';
-import { anchorOf, walkers } from '../../village/walk';
+import { anchorOf, strollers, walkers } from '../../village/walk';
 import { t } from '../../i18n';
+import { shopName } from './shopName';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
 const MAX_ZOOM = 1.75;
@@ -24,8 +34,8 @@ const MAX_ZOOM = 1.75;
 // more of the village shows at once. Their squares on the field don't change.
 const ART_SCALE = 0.75;
 // Glints on the water: x, and how far below the near bank.
-const RIVER = [[90, 100], [260, 50], [430, 120], [590, 65], [760, 130], [910, 80]];
-const WIDE_RIVER = [...RIVER, [1090, 110], [1270, 60], [1450, 125], [1610, 75]];
+const RIVER = [[90, 100], [260, 50], [430, 120], [590, 65], [760, 130], [910, 80], [1090, 110], [1270, 60], [1450, 125]];
+const WIDE_RIVER = [...RIVER, [1610, 75], [1790, 115], [1960, 55], [2140, 100]];
 // The view first shown is this big, however tall the field is.
 const HOME_VIEW = { width: 1000, height: 1600 };
 const BRIDGE_X = 500;
@@ -59,7 +69,7 @@ function Diamond({ cell, cells, style }) {
 }
 
 // Both sets of grid lines, shown while arranging.
-const GridLines = React.memo(function GridLines({ width, top, bottom }) {
+const GridLines = React.memo(function GridLines({ width, left, right, top, bottom }) {
   const slope = WORLD.cellH / WORLD.cellW;
   // Lines are centred on a whole number of cells from the origin, so they fall
   // on cell edges however wide the field is.
@@ -71,24 +81,24 @@ const GridLines = React.memo(function GridLines({ width, top, bottom }) {
   const reach = half * slope;
   for (let y = Math.floor((top - reach) / WORLD.cellH) * WORLD.cellH; y <= bottom + reach; y += WORLD.cellH) {
     for (const turn of [angle, `-${angle}`]) {
-      lines.push(<View key={`${y}${turn}`} style={[styles.line, { left: cx - length / 2, top: y - top, width: length, transform: [{ rotate: turn }] }]} />);
+      lines.push(<View key={`${y}${turn}`} style={[styles.line, { left: cx - length / 2 - left, top: y - top, width: length, transform: [{ rotate: turn }] }]} />);
     }
   }
-  return <View style={[styles.lines, { top, height: bottom - top }]} pointerEvents="none">{lines}</View>;
+  return <View style={[styles.lines, { left, width: right - left, top, height: bottom - top }]} pointerEvents="none">{lines}</View>;
 });
 
 // One laid square. The picture overlaps its neighbours a hair so no seams show.
-const Tile = React.memo(function Tile({ i, j, mask }) {
+const Tile = React.memo(function Tile({ i, j, mask, tier }) {
   const f = footprint([i, j], 1);
-  return <Image source={ART[`path_${mask}`]} style={[styles.abs, { left: f.x - f.width / 2 - 1, top: f.top - 0.5, width: f.width + 2, height: f.height + 1 }]} />;
+  return <Image source={ART[`path${tier > 1 ? tier : ''}_${mask}`]} style={[styles.abs, { left: f.x - f.width / 2 - 1, top: f.top - 0.5, width: f.width + 2, height: f.height + 1 }]} />;
 });
 
 // All the laid paths. Only redrawn when they change.
-const Paths = React.memo(function Paths({ paths }) {
+const Paths = React.memo(function Paths({ paths, tier }) {
   const laid = new Set(paths);
   return paths.map((key) => {
     const [i, j] = pathCell(key);
-    return <Tile key={key} i={i} j={j} mask={pathMask(laid, [i, j])} />;
+    return <Tile key={key} i={i} j={j} mask={pathMask(laid, [i, j])} tier={tier} />;
   });
 });
 
@@ -100,35 +110,29 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, rescued, onShop
   if (item.kind === 'decor') {
     return <Image source={ART[item.picture]} style={[styles.abs, box]} resizeMode="contain" />;
   }
-  // A newcomer waiting for a house.
-  if (item.kind === 'guest') {
-    return (
-      <TouchableOpacity
-        style={[styles.abs, styles.centre, box]}
-        onPress={onResidents}
-        disabled={arranging}
-        accessibilityRole="button"
-        accessibilityLabel={t('village.guestA11y', { name: residentName(item.resident) })}
-      >
-        <View style={[styles.bubble, { transform: [{ scale: ART_SCALE }] }]}>
-          <Image source={ART[residentArt(item.resident)]} style={styles.bubbleArt} />
-          <View style={styles.bang}><Text style={styles.bangText} allowFontScaling={false}>!</Text></View>
-        </View>
-      </TouchableOpacity>
-    );
-  }
   if (item.kind === 'house') {
     const art = VILLAGE.residents.find(r => r.id === item.resident).art;
+    const level = houseLevel(village, item.resident);
+    const job = jobOf(village, item.resident);
+    const studying = item.resident === `resident_${(village.school?.student ?? -1) + 1}`;
+    const picture = [level, level - 1].map(l => ART[`${art}_l${l}`]).find(Boolean) ?? ART[art];
     return (
       <TouchableOpacity
         style={[styles.abs, box]}
         activeOpacity={0.85}
-        onPress={onResidents}
+        onPress={() => onResidents(item.resident)}
         disabled={arranging}
         accessibilityRole="button"
         accessibilityLabel={t('village.houseOf', { name: residentName(item.resident) })}
       >
-        <Image source={ART[art]} style={styles.fill} resizeMode="contain" />
+        <Image source={picture} style={styles.fill} resizeMode="contain" />
+        {/* Who lives here and what they do; a star for each house level. */}
+        <View style={styles.chipRow}>
+          <View style={styles.tag}>
+            <Text style={styles.tagName} allowFontScaling={false} numberOfLines={1}>{residentName(item.resident)}{level > 1 ? ` ${'★'.repeat(level)}` : ''}</Text>
+            <Text style={styles.tagJob} allowFontScaling={false} numberOfLines={1}>{job ? shopName(job) : t(studying ? 'village.school.studying' : 'village.lookingForWork')}</Text>
+          </View>
+        </View>
       </TouchableOpacity>
     );
   }
@@ -157,18 +161,23 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, rescued, onShop
         <View style={styles.chipRow}>
           <View style={[styles.chip, ready && styles.chipReady]}>
             <Text style={styles.chipName} allowFontScaling={false}>{name}</Text>
-            {ready && <Text style={styles.chipName} allowFontScaling={false}>⬆</Text>}
+            {ready && <Text style={styles.chipName} allowFontScaling={false}><Icon name="upgrade" size={30} /></Text>}
           </View>
         </View>
       </TouchableOpacity>
     );
   }
 
-  const level = village.shops[id].level;
+  const level = village.shops[id]?.level ?? 0;
   const art = shopArtName(id, level);
-  const name = t(`village.shop.${id}`);
+  const name = shopName(id);
   const next = nextPurchase(village, id);
-  const baked = id === 'bakery' && readyCount(village, Date.now()) > 0;
+  const baked = (id === 'bakery' && readyCount(village, Date.now()) > 0)
+    || (id === 'teahouse' && brewsReady(village, Date.now()) > 0);
+  const trip = village.voyages?.[id];
+  const docked = !!trip && voyageLeft(trip, Date.now()) === 0; // back with planks
+  const planked = id === 'carpenter' && carpentryAt(village, Date.now()).held > 0;
+  const taught = id === 'school' && schoolAt(village, Date.now()).held > 0;
   return (
     <TouchableOpacity
       style={[styles.abs, box]}
@@ -180,9 +189,9 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, rescued, onShop
     >
       <Image source={ART[art ?? 'plot_empty']} style={styles.fill} resizeMode="contain" />
       {art && <Smoke art={art} size={box.width} />}
-      {art && !arranging && <FloatingCoin delay={coinDelay} size={box.width} />}
+      {art && !arranging && !isWorkshop(id) && <FloatingCoin delay={coinDelay} size={box.width} />}
       <View style={styles.chipRow}>
-        <View style={[styles.chip, (next?.affordable || baked) && styles.chipReady]}>
+        <View style={[styles.chip, (next?.affordable || baked || docked || planked || taught) && styles.chipReady]}>
           <Text style={styles.chipName} allowFontScaling={false}>{name}</Text>
           {!art && next && (
             <>
@@ -190,8 +199,12 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, rescued, onShop
               <Text style={styles.chipName} allowFontScaling={false}>{next.cost.toLocaleString()}</Text>
             </>
           )}
-          {art && next?.affordable && <Text style={styles.chipName} allowFontScaling={false}>⬆</Text>}
-          {baked && <Text style={styles.chipName} allowFontScaling={false}>🧁</Text>}
+          {art && isWorkshop(id) && level > 1 && <Text style={styles.chipName} allowFontScaling={false}>{'★'.repeat(level)}</Text>}
+          {art && next?.affordable && <Text style={styles.chipName} allowFontScaling={false}><Icon name="upgrade" size={30} /></Text>}
+          {baked && <Text style={styles.chipName} allowFontScaling={false}><Icon name={id === 'teahouse' ? 'sphere' : 'baked'} size={30} /></Text>}
+          {docked && <Text style={styles.chipName} allowFontScaling={false}><Icon name="boat" size={30} /></Text>}
+          {planked && <Text style={styles.chipName} allowFontScaling={false}><Icon name="plank" size={30} /></Text>}
+          {taught && <Text style={styles.chipName} allowFontScaling={false}><Icon name="star" size={30} /></Text>}
         </View>
       </View>
     </TouchableOpacity>
@@ -200,7 +213,9 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, rescued, onShop
 
 export default function Field({ village, rescued = 0, positions, arranging, selected, width, height, onShop, onResidents, onTown, onMove, onSelect, pathTool = null, onStroke }) {
   const level = village ? cityLevel(village) : 1;
+  const roaming = village ? strollers(village, rescued, level) : { town: [], meadow: [] };
   const world = land(level);
+  const night = useThemeMode().mode === 'dark';
   const minZoom = Math.max(width / world.width, height / world.height);
   const maxZoom = Math.max(MAX_ZOOM, minZoom);
   // The camera: a world point p is on screen at p * zoom + (x, y).
@@ -342,6 +357,22 @@ export default function Field({ village, rescued = 0, positions, arranging, sele
     .map(([id, cell]) => [id, drag?.id === id ? drag.cell : cell])
     .sort((a, b) => (a[0] === drag?.id) - (b[0] === drag?.id) || footprint(a[1], itemFor(a[0]).cells).bottom - footprint(b[1], itemFor(b[0]).cells).bottom);
   let shops = 0;
+  // Where light shows after dark: windows of what is built, and lanterns.
+  const lights = !night ? [] : order.flatMap(([id, cell]) => {
+    const { kind, picture } = itemFor(id);
+    const lantern = picture === 'lantern';
+    const lit = lantern || kind === 'town' || kind === 'house' || (kind === 'shop' && village?.shops[id]?.level > 0);
+    if (!lit) return [];
+    const box = pictureBox(id, cell);
+    return [{ id, x: box.left + box.width / 2, y: box.top + box.height * (lantern ? 0.45 : 0.62), radius: box.width * (lantern ? 0.75 : 0.34) }];
+  });
+
+  // The bulb plants and crystals glow after dark too.
+  if (night) {
+    scenery(level).edge.forEach(({ kind, x, y, size }, i) => {
+      if (kind === 'bulbs' || kind === 'crystal') lights.push({ id: `glow${i}`, x, y: y - size * 0.4, radius: size * 0.6 });
+    });
+  }
 
   return (
     <View style={StyleSheet.absoluteFill} {...responder.panHandlers}>
@@ -349,9 +380,8 @@ export default function Field({ village, rescued = 0, positions, arranging, sele
         pointerEvents={arranging ? 'none' : 'box-none'}
         style={[styles.world, { width: world.width, height: world.height, transform: [{ translateX: anim.x }, { translateY: anim.y }, { scale: anim.zoom }] }]}
       >
-        <Image source={ART.ground_grass} style={styles.fill} resizeMode="repeat" />
         <View style={[styles.river, { top: riverTop(level) }]} pointerEvents="none">
-          <Image source={ART.water_tile} style={styles.fill} resizeMode="repeat" />
+          <Image source={ART.moon_water} style={styles.fill} resizeMode="repeat" />
         </View>
         <Shimmer points={(level >= 2 ? WIDE_RIVER : RIVER).map(([x, y]) => [x, riverTop(level) + y])} />
         {level >= 3 && (
@@ -360,9 +390,10 @@ export default function Field({ village, rescued = 0, positions, arranging, sele
           </View>
         )}
         {level >= 2 && <SanctuaryGround />}
-        {village && <Paths paths={village.paths} />}
+        <Scenery level={level} />
+        {village && <Paths paths={village.paths} tier={roadLevel(village)} />}
         {arranging && world.areas.map(area => (
-          <GridLines key={area.top} width={world.width} top={area.top < 200 ? 0 : area.top - 20} bottom={area.bottom} />
+          <GridLines key={area.top} width={world.width} left={area.left - 40} right={area.right + 40} top={area.top - 20} bottom={area.bottom} />
         ))}
         {arranging && Object.entries(positions).map(([id, cell]) => (
           drag?.id === id ? null : <Diamond key={id} cell={cell} cells={itemFor(id).cells} style={id === selected ? styles.picked : styles.taken} />
@@ -389,11 +420,25 @@ export default function Field({ village, rescued = 0, positions, arranging, sele
           const anchor = anchorOf(positions, near);
           const job = jobOf(village, id);
           const doing = job
-            ? t('village.atShop', { name: t(`village.shop.${job}`) })
+            ? t('village.atShop', { name: shopName(job) })
             : t(VILLAGE.floodlings.includes(id) ? 'village.free' : 'village.lookingForWork');
           return <Walker key={`${id}:${anchor.x},${anchor.y}`} source={ART[workerArt(id)]} name={workerName(id)} doing={doing} positions={positions} anchor={anchor} index={index} areas={world.areas} paths={village.paths} />;
         })}
-        {village && !arranging && level >= 2 && <SanctuaryAnimals rescued={rescued} positions={positions} />}
+        {village?.special && !arranging && positions.city_hall && (
+          <Walker source={ART[VILLAGE.special.id]} name={VILLAGE.special.name} doing={t('village.special.title')} positions={positions} anchor={anchorOf(positions, 'city_hall')} index={3} areas={world.areas} paths={village.paths} />
+        )}
+        {/* Unlocked animals without a house, spread around the town's buildings. */}
+        {village && !arranging && roaming.town.map((type, i) => {
+          const spots = TOWN.concat('bakery', 'teahouse', 'dock').filter(id => positions[id]);
+          if (!spots.length) return null;
+          const anchor = anchorOf(positions, spots[i % spots.length]);
+          return (
+            <Walker key={`${ANIMALS[type].id}:${anchor.x},${anchor.y}`} source={ANIMALS[type].icon} name={t('animal.name', { type })}
+              doing={t('village.stroll')} positions={positions} anchor={anchor} index={i + 1} areas={world.areas} paths={village.paths} />
+          );
+        })}
+        {village && !arranging && <SanctuaryAnimals types={roaming.meadow} positions={positions} />}
+        {night && <Night width={world.width} height={world.height} lights={lights} />}
       </Animated.View>
     </View>
   );
@@ -402,14 +447,14 @@ export default function Field({ village, rescued = 0, positions, arranging, sele
 const paper = '#FFF8EC';
 const ink = '#3C2D28';
 const styles = StyleSheet.create({
-  world: { position: 'absolute', left: 0, top: 0 },
+  world: { position: 'absolute', left: 0, top: 0, backgroundColor: '#B9A3E3' },
   abs: { position: 'absolute' },
   fill: { width: '100%', height: '100%' },
   centre: { alignItems: 'center', justifyContent: 'center' },
-  river: { position: 'absolute', left: 0, right: 0, height: 180, overflow: 'hidden', borderTopWidth: 14, borderBottomWidth: 14, borderColor: '#B98E5A' },
+  river: { position: 'absolute', left: 0, right: 0, height: 180, overflow: 'hidden', borderTopWidth: 14, borderBottomWidth: 14, borderColor: '#E8C9D6', backgroundColor: '#9ED8F5' },
   bridge: { position: 'absolute', left: BRIDGE_X - 80, width: 160, height: 220, justifyContent: 'space-between', backgroundColor: '#7A522D', paddingVertical: 4, paddingHorizontal: 10 },
   plank: { height: 18, borderRadius: 4, backgroundColor: '#C69A66' },
-  lines: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
+  lines: { position: 'absolute', overflow: 'hidden' },
   line: { position: 'absolute', height: 2, backgroundColor: 'rgba(255, 255, 255, 0.35)' },
   taken: { backgroundColor: 'rgba(255, 255, 255, 0.28)' },
   picked: { backgroundColor: 'rgba(255, 211, 107, 0.85)' },
@@ -423,6 +468,9 @@ const styles = StyleSheet.create({
   chipRow: { position: 'absolute', left: 0, right: 0, bottom: 8, alignItems: 'center' },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: paper, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 4 },
   chipReady: { backgroundColor: '#FFD36B' },
+  tag: { alignItems: 'center', backgroundColor: paper, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 2 },
+  tagName: { fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: lineHeightFor(24), color: ink },
+  tagJob: { fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: lineHeightFor(18), color: ink },
   chipName: { fontFamily: DISPLAY_FONT, fontSize: 28, lineHeight: lineHeightFor(28), color: ink },
   chipIcon: { width: 28, height: 28 },
 });

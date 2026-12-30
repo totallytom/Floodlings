@@ -1,5 +1,7 @@
 // The Bakery's ovens and pantry. Plain functions, so they run under Node.
 import { VILLAGE } from './config.js';
+import { countBatch } from './work.js';
+import { bakeSpeed } from './workshops.js';
 
 const whole = (n) => Math.max(0, Math.floor(Number(n) || 0));
 
@@ -11,7 +13,7 @@ export function cleanBaking(saved) {
   return {
     ovens: ovens
       .filter(o => o && typeof o.item === 'string' && Number.isFinite(o.readyAt))
-      .map(o => ({ item: o.item, readyAt: o.readyAt, ms: whole(o.ms) })),
+      .map(o => ({ item: o.item, readyAt: o.readyAt, ms: whole(o.ms), ...(o.extra === true && { extra: true }) })),
     pantry: Object.fromEntries(Object.entries(saved?.pantry ?? {}).map(([id, n]) => [id, whole(n)])),
     // How many of each have ever been collected, for the village goals.
     made: Object.fromEntries(Object.entries(saved?.made ?? {}).map(([id, n]) => [id, whole(n)])),
@@ -22,7 +24,9 @@ export function cleanBaking(saved) {
 // None until the Bakery is bought, then one more than its level.
 export const ovenCount = (village) => {
   const level = whole(village?.shops?.bakery?.level);
-  return level ? level + 1 : 0;
+  // Each extra Bakery adds one more.
+  const copies = ['bakery2', 'bakery3'].filter(id => village.shops[id]?.level > 0).length;
+  return level ? level + 1 + copies : 0;
 };
 
 // Time left in an oven. Never more than the bake takes, so a clock moved back
@@ -37,9 +41,9 @@ export const allReadyAt = (village, now) => {
 
 export const readyCount = (village, now) => (village?.baking?.ovens ?? []).filter(o => timeLeft(o, now) === 0).length;
 
-export const bakeTime = (village, id) => (id === VILLAGE.baking.quick.item && !village.baking.quickDone
+export const bakeTime = (village, id) => Math.round((id === VILLAGE.baking.quick.item && !village.baking.quickDone
   ? VILLAGE.baking.quick.ms
-  : bakeItem(id).hours * 3600000);
+  : bakeItem(id).hours * 3600000) * (1 - bakeSpeed(village)));
 
 // Starts an item in a free oven. `rescued` is how many animals are in the zoo:
 // a baker has to be among them. Returns the same village if it can't.
@@ -48,11 +52,12 @@ export function startBake(village, id, rescued, now) {
   const { baking } = village;
   if (!item || item.animal >= rescued || baking.ovens.length >= ovenCount(village)) return village;
   const ms = bakeTime(village, id);
+  const batch = countBatch(village, 'bakery', 'batch');
   return {
-    ...village,
+    ...batch.village,
     baking: {
       ...baking,
-      ovens: [...baking.ovens, { item: id, readyAt: now + ms, ms }],
+      ovens: [...baking.ovens, { item: id, readyAt: now + ms, ms, ...(batch.extra && { extra: true }) }],
       quickDone: baking.quickDone || id === VILLAGE.baking.quick.item,
     },
   };
@@ -64,14 +69,15 @@ export function collectBake(village, index, now) {
   const oven = baking.ovens[index];
   if (!oven || timeLeft(oven, now) > 0) return village;
   const xp = VILLAGE.account.bakeXpPerHour * (bakeItem(oven.item)?.hours ?? 0);
+  const got = oven.extra ? 2 : 1;
   return {
     ...village,
     account: { ...village.account, xp: village.account.xp + xp },
     baking: {
       ...baking,
-      made: { ...baking.made, [oven.item]: whole(baking.made[oven.item]) + 1 },
+      made: { ...baking.made, [oven.item]: whole(baking.made[oven.item]) + got },
       ovens: baking.ovens.filter((_, i) => i !== index),
-      pantry: { ...baking.pantry, [oven.item]: whole(baking.pantry[oven.item]) + 1 },
+      pantry: { ...baking.pantry, [oven.item]: whole(baking.pantry[oven.item]) + got },
     },
   };
 }

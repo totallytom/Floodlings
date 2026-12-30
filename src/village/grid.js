@@ -3,7 +3,7 @@
 // Distances are in world units; the screen scales the whole field.
 
 import { VILLAGE } from './config.js';
-import { accrue, cityLevel, limits } from './logic.js';
+import { buyNext, accrue, cityLevel, limits } from './logic.js';
 
 export const WORLD = {
   originX: 500, // where cell [0, 0] is; land added later never moves it
@@ -18,20 +18,25 @@ const RIVER_TOPS = [2020, 2420, 2820];
 export const riverTop = (level = 1) => RIVER_TOPS[Math.min(3, Math.max(1, level)) - 1];
 
 // The animals' meadow, on the land City Hall level 2 opens to the east.
-export const SANCTUARY = { left: 1040, right: 1640, top: 300, bottom: 960 };
+export const SANCTUARY = { left: 1550, right: 2150, top: 300, bottom: 960 };
 
 // The bridge over the river, there once the town reaches across it. Only paths
 // go on it.
 export const BRIDGE = { left: 440, right: 560, top: RIVER_TOPS[2], bottom: RIVER_TOPS[2] + 200 };
 
+// The border the mushrooms grow in (see scenery.js): nothing can be put there.
+export const BORDER = { side: 150, top: 230, bottom: 130 };
+
 // The land at each City Hall level: the size of the field and the areas things
 // can stand in. Each level is taller; level 2 also widens the town and level 3
 // crosses the river.
 export function land(level = 1) {
-  const width = level >= 2 ? 1700 : 1000;
-  const town = { left: 40, right: width - 40, top: 100, bottom: riverTop(level) };
+  const width = level >= 2 ? 2300 : 1600;
+  const left = BORDER.side;
+  const right = width - BORDER.side;
+  const town = { left, right, top: BORDER.top, bottom: riverTop(level) };
   return level >= 3
-    ? { width, height: 3700, areas: [town, { left: 40, right: width - 40, top: BRIDGE.bottom, bottom: 3660 }] }
+    ? { width, height: 3700, areas: [town, { left, right, top: BRIDGE.bottom, bottom: 3700 - BORDER.bottom }] }
     : { width, height: riverTop(level) + 180, areas: [town] };
 }
 
@@ -49,6 +54,20 @@ export const ITEMS = {
   city_hall: { kind: 'town', cells: 3, at: [560, 300], art: 390, picture: 'city_hall_1' },
   library: { kind: 'town', cells: 3, at: [350, 760], art: 390, picture: 'library_1' },
   store: { kind: 'town', cells: 3, at: [650, 1100], art: 390, picture: 'store' },
+  // Extra shops: on the field only once bought. Listed last, so they never push
+  // anything else off its usual spot.
+  bakery2: { kind: 'shop', cells: 3, at: [1200, 440], art: 390, copy: true },
+  bakery3: { kind: 'shop', cells: 3, at: [1200, 740], art: 390, copy: true },
+  teahouse2: { kind: 'shop', cells: 3, at: [1200, 1100], art: 390, copy: true },
+  teahouse3: { kind: 'shop', cells: 3, at: [350, 1400], art: 390, copy: true },
+  dock2: { kind: 'shop', cells: 3, at: [800, 1400], art: 390, copy: true },
+  dock3: { kind: 'shop', cells: 3, at: [1200, 1400], art: 390, copy: true },
+  // Job buildings, like the copies: on the field only once bought.
+  garden: { kind: 'shop', cells: 3, at: [670, 440], art: 390, copy: true },
+  market: { kind: 'shop', cells: 3, at: [670, 1100], art: 390, copy: true },
+  carpenter: { kind: 'shop', cells: 3, at: [350, 940], art: 390, copy: true },
+  lifeguard: { kind: 'shop', cells: 3, at: [800, 900], art: 390, copy: true },
+  school: { kind: 'shop', cells: 3, at: [500, 1400], art: 390, copy: true },
 };
 
 export const TOWN = Object.keys(ITEMS).filter(id => ITEMS[id].kind === 'town');
@@ -141,13 +160,15 @@ export function ownedDecor(village, kind) {
 
 export const storedDecor = (village, kind) => ownedDecor(village, kind).filter(id => village.decor.stored.includes(id));
 
-// What's on the field now: the shops, decorations that aren't put away, and for
-// each resident either their house or themselves, waiting for one.
+// What's on the field now: the shops, decorations that aren't put away, and the
+// residents' houses. Animals without one just stroll (see walk.js).
 export function presentItems(village) {
   const bought = Object.keys(DECOR_ART).flatMap(kind => ownedDecor(village, kind).filter(id => !ITEMS[id]));
-  const residents = Array.from({ length: village.residents.arrived }, (_, i) =>
-    `${village.residents.housed.includes(`resident_${i + 1}`) ? 'house' : 'guest'}_${i + 1}`);
-  return [...Object.keys(ITEMS), ...bought, ...residents].filter(id => !village.decor.stored.includes(id));
+  const houses = Array.from({ length: village.residents.arrived }, (_, i) => i + 1)
+    .filter(n => village.residents.housed.includes(`resident_${n}`))
+    .map(n => `house_${n}`);
+  const fixed = Object.keys(ITEMS).filter(id => !ITEMS[id].copy || village.shops?.[id]?.level > 0);
+  return [...fixed, ...bought, ...houses].filter(id => !village.decor.stored.includes(id));
 }
 
 const isCell = (c) => Array.isArray(c) && c.length === 2 && c.every(Number.isInteger);
@@ -163,7 +184,8 @@ export function placeItems(ids, saved = {}, level = 1) {
   }
   for (const id of rest) {
     const { at, cells } = itemFor(id);
-    positions[id] = nearestFree(positions, id, cellNear(at[0], at[1], cells), level);
+    // Near where it was saved, if it was; otherwise near its usual spot.
+    positions[id] = nearestFree(positions, id, isCell(saved[id]) ? saved[id] : cellNear(at[0], at[1], cells), level);
   }
   return positions;
 }
@@ -189,7 +211,18 @@ export function settleTown(village) {
       next = storeDecor(next, spare);
     }
   }
-  return next;
+  return clearBorder(next);
+}
+
+// Things saved in the mushroom border (or otherwise off the field) move to the
+// closest open spot, and stay there.
+function clearBorder(village) {
+  const level = cityLevel(village);
+  const ids = presentItems(village);
+  const out = ids.filter(id => isCell(village.layout[id]) && !inField(village.layout[id], itemFor(id).cells, level));
+  if (!out.length) return village;
+  const positions = placeItems(ids, village.layout, level);
+  return { ...village, layout: { ...village.layout, ...Object.fromEntries(out.map(id => [id, positions[id]])) } };
 }
 
 // Saves a new spot for an item, if it fits there.
@@ -207,6 +240,15 @@ function setDown(village, id, near) {
   const { cells } = itemFor(id);
   const cell = nearestFree(positions, id, cellNear(near[0], near[1], cells), level);
   return fits(positions, id, cell, level) ? { ...village, layout: { ...village.layout, [id]: cell } } : null;
+}
+
+// Buys a shop's next level, giving a newly bought copy its place on the field.
+// With no room for it, nothing is bought and `full` says so.
+export function buyShop(village, id, now) {
+  const result = buyNext(village, id, now);
+  if (!result.bought || !ITEMS[id]?.copy || result.village.shops[id].level > 1) return result;
+  const placed = setDown(result.village, id, ITEMS[id].at);
+  return placed ? { ...result, village: placed } : { village, bought: false, reward: null, full: true };
 }
 
 // What a decoration costs: its coin price, or nothing for an item of an owned

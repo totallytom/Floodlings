@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { View, Text, Image, Animated, Easing, PanResponder, Dimensions, StyleSheet } from 'react-native';
 import { iconForType, colorForType } from '../animals';
@@ -5,6 +6,8 @@ import { swapCells } from '../gameLogic';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useSway } from '../hooks/useSway';
 import MatchBurst, { MATCH_FX_LIFETIME_MS } from './MatchFX';
+import AbilityFX, { ABILITY_FX_MS } from './AbilityFX';
+import AbilityIcon from './AbilityIcon';
 import { t } from '../i18n';
 
 const PADDING = 16;
@@ -15,8 +18,6 @@ const FALL_SETTLE_MS = 260;
 const INVALID_REVERT_MS = 160;
 
 const WATER_MOVE_MS = 450;
-// Badge drawn on a special tile (see resolveBoard in gameLogic.js).
-export const SPECIAL_BADGE = { row: '⚡', blast: '💥', freeze: '❄️', float: '🫧' };
 // Driftwood: two crossed logs over a pinned tile.
 const logStyles = StyleSheet.create({
   wrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
@@ -26,6 +27,7 @@ const logStyles = StyleSheet.create({
   grain: { flex: 1, height: 2, marginHorizontal: 4, backgroundColor: 'rgba(74, 46, 18, 0.5)' },
 });
 
+const CREST = 26; // width of one wave on the surface
 const WATER_TICK_MS = 260; // a hair over the 250 ms clock tick, so the rise never stalls
 
 function wait(ms) {
@@ -215,19 +217,19 @@ function Tile({ id, type, special, log, row, col, tileSize, slowMo = 1, popping,
               { width: tileSize, height: tileSize, borderRadius: tileSize * 0.26, borderColor: '#FFFFFF', shadowColor: '#FFFFFF', opacity: targetPulse },
             ]}
           />
-          <Text
-            pointerEvents="none"
-            allowFontScaling={false}
-            style={[styles.featuredStar, { fontSize: tileSize * 0.34, bottom: -tileSize * 0.04, right: -tileSize * 0.04 }]}
-          >{SPECIAL_BADGE[special] ?? '✨'}</Text>
+          <AbilityIcon
+            kind={special}
+            size={tileSize * 0.52}
+            style={[styles.featuredStar, { bottom: -tileSize * 0.04, right: -tileSize * 0.04 }]}
+          />
         </>
       )}
       {featured && (
-        <Text
-          pointerEvents="none"
-          allowFontScaling={false}
-          style={[styles.featuredStar, { fontSize: tileSize * 0.3, top: -tileSize * 0.06, right: -tileSize * 0.04 }]}
-        >⭐</Text>
+        <Icon
+          name="star"
+          size={tileSize * 0.34}
+          style={[styles.featuredStar, { top: -tileSize * 0.06, right: -tileSize * 0.04 }]}
+        />
       )}
       {target && (
         <Animated.View
@@ -281,6 +283,17 @@ function FloodLayer({ frozen, waterRows, animalRow, numRows, tileSize, width, sl
     return () => loop.stop();
   }, [reduceMotion, paused]);
 
+  // Waves rolling along the surface, two rows going opposite ways.
+  const roll = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduceMotion || paused || frozen) return;
+    roll.setValue(0);
+    const loop = Animated.loop(Animated.timing(roll, { toValue: 1, duration: 900, easing: Easing.linear, useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
+  }, [reduceMotion, paused, frozen]);
+  const crests = Array.from({ length: Math.ceil(width / CREST) + 2 }, (_, i) => i);
+
   // The animal's row sits (numRows - animalRow) rows from the top; the line
   // marks that row's bottom edge - the water touching it is game over.
   const dangerTop = (numRows - animalRow + 1) * pitch - GAP / 2;
@@ -290,22 +303,31 @@ function FloodLayer({ frozen, waterRows, animalRow, numRows, tileSize, width, sl
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.floodClip]}>
       {danger && (
         <View style={[styles.dangerLine, { top: dangerTop - 1, width }]}>
-          <Text allowFontScaling={false} style={[styles.dangerMarker, { fontSize: tileSize * 0.36 }]}>🆘</Text>
+          <Icon name="sos" size={tileSize * 0.42} style={styles.dangerMarker} />
         </View>
       )}
       <Animated.View style={[styles.water, { height, width }, frozen && styles.waterFrozen]}>
-        <Animated.View
-          style={[
-            styles.waterSurface,
-            { transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [-2, 2] }) }] },
-          ]}
-        />
+        {[['back', [-CREST, 0]], ['front', [0, -CREST]]].map(([row, slide]) => (
+          <Animated.View
+            key={row}
+            style={[
+              styles.waves,
+              row === 'back' && styles.wavesBack,
+              { transform: [
+                { translateX: roll.interpolate({ inputRange: [0, 1], outputRange: slide }) },
+                { translateY: bob.interpolate({ inputRange: [0, 1], outputRange: row === 'back' ? [3, -3] : [-3, 3] }) },
+              ] },
+            ]}
+          >
+            {crests.map(i => <View key={i} style={[styles.crest, row === 'back' && styles.crestBack, frozen && styles.crestFrozen]} />)}
+          </Animated.View>
+        ))}
       </Animated.View>
     </View>
   );
 }
 
-export default function Board({ board, waterRows = null, frozen = false, animalRow = 0, slowMo = 1, phase, paused, pendingResolution, onSwap, onResolutionDone, onCascadeStep, maxWidth, maxHeight, highlightType = null, featuredType = null }) {
+export default function Board({ board, waterRows = null, frozen = false, animalRow = 0, slowMo = 1, phase, paused, pendingResolution, onSwap, onResolutionDone, onCascadeStep, maxWidth, maxHeight, highlightType = null, featuredType = null, calm = false }) {
   const reduceMotion = useReduceMotion();
   // During the flood's last chance every board animation runs slower, so the
   // final move plays out dramatically.
@@ -331,6 +353,7 @@ export default function Board({ board, waterRows = null, frozen = false, animalR
     return () => loop.stop();
   }, [highlightType, reduceMotion]);
   const [fx, setFx] = useState([]);
+  const [powerFx, setPowerFx] = useState([]);
   const fxKeyRef = useRef(0);
   const [optimisticBoard, setOptimisticBoard] = useState(null);
   const [poppingKeys, setPoppingKeys] = useState(new Set());
@@ -404,6 +427,18 @@ export default function Board({ board, waterRows = null, frozen = false, animalR
         // Not tied to `cancelled` - an effect that's already on screen should
         // finish and clean itself up even if the resolution gets interrupted.
         setTimeout(() => setFx(list => list.filter(f => f.key !== key)), MATCH_FX_LIFETIME_MS);
+        // Each power that fired gets its own show (two at most, to keep the
+        // board readable).
+        const shows = (step.fired ?? []).slice(0, 2).map((f, i) => ({
+          key: `${key}-${i}`,
+          type: f.type,
+          index: i,
+          cells: f.cells.map(([r, c]) => ({ x: c * (tileSize + GAP) + tileSize / 2, y: r * (tileSize + GAP) + tileSize / 2 })),
+        }));
+        if (shows.length) {
+          setPowerFx(list => [...list, ...shows]);
+          setTimeout(() => setPowerFx(list => list.filter(f => !shows.includes(f))), ABILITY_FX_MS);
+        }
         onCascadeStep?.(step);
         before = step.boardAfter;
 
@@ -486,8 +521,12 @@ export default function Board({ board, waterRows = null, frozen = false, animalR
           paused={paused}
         />
       )}
+      {powerFx.map(({ key, ...show }) => (
+        <AbilityFX key={key} {...show} width={boardPixelWidth} height={boardPixelHeight} size={tileSize} reduceMotion={reduceMotion} />
+      ))}
       {fx.map(f => (
         <MatchBurst
+              calm={calm}
           key={f.key}
           cells={f.cells}
           value={f.value}
@@ -550,15 +589,11 @@ const styles = StyleSheet.create({
   waterFrozen: {
     backgroundColor: 'rgba(190, 235, 255, 0.5)',
   },
-  waterSurface: {
-    position: 'absolute',
-    top: -3,
-    left: 0,
-    right: 0,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: 'rgba(170, 225, 255, 0.85)',
-  },
+  waves: { position: 'absolute', top: -10, left: 0, flexDirection: 'row' },
+  wavesBack: { top: -14, left: CREST / 2 },
+  crest: { width: CREST, height: 11, borderTopLeftRadius: CREST / 2, borderTopRightRadius: CREST / 2, borderTopWidth: 3, borderColor: '#FFFFFF', backgroundColor: 'rgba(96, 180, 255, 0.75)' },
+  crestBack: { borderTopWidth: 0, backgroundColor: 'rgba(170, 220, 255, 0.6)' },
+  crestFrozen: { backgroundColor: 'rgba(205, 240, 255, 0.85)' },
   dangerLine: {
     position: 'absolute',
     left: 0,

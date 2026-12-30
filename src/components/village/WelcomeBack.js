@@ -1,3 +1,4 @@
+import Icon from '../Icon';
 import React, { useEffect, useMemo, useRef } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import Sheet from './Sheet';
@@ -27,7 +28,7 @@ export default function WelcomeBack({ amount, hours, onCollect, canDouble = fals
       {/* Only with an ad loaded; plain Collect always works without one. */}
       {canDouble && (
         <TouchableOpacity style={styles.button} onPress={onDouble} accessibilityRole="button">
-          <Text style={styles.buttonText}>📺 {t('village.doubleOffer')}</Text>
+          <Text style={styles.buttonText}><Icon name="ad" size={20} /> {t('village.doubleOffer')}</Text>
         </TouchableOpacity>
       )}
       <TouchableOpacity style={[styles.button, canDouble && styles.secondary]} onPress={onCollect} accessibilityRole="button">

@@ -18,6 +18,9 @@ export function cleanAccount(saved) {
   return {
     ...saved,
     xp: whole(saved?.xp),
+    avatar: typeof saved?.avatar === 'string' ? saved.avatar : null, // profile picture
+    guideDone: saved?.guideDone === true, // the first-time guide
+    levelPaid: Math.max(1, whole(saved?.levelPaid)), // the last level rewarded
     cleared: saved?.cleared ? { levels: whole(saved.cleared.levels), rescue: whole(saved.cleared.rescue) } : null,
     mission: Number.isInteger(saved?.mission) ? saved.mission : null, // the open one's animal
     goals: Array.isArray(saved?.goals) ? [...new Set(saved.goals.filter(x => typeof x === 'string'))] : [],
@@ -68,7 +71,7 @@ export function goalProgress(village, goal) {
     case 'bake': return made[goal.item] ?? 0;
     case 'baked': return Object.values(made).reduce((a, b) => a + b, 0);
     case 'shop': return village.shops[goal.shop]?.level ?? 0;
-    case 'shops': return Math.min(...VILLAGE.shops.map(s => village.shops[s.id]?.level ?? 0));
+    case 'shops': return Math.min(...VILLAGE.shops.filter(s => !s.type && !s.workshop).map(s => village.shops[s.id]?.level ?? 0));
     default: return 0;
   }
 }
@@ -103,8 +106,9 @@ export function nextMission(village, rescued) {
   const items = Object.entries(mission.items).map(([id, need]) => ({ id, need, have: village.baking.pantry[id] ?? 0 }));
   const needBakers = rescued < BAKERS;
   const needLevel = accountLevel(village) < mission.level;
-  const ready = !open && !needBakers && !needLevel && items.every(i => i.have >= i.need);
-  return { ...mission, animal, items, open, needBakers, needLevel, ready };
+  const needShops = (mission.shops ?? []).filter(id => !(village.shops[id]?.level > 0));
+  const ready = !open && !needBakers && !needLevel && !needShops.length && items.every(i => i.have >= i.need);
+  return { ...mission, animal, items, open, needBakers, needLevel, needShops, ready };
 }
 
 // Spends the items. The mission then stays open until it's won.
@@ -121,4 +125,49 @@ export function settleMission(village, rescued) {
   const { account } = village;
   if (account.mission == null || rescued <= account.mission) return village;
   return { ...village, account: { ...account, mission: null, xp: account.xp + VILLAGE.missionXp } };
+}
+
+// The reward waiting for levels reached and not yet collected, or null.
+export function levelUpReward(village) {
+  const { levelPaid = 1, cleared } = village.account;
+  const level = accountLevel(village);
+  // Not before the cleared levels are counted: the level isn't known yet.
+  if (!cleared || level <= levelPaid) return null;
+  let sum = 0;
+  for (let n = levelPaid + 1; n <= level; n++) sum += n;
+  return { level, levels: level - levelPaid, leaves: sum * VILLAGE.levelUp.leaves, coins: sum * VILLAGE.levelUp.coins };
+}
+
+export function claimLevelUp(village) {
+  const reward = levelUpReward(village);
+  if (!reward) return village;
+  return {
+    ...village,
+    leaves: village.leaves + reward.leaves,
+    coins: village.coins + reward.coins,
+    account: { ...village.account, levelPaid: reward.level },
+  };
+}
+
+export const setAvatar = (village, avatar) => (village.account.avatar === avatar
+  ? village
+  : { ...village, account: { ...village.account, avatar } });
+
+export const finishGuide = (village) => (village.account.guideDone
+  ? village
+  : { ...village, account: { ...village.account, guideDone: true } });
+
+// What a won level moved, from the XP and zoo count before it.
+export function resultOf(village, before, rescued) {
+  const level = accountLevel(village);
+  const top = level >= VILLAGE.account.maxLevel;
+  return {
+    level,
+    top,
+    xp: Math.max(0, totalXp(village) - before.xp),
+    have: totalXp(village) - xpFor(level),
+    need: top ? 1 : xpFor(level + 1) - xpFor(level),
+    animal: rescued > before.rescued ? rescued - 1 : null,
+    ready: activeGoals(village).filter(g => g.met),
+  };
 }

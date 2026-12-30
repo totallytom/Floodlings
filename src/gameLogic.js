@@ -1,4 +1,5 @@
 import { extraCells } from './research.js';
+import { BOOST, isEffect, shapeCells, STASH_POINTS } from './abilities.js';
 
 // Seeded from the clock, not 0 - a Fast Refresh reload during development
 // re-runs this module and would otherwise reset the counter to 0 while tiles
@@ -212,7 +213,7 @@ function scoreForRuns(runs, cascadeIndex) {
 //         player moved), waterRows (whole rows underwater), powerOf,
 //         research (Library levels that widen 'blast' and 'row') }
 export function resolveBoard(board, types, opts = {}) {
-  const { swap = null, waterRows = 0, powerOf = () => 'blast', research = null } = opts;
+  const { swap = null, waterRows = 0, powerOf = () => 'blast', research = null, tierOf = () => 0 } = opts;
   const rows = board.length;
   const cols = board[0].length;
   let current = board;
@@ -265,17 +266,23 @@ export function resolveBoard(board, types, opts = {}) {
       const cell = current[r][c];
       if (!cell.special) continue;
       if (r >= rows - waterRows) continue; // flooded: matchable, but no power
-      fired.push({ row: r, col: c, kind: cell.special, type: cell.type });
-      if (cell.special === 'row') {
-        for (let cc = 0; cc < cols; cc++) addCell(r, cc);
-      } else if (cell.special === 'blast') {
-        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) addCell(r + dr, c + dc);
-      } else {
-        effects.push(cell.special);
+      const shape = shapeCells(cell.special, current, r, c);
+      // The Library's research widens the row power, and every other power
+      // that clears tiles.
+      if (shape.length) shape.push(...extraCells(cell.special === 'row' ? 'row' : 'blast', research, r, c, rows, cols));
+      const hit = shape.filter(([rr, cc]) => rr >= 0 && rr < rows && cc >= 0 && cc < cols);
+      // A higher-level villager's clearing power takes one more tile a tier.
+      const tier = tierOf(cell.type);
+      if (shape.length) {
+        const spare = [];
+        for (let rr = 0; rr < rows; rr++) {
+          for (let cc = 0; cc < cols; cc++) if ((rr !== r || cc !== c) && !hit.some(([a, b]) => a === rr && b === cc)) spare.push([rr, cc]);
+        }
+        for (let n = 0; n < tier && spare.length; n++) hit.push(...spare.splice(Math.floor(Math.random() * spare.length), 1));
       }
-      if (cell.special === 'row' || cell.special === 'blast') {
-        for (const [rr, cc] of extraCells(cell.special, research, r, c, rows, cols)) addCell(rr, cc);
-      }
+      fired.push({ row: r, col: c, kind: cell.special, type: cell.type, tier, cells: hit });
+      for (const [rr, cc] of hit) addCell(rr, cc);
+      if (isEffect(cell.special)) effects.push(cell.special);
     }
 
     const cleared = current.map(row => row.slice());
@@ -303,8 +310,12 @@ export function resolveBoard(board, types, opts = {}) {
 
     // Tiles a power cleared beyond the runs themselves still score.
     const extra = toClear.size - [...matchedSet].filter(k => !survivors.has(k)).length;
-    const scoreGained = scoreForRuns(runs, cascadeIndex)
+    let scoreGained = scoreForRuns(runs, cascadeIndex)
       + Math.round(extra * POINTS_PER_CELL * CASCADE_MULTIPLIERS[Math.min(cascadeIndex, CASCADE_MULTIPLIERS.length - 1)]);
+    // Hamster's stash adds points; owl's moon doubles the step.
+    for (const f of fired) if (f.kind === 'stash') scoreGained += STASH_POINTS + BOOST.stash * f.tier;
+    const moons = fired.filter(f => f.kind === 'double');
+    if (moons.length) scoreGained = Math.round(scoreGained * (3 + BOOST.double * Math.max(...moons.map(f => f.tier))));
     const { board: refilled, fallMoves } = applyGravityAndRefill(cleared, types);
 
     steps.push({
@@ -343,6 +354,36 @@ export function isFlooded(row, waterRows, boardRows) {
 // fills the bucket meter.
 export function tilesCleared(steps) {
   return steps.reduce((n, step) => n + step.matchedCells.length, 0);
+}
+
+// Clearing an animal's tiles charges it: at `need`, one of its dry tiles becomes
+// its power tile. `need(type)` is how many it takes; `counts` is the move's { type: tiles cleared }. A full charge
+// waits if there's no tile for it, and nothing is saved up beyond one.
+export function addCharges(board, charges, counts, { powerOf, need, waterRows = 0, random = Math.random }) {
+  const next = { ...charges };
+  let out = board;
+  const charged = [];
+  for (const [key, n] of Object.entries(counts)) next[key] = (next[key] ?? 0) + n;
+  for (const [key, have] of Object.entries(next)) {
+    const type = Number(key);
+    const full = need(type);
+    if (have < full) continue;
+    const spots = [];
+    out.forEach((row, r) => row.forEach((cell, c) => {
+      if (cell.type === type && !cell.special && !cell.log && r < out.length - waterRows) spots.push([r, c]);
+    }));
+    const kind = powerOf(type);
+    if (!spots.length || !kind) {
+      next[key] = full;
+      continue;
+    }
+    const [r, c] = spots[Math.floor(random() * spots.length)];
+    out = out.map(row => row.slice());
+    out[r][c] = { ...out[r][c], special: kind };
+    charged.push({ row: r, col: c, type, kind });
+    next[key] = Math.min(full, have - full);
+  }
+  return { board: out, charges: next, charged };
 }
 
 // Drops one log onto a dry tile, preferring rows just above the water. Returns

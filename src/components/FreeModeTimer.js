@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import React, { useRef, useEffect, useMemo } from 'react';
 import { View, Text, Animated, Easing, StyleSheet } from 'react-native';
 import { FREE_MODE_SECONDS, FREE_MODE_URGENT_THRESHOLD } from '../constants';
@@ -70,7 +71,7 @@ export default function FreeModeTimer({ freeTimeLeft }) {
     <View style={styles.panel}>
       <Animated.View pointerEvents="none" style={[styles.urgentRing, { opacity: urgentPulse }]} />
       <View style={[styles.clock, isUrgent && styles.clockUrgent]}>
-        <Text style={styles.clockIcon} allowFontScaling={false}>⏱️</Text>
+        <Icon name="timer" size={22} />
         <Animated.Text
           accessible={false}
           style={[styles.clockText, isUrgent && styles.clockTextUrgent, { transform: [{ scale: tick }] }]}
@@ -94,9 +95,9 @@ export default function FreeModeTimer({ freeTimeLeft }) {
             <View style={styles.fillShine} />
           </Animated.View>
           {/* Spark burning down the end of the fuse. */}
-          <Animated.Text accessible={false} allowFontScaling={false} style={[styles.spark, { left: width }]}>
-            🔥
-          </Animated.Text>
+          <Animated.View style={[styles.spark, { left: width }]}>
+            <Icon name="fire" size={20} />
+          </Animated.View>
         </View>
       </View>
     </View>
@@ -129,7 +130,7 @@ function createStyles(palette) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      backgroundColor: '#000000',
+      backgroundColor: '#3C2D28',
       borderRadius: 12,
       borderWidth: 2,
       borderColor: FREE_EMBER,
@@ -139,9 +140,6 @@ function createStyles(palette) {
     },
     clockUrgent: {
       borderColor: '#FF2D55',
-    },
-    clockIcon: {
-      fontSize: 16,
     },
     clockText: {
       fontFamily: DISPLAY_FONT,
@@ -190,7 +188,6 @@ function createStyles(palette) {
     spark: {
       position: 'absolute',
       marginLeft: -9,
-      fontSize: 16,
     },
   });
 }

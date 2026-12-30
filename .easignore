@@ -1,0 +1,58 @@
+# What EAS Build leaves out of its upload. This file replaces .gitignore for EAS,
+# so it repeats it, then adds the source art and videos the app never uses.
+
+# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+keystore.properties
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# local env files
+.env*.local
+
+# typescript
+*.tsbuildinfo
+
+# generated native folders
+/ios
+/android
+
+# EAS build artifacts (large binaries; download from the EAS dashboard instead)
+*.aab
+*.apk
+*.ipa
+
+# Claude Code local settings
+.claude/
+
+
+# source art and marketing videos
+art-source/
+marketing/

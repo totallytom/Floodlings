@@ -3,10 +3,10 @@ import { Animated, Easing, StyleSheet, Text } from 'react-native';
 import { COMBO_CALLOUT_COLORS } from '../constants';
 import { DISPLAY_FONT } from '../fonts';
 
-const PARTICLES_PER_CELL = 5;
+const PARTICLES_PER_CELL = 8;
 // Per cascade step - a huge clear thins out to fewer sparks per tile instead of
 // spawning hundreds of animated views at once on low-end devices.
-const MAX_PARTICLES = 48;
+const MAX_PARTICLES = 72;
 const PARTICLE_MS = 520;
 const POPUP_MS = 900;
 
@@ -16,8 +16,8 @@ function Particle({ x, y, color, size }) {
   const progress = useRef(new Animated.Value(0)).current;
   const motion = useRef({
     angle: Math.random() * Math.PI * 2,
-    dist: size * (0.7 + Math.random() * 0.9),
-    dot: 4 + Math.random() * 5,
+    dist: size * (0.9 + Math.random() * 1.2),
+    dot: 6 + Math.random() * 7,
   }).current;
 
   useEffect(() => {
@@ -61,7 +61,7 @@ function Particle({ x, y, color, size }) {
 
 // "+540" that floats up from where a match cleared. Higher cascade steps are
 // bigger and use the same tier colors as the center callouts.
-function ScorePopup({ x, y, value, cascadeIndex, reduceMotion }) {
+function ScorePopup({ x, y, value, cascadeIndex, reduceMotion, calm }) {
   const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -73,7 +73,7 @@ function ScorePopup({ x, y, value, cascadeIndex, reduceMotion }) {
     }).start();
   }, []);
 
-  const fontSize = 22 + Math.min(cascadeIndex, 4) * 5;
+  const fontSize = (calm ? 22 : 36) + Math.min(cascadeIndex, 4) * (calm ? 5 : 7);
   const color = COMBO_CALLOUT_COLORS[Math.min(cascadeIndex + 1, COMBO_CALLOUT_COLORS.length - 1)];
 
   return (
@@ -82,7 +82,7 @@ function ScorePopup({ x, y, value, cascadeIndex, reduceMotion }) {
       style={[
         styles.popupWrap,
         {
-          left: x - 80,
+          left: x - 120,
           top: y - fontSize,
           opacity: progress.interpolate({ inputRange: [0, 0.15, 0.7, 1], outputRange: [0, 1, 1, 0] }),
           transform: [
@@ -106,10 +106,10 @@ function ScorePopup({ x, y, value, cascadeIndex, reduceMotion }) {
 // One cascade step's worth of effects: sparks from every cleared tile plus a
 // score popup at the centroid. `cells` are { x, y, color } tile centers in
 // board pixel space.
-export default function MatchBurst({ cells, value, cascadeIndex, tileSize, reduceMotion }) {
+export default function MatchBurst({ cells, value, cascadeIndex, tileSize, reduceMotion, calm = false }) {
   const cx = cells.reduce((sum, c) => sum + c.x, 0) / cells.length;
   const cy = cells.reduce((sum, c) => sum + c.y, 0) / cells.length;
-  const perCell = Math.max(2, Math.min(PARTICLES_PER_CELL, Math.floor(MAX_PARTICLES / cells.length)));
+  const perCell = calm ? 3 : Math.max(2, Math.min(PARTICLES_PER_CELL, Math.floor(MAX_PARTICLES / cells.length)));
 
   return (
     <>
@@ -118,7 +118,7 @@ export default function MatchBurst({ cells, value, cascadeIndex, tileSize, reduc
           <Particle key={`${i}-${j}`} x={c.x} y={c.y} color={c.color} size={tileSize} />
         ))
       )}
-      <ScorePopup x={cx} y={cy} value={value} cascadeIndex={cascadeIndex} reduceMotion={reduceMotion} />
+      <ScorePopup x={cx} y={cy} value={value} cascadeIndex={cascadeIndex} reduceMotion={reduceMotion} calm={calm} />
     </>
   );
 }
@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
   },
   popupWrap: {
     position: 'absolute',
-    width: 160,
+    width: 240,
     alignItems: 'center',
     zIndex: 20,
   },
