@@ -3,6 +3,7 @@
 // targets can be tuned without hours of playtesting.
 //
 //   node scripts/simulate-flood.js                 # Levels + Rescue, levels 1-30
+//   node scripts/simulate-flood.js 200 30 stats    # tiles cleared and powers fired per Levels game
 //   node scripts/simulate-flood.js 200 40 levels   # 200 games/level, levels 1-40
 //   FLOOD='{"risePerSecond":0.09}' node scripts/simulate-flood.js 60 20
 //   node scripts/simulate-flood.js 100 30 all --check   # exit 1 if a normal level is out of band
@@ -31,7 +32,7 @@ import { chargeNeed, recommendTeam, traitsFor } from '../src/team.js';
 import { withResearch } from '../src/research.js';
 import { abilityFor, BOOST, POWER } from '../src/abilities.js';
 import { PERKS } from '../src/village/config.js';
-import { FLOOD, getLevelConfig, getRescueLevelConfig, RUSH, rushSpeed, surgesOn, driftwoodOn } from '../src/constants.js';
+import { FLOOD, getLevelConfig, getRescueLevelConfig, RUSH, rushSpeed, surgesOn, driftwoodOn, twistOn } from '../src/constants.js';
 
 if (process.env.FLOOD) Object.assign(FLOOD, JSON.parse(process.env.FLOOD));
 
@@ -130,6 +131,7 @@ function playGame(cfg, types, objective, bot, level) {
   let buckets = FLOOD.startBuckets + perk.buckets, progress = 0, t = 0;
   const rate = FLOOD.risePerSecond * cfg.riseScale * perk.water;
   let play = 0, surgeIn = RUSH.surge.everySeconds, chain = 0, driftIn = RUSH.driftwood.everySeconds; // intensity rules
+  const twistIn = { ice: RUSH.ice.everySeconds, rock: RUSH.rock.everySeconds };
   let charges = {};
   const trigger = FLOOD.animalRow - 1;
 
@@ -153,6 +155,13 @@ function playGame(cfg, types, objective, bot, level) {
         driftIn = RUSH.driftwood.everySeconds;
         board = addDriftwood(board, Math.floor(water), RUSH.driftwood.max) ?? board;
       }
+    }
+    for (const kind of ['ice', 'rock']) {
+      if (process.env.TWISTS === 'off' || !twistOn(kind, cfg.mission ? 'rescue' : 'levels', level)) continue;
+      twistIn[kind] -= sec;
+      if (twistIn[kind] > 0) continue;
+      twistIn[kind] = RUSH[kind].everySeconds;
+      board = addDriftwood(board, Math.floor(water), RUSH[kind].max, kind) ?? board;
     }
     if (surgesOn('levels', level, play)) {
       surgeIn -= sec;
@@ -187,6 +196,8 @@ function playGame(cfg, types, objective, bot, level) {
     }
     const res = pickMove(bot, board, types, objective, water);
     board = res.finalBoard;
+    tally.tiles += Object.values(res.totalTypeCounts).reduce((a, b) => a + b, 0);
+    tally.fires += res.steps.reduce((n, st) => n + st.fired.length, 0);
     if (CHARGE) ({ board, charges } = addCharges(board, charges, res.totalTypeCounts, { powerOf, need: chargeNeed(level), waterRows: Math.floor(water) }));
     progress += objective.gain(res);
     fired += res.steps.reduce((n, st) => n + st.fired.length, 0);
@@ -204,6 +215,9 @@ function playGame(cfg, types, objective, bot, level) {
   }
   return false;
 }
+
+// What a game leaves behind, filled by playGame for the `stats` mode.
+export const tally = { tiles: 0, fires: 0 };
 
 const violations = [];
 
@@ -238,7 +252,7 @@ async function runMissions() {
   console.log('\nMISSIONS\nanimal  casual  aware   good');
   for (const [i, m] of VILLAGE.missions.entries()) {
     const base = getRescueLevelConfig(m.board);
-    const cfg = { ...base, riseScale: base.riseScale * (m.rise ?? 1) * FLOOD.missionEase, blasts: m.blasts, noBucket: m.noBucket };
+    const cfg = { ...base, riseScale: base.riseScale * (m.rise ?? 1) * FLOOD.missionEase, blasts: m.blasts, noBucket: m.noBucket, mission: true };
     const types = Array.from({ length: cfg.numTypes }, (_, k) => k);
     const objective = { target: m.target, gain: res => res.totalTypeCounts[0] || 0 };
     const row = Object.keys(BOTS).map(bot => {
@@ -250,13 +264,40 @@ async function runMissions() {
   }
 }
 
+// Averages per game, win or lose, at each level.
+export function levelStats(lvl, bot, games) {
+  const cfg = getLevelConfig(lvl);
+  const sum = { won: { n: 0, tiles: 0, fires: 0 }, lost: { n: 0, tiles: 0, fires: 0 } };
+  for (let g = 0; g < games; g++) {
+    tally.tiles = 0; tally.fires = 0;
+    const types = teamFor(cfg.numTypes, lvl);
+    const to = sum[playGame(cfg, types, { target: cfg.targetScore, gain: res => res.totalScore }, bot, lvl) ? 'won' : 'lost'];
+    to.n += 1; to.tiles += tally.tiles; to.fires += tally.fires;
+  }
+  return sum;
+}
+
 const mode = process.argv[4] === 'all' ? undefined : process.argv[4];
+if (mode === 'stats') {
+  console.log('bot     levels  win%  tiles/win  fires/win  tiles/loss  fires/loss');
+  for (const bot of Object.keys(BOTS)) {
+    for (const [from, to] of [[1, 12], [13, MAX_LEVEL]]) {
+      const all = { won: { n: 0, tiles: 0, fires: 0 }, lost: { n: 0, tiles: 0, fires: 0 } };
+      for (let lvl = from; lvl <= to; lvl++) {
+        const one = levelStats(lvl, bot, Math.max(1, Math.round(GAMES / (to - from + 1))));
+        for (const k of ['won', 'lost']) for (const f of ['n', 'tiles', 'fires']) all[k][f] += one[k][f];
+      }
+      const avg = (k, f) => (all[k].n ? (all[k][f] / all[k].n).toFixed(1) : '-');
+      console.log(`${bot.padEnd(7)} ${`${from}-${to}`.padEnd(7)} ${String(Math.round(100 * all.won.n / (all.won.n + all.lost.n))).padStart(3)}%  ${avg('won', 'tiles').padStart(9)}  ${avg('won', 'fires').padStart(9)}  ${avg('lost', 'tiles').padStart(10)}  ${avg('lost', 'fires').padStart(10)}`);
+    }
+  }
+}
 if (mode === 'missions') await runMissions();
 if (!mode || mode === 'levels') {
   run('LEVELS', getLevelConfig, cfg => ({ target: cfg.targetScore, gain: res => res.totalScore }));
 }
 if (!mode || mode === 'rescue') {
-  run('RESCUE', getRescueLevelConfig, (cfg, types) => {
+  run('RESCUE', lvl => ({ ...getRescueLevelConfig(lvl), mission: true }), (cfg, types) => {
     const targetType = types[cfg.targetSlot];
     return { target: cfg.targetCount, gain: res => res.totalTypeCounts[targetType] || 0 };
   });

@@ -7,6 +7,9 @@ import { cheerBonus } from './work.js';
 import { PERKS, VILLAGE } from './config.js';
 import { accountLevel, cleanAccount } from './account.js';
 import { cleanBaking } from './baking.js';
+import { statOf } from '../villagers.js';
+import { cleanRequests } from './requests.js';
+import { cleanWho, moved, typeIn } from './homes.js';
 import { RESEARCH_COSTS, RESEARCH_SPHERES, RESEARCH_MAX, TRACKS } from '../research.js';
 
 // 2 added villager wishes, 3 replaced them with residents, 4 added City Hall
@@ -55,7 +58,9 @@ export function newVillage(completedLevels = 0) {
     planks: 0, // from the Boat Dock's voyages (see voyages.js)
     voyages: {}, // dock id -> the boat that's out
     account: cleanAccount(),
-    special: false, // the special friend is unlocked
+    specials: [], // ids of the special friends unlocked
+    milestones: [], // ids of the milestones collected
+    totals: { coins: 0, leaves: 0, games: 0 }, // ever earned and played
     roadLevel: 1, // see VILLAGE.roads
   };
 }
@@ -138,8 +143,9 @@ function cleanResidents(saved) {
   const levels = Object.fromEntries(housed
     .map(id => [id, Math.min(VILLAGE.houseUpgrades.planks.length + 1, Math.floor(count(saved?.levels?.[id])))])
     .filter(([, level]) => level > 1));
-  const { levels: _, ...rest } = saved ?? {};
-  return { ...rest, arrived, housed, jobs: { ...saved?.jobs }, ...(Object.keys(levels).length && { levels }) };
+  const { levels: _, who: chosen, ...rest } = saved ?? {};
+  const who = cleanWho(chosen);
+  return { ...rest, arrived, housed, jobs: { ...saved?.jobs }, ...(Object.keys(levels).length && { levels }), ...(Object.keys(who).length && { who }) };
 }
 
 // Saves from before residents had villager wishes. A granted one is kept as a
@@ -191,6 +197,7 @@ export function cleanVillage(saved) {
   }
   return keepWishes({
     ...saved,
+    milestones: Array.isArray(saved.milestones) ? [...new Set(saved.milestones.filter(x => typeof x === 'string'))] : [],
     version: SAVE_VERSION,
     opened: saved.opened === true,
     cityLevel: cityLevel(saved),
@@ -213,7 +220,12 @@ export function cleanVillage(saved) {
     planks: Math.floor(count(saved.planks)),
     voyages: cleanVoyages(saved.voyages),
     account: cleanAccount(saved.account),
-    special: saved.special === true,
+    totals: { coins: count(saved.totals?.coins), leaves: count(saved.totals?.leaves), games: Math.floor(count(saved.totals?.games)),
+      // Counted for the town requests.
+      ...(saved.totals?.voyages && { voyages: Math.floor(count(saved.totals.voyages)) }), ...(saved.totals?.brews && { brews: Math.floor(count(saved.totals.brews)) }) },
+    ...(saved.requests && { requests: cleanRequests(saved.requests) }),
+    // Before there were several, `special: true` meant Dooyoo.
+    specials: VILLAGE.specials.map(f => f.id).filter(id => (Array.isArray(saved.specials) && saved.specials.includes(id)) || (id === 'dooyoo' && saved.special === true)),
     roadLevel: roadLevel(saved),
     paths: [...new Set(Array.isArray(saved.paths) ? saved.paths.filter(k => typeof k === 'string' && /^-?\d+,-?\d+$/.test(k)) : [])],
     // Spots are checked when they're drawn (see grid.js).
@@ -350,12 +362,12 @@ export function buyNext(village, shopId, now) {
   };
 }
 
-// Leaves still owed for one level attempt. A win pays a leaf per tile cleared, a
-// loss pays lossShare of that. `alreadyPaid` covers a player who lost, was paid,
+// Leaves still owed for one level attempt. A win pays a leaf per tile cleared
+// and perPower for each power set off, a loss pays lossShare of that. `alreadyPaid` covers a player who lost, was paid,
 // then continued with an ad or booster: they only get the difference.
-export function leavesDue(tilesCleared, won, alreadyPaid = 0) {
-  const { perTileCleared, lossShare } = VILLAGE.leaves;
-  const full = count(tilesCleared) * perTileCleared;
+export function leavesDue(tilesCleared, won, alreadyPaid = 0, powers = 0) {
+  const { perTileCleared, perPower, lossShare } = VILLAGE.leaves;
+  const full = count(tilesCleared) * perTileCleared + count(powers) * perPower;
   const total = Math.floor(full * (won ? 1 : lossShare) + 1e-9);
   return Math.max(0, total - count(alreadyPaid));
 }
@@ -390,17 +402,31 @@ export function upgradeHouse(village, id, now) {
   };
 }
 
-export function setJob(village, id, shopId, now) {
+// `replacing` is the worker to send home so `id` can take their place.
+export function setJob(village, id, shopId, now, replacing = null) {
   if (!workerIds(village).includes(id) || jobOf(village, id) === shopId) return village;
   const slots = shopId == null ? 0 : jobSlots(village.shops[shopId]?.level ?? 0);
   if (shopId != null && !slots) return village;
   const there = shopId == null ? [] : workersAt(village, shopId);
-  if (shopId != null && there.length >= slots && slots > 1) return village;
+  const out = there.includes(replacing) ? replacing : null;
+  if (shopId != null && !out && there.length >= slots && slots > 1) return village;
   let next = accrue(village, now);
-  if (shopId != null && there.length >= slots) next = withJob(next, there[0], null);
+  if (out) next = withJob(next, out, null);
+  else if (shopId != null && there.length >= slots) next = withJob(next, there[0], null);
   // A villager can't work and study: taking a job ends their lessons.
-  if (shopId != null && id === `resident_${(next.school?.student ?? -1) + 1}`) next = setStudent(next, null, now);
+  if (shopId != null && !VILLAGE.floodlings.includes(id) && typeIn(next, id) === next.school?.student) next = setStudent(next, null, now);
   return tendWorkshops(withJob(next, id, shopId), now);
+}
+
+// Puts the villager `type` in home `slot`, swapping with wherever they were.
+export function swapVillager(village, slot, type, rescued, now) {
+  if (!residentConfig(slot) || !Number.isInteger(type) || type < 0 || type >= rescued || typeIn(village, slot) === type) return village;
+  let next = accrue(village, now);
+  next = { ...next, residents: { ...next.residents, who: moved(next, slot, type) } };
+  // A villager can't work and study.
+  const busy = VILLAGE.residents.some(r => jobOf(next, r.id) && typeIn(next, r.id) === next.school?.student);
+  if (busy) next = setStudent(next, null, now);
+  return tendWorkshops(next, now);
 }
 
 // Every unlocked animal moves in by itself: the first ones, as many as City
@@ -435,20 +461,38 @@ export function collectPending(village, multiplier = 1) {
   return { ...village, coins: village.coins + village.pending * multiplier, pending: 0 };
 }
 
-// The special friend. `reached` is the Levels mode level the player is up to.
-export function specialFriend(village) {
-  const { level, leaves } = VILLAGE.special;
-  const reached = (village.account.cleared?.levels ?? 0) + 1;
-  const locked = reached < level;
-  return { ...VILLAGE.special, owned: village.special, locked, affordable: !village.special && !locked && village.leaves >= leaves };
+// Adds what a change earned to the lifetime totals. Spending doesn't take away,
+// and leaves bought with real money don't count.
+export function tally(before, after) {
+  const bought = after.leafOrders !== before.leafOrders;
+  const coins = Math.max(0, after.coins - before.coins);
+  const leaves = bought ? 0 : Math.max(0, after.leaves - before.leaves);
+  if (!coins && !leaves) return after;
+  const { totals } = after;
+  return { ...after, totals: { ...totals, coins: totals.coins + coins, leaves: totals.leaves + leaves } };
 }
 
-export function unlockSpecial(village) {
-  const friend = specialFriend(village);
-  if (!friend.affordable) return village;
-  return { ...village, leaves: village.leaves - friend.leaves, special: true };
+export function countGame(village) {
+  return { ...village, totals: { ...village.totals, games: village.totals.games + 1 } };
 }
 
+// The special friends, in shop order, with how far each goal has got.
+export function specialFriends(village) {
+  const maxed = Object.keys(village.villagers ?? {}).filter(type => statOf(village.villagers, type).max).length;
+  const counted = { ...village.totals, maxed };
+  return VILLAGE.specials.map(friend => {
+    const owned = village.specials.includes(friend.id);
+    const { kind, target } = friend.goal;
+    const have = owned ? target : Math.min(target, Math.floor(counted[kind]));
+    return { ...friend, kind, target, have, owned, met: !owned && have >= target };
+  });
+}
+
+export function unlockSpecial(village, id) {
+  const friend = specialFriends(village).find(f => f.id === id);
+  if (!friend?.met) return village;
+  return { ...village, specials: [...village.specials, id] };
+}
 // The reward for `fills` full meters in a game.
 // Leaves Endless Flood has paid on `day` (see dayNumber).
 export function endlessPaid(village, day) {

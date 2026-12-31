@@ -3,12 +3,12 @@
 // Only villagers with houses count; the three starting workers have neither.
 import { VILLAGE } from './config.js';
 import { statOf } from '../villagers.js';
+import { typeIn } from './homes.js';
 
 const whole = (n) => Math.max(0, Math.floor(Number(n) || 0));
 const typeOf = (shopId) => shopId.replace(/\d+$/, '');
-const rosterOf = (residentId) => Number(residentId.split('_')[1]) - 1;
 const houseOf = (village, id) => Math.max(1, whole(village.residents.levels?.[id]));
-const puzzleLevel = (village, id) => statOf(village.villagers, rosterOf(id)).level;
+const puzzleLevel = (village, id) => statOf(village.villagers, typeIn(village, id)).level;
 
 // The share of time this villager takes off a timer.
 export function speedOf(village, id) {
@@ -24,7 +24,7 @@ export function skillsOf(village, id) {
   if (!village?.residents?.housed.includes(id)) return [];
   const skills = [];
   if (puzzleLevel(village, id) >= VILLAGE.work.skillLevel) {
-    const own = Object.entries(VILLAGE.work.specialists).find(([, who]) => who.includes(rosterOf(id)));
+    const own = Object.entries(VILLAGE.work.specialists).find(([, who]) => who.includes(typeIn(village, id)));
     skills.push(own ? own[0] : 'cheer');
   }
   if (houseOf(village, id) >= 2) skills.push('cheer');

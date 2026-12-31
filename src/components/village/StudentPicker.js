@@ -3,6 +3,7 @@ import React, { useMemo } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Sheet from './Sheet';
 import { ANIMALS } from '../../animals';
+import { slotOf } from '../../village/homes';
 import { statOf } from '../../villagers';
 import { jobOf } from '../../village/logic';
 import { shopName } from './shopName';
@@ -18,7 +19,7 @@ export default function StudentPicker({ village, rescued, onStudy, onClose }) {
       <Text style={styles.body}>{t('village.school.hint')}</Text>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.list}>
         {ANIMALS.slice(0, rescued).map((animal, type) => {
-          const id = `resident_${type + 1}`;
+          const id = slotOf(village, type);
           const at = village.residents.housed.includes(id) ? jobOf(village, id) : null;
           const selected = student === type;
           const name = t('animal.name', { type });

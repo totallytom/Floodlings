@@ -19,11 +19,26 @@ function tierText(kind, tier) {
   return t(`villager.tier.${BOOST_TEXT[kind] ?? 'tiles'}`, { n });
 }
 
-export default function VillagerStats({ villagers, type }) {
+// `compact` fits it on two lines, for the Library's one-screen slides.
+export default function VillagerStats({ villagers, type, compact = false }) {
   const stat = statOf(villagers, type);
   const { kind } = abilityFor(type);
   const share = stat.max ? 1 : (stat.xp - stat.from) / (stat.next - stat.from);
   const nextTier = VILLAGER.tierAt[stat.tier];
+  if (compact) {
+    return (
+      <View style={styles.box}>
+        <View style={styles.line}>
+          <Text style={styles.level}>{t('common.levelN', { n: stat.level })}</Text>
+          <View style={styles.bar}><View style={[styles.fill, { width: `${Math.round(share * 100)}%` }]} /></View>
+        </View>
+        <Text style={styles.note}>
+          {stat.max ? t('villager.maxed') : t('villager.xp', { have: stat.xp.toLocaleString(), need: stat.next.toLocaleString() })}
+          {stat.tier > 0 ? ` · ${tierText(kind, stat.tier)}` : ''}
+        </Text>
+      </View>
+    );
+  }
   return (
     <View style={styles.box}>
       <Text style={styles.level}>{t('common.levelN', { n: stat.level })}</Text>
@@ -58,6 +73,7 @@ const text = (size, color = '#3C2D28') => ({ fontFamily: DISPLAY_FONT, fontSize:
 const styles = StyleSheet.create({
   box: { alignSelf: 'stretch', alignItems: 'center', gap: 2 },
   level: text(16),
+  line: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   note: text(12, '#6B564C'),
   boost: text(13, '#4F7A2E'),
   bar: { alignSelf: 'stretch', height: 10, borderRadius: 6, overflow: 'hidden', backgroundColor: 'rgba(107, 62, 38, 0.2)' },

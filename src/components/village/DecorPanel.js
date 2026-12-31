@@ -5,6 +5,8 @@ import Showcase from './Showcase';
 import { Board, Scene } from './Fancy';
 import { VILLAGE } from '../../village/config';
 import { ownedDecor, storedDecor } from '../../village/grid';
+import { MILESTONE_REWARDS } from '../../village/milestones';
+import { REQUEST_REWARDS } from '../../village/requests';
 import { limits } from '../../village/logic';
 import { ART } from '../../village/art';
 import { t } from '../../i18n';
@@ -14,12 +16,12 @@ export const decorName = (kind) => t(`village.decor.${kind}`);
 
 // A decoration's page: what it looks like, how many there are, and buying it or
 // putting a stored one back. Nothing here is sold for real money; items of a
-// pack the village already has can still be placed.
+// pack the village already has, and milestone rewards, can still be placed.
 export default function DecorPanel({ village, onBuy, onPlace, onClose }) {
   const styles = useMemo(createStyles, []);
   const max = limits(village).decorMax;
   const costs = new Map(VILLAGE.decorations.list.map(d => [d.id, d.cost]));
-  const owned = VILLAGE.packs.flatMap(p => p.items).filter(id => ownedDecor(village, id).length > 0);
+  const owned = [...MILESTONE_REWARDS, ...REQUEST_REWARDS, ...VILLAGE.packs.flatMap(p => p.items)].filter(id => ownedDecor(village, id).length > 0);
   const kinds = [...costs.keys(), ...owned];
 
   const page = (id) => {

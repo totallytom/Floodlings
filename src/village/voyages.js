@@ -33,7 +33,7 @@ export function collectVoyage(village, dockId, now) {
   const trip = village.voyages?.[dockId];
   if (!trip || voyageLeft(trip, now) > 0) return village;
   const { [dockId]: _, ...voyages } = village.voyages;
-  return { ...village, planks: whole(village.planks) + trip.planks, voyages };
+  return { ...village, planks: whole(village.planks) + trip.planks, voyages, totals: { ...village.totals, voyages: whole(village.totals?.voyages) + 1 } };
 }
 
 // The rewarded ad's hour off one boat.

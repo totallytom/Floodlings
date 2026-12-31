@@ -1,5 +1,6 @@
 // Where the Floodlings and residents stroll. Plain functions, so they run under
 // Node. Points are their feet, in world units.
+import { typeIn } from './homes.js';
 import { VILLAGE } from './config.js';
 import { jobOf, workerIds } from './logic.js';
 import { BRIDGE, WORLD, footprint, itemFor, land } from './grid.js';
@@ -35,7 +36,8 @@ export const MEADOW = 8; // in the sanctuary, which opens with City Hall 2
 // strolls the town, and who is in the sanctuary.
 export function strollers(village, rescued, level = 1) {
   const housed = village.residents.housed;
-  const free = Array.from({ length: rescued }, (_, i) => rescued - 1 - i).filter(i => !housed.includes(`resident_${i + 1}`));
+  const indoors = new Set(housed.map(id => typeIn(village, id)));
+  const free = Array.from({ length: rescued }, (_, i) => rescued - 1 - i).filter(i => !indoors.has(i));
   const town = free.slice(0, Math.max(0, STROLLERS - housed.length));
   return { town, meadow: level >= 2 ? free.slice(town.length, town.length + MEADOW) : [] };
 }

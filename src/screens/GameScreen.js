@@ -18,6 +18,7 @@ import WaterMeter, { METER_WIDTH } from '../components/WaterMeter';
 import GameBackdrop from '../components/GameBackdrop';
 import { FLOOD, floodHeadroom, FREE_MODE_SECONDS, FREE_MODE_URGENT_THRESHOLD, COMBO_CALLOUT_COLORS, ZEN_BLOOM_POINTS } from '../constants';
 import { ANIMALS, iconForType, colorForType } from '../animals';
+import { faceFor, friendWithFaces } from '../faces';
 import { t } from '../i18n';
 import { goalText } from '../components/village/AccountPanel';
 import { useReduceMotion } from '../hooks/useReduceMotion';
@@ -454,7 +455,7 @@ function TauntCallout({ styles, taunt, reduceMotion }) {
           { transform: [{ rotate: shake.interpolate({ inputRange: [-1, 1], outputRange: ['-14deg', '14deg'] }) }] },
         ]}
       >
-        <Image source={iconForType(taunt.type)} style={styles.tauntIcon} resizeMode="contain" />
+        <Image source={faceFor(taunt.type, 'happy')} style={styles.tauntIcon} resizeMode="contain" />
       </Animated.View>
       <View style={styles.tauntBubble}>
         <View style={styles.tauntTail} />
@@ -536,7 +537,7 @@ export default function GameScreen({
   levelStats,
   leavesEarned = 0,
   celebration, zooRescued, onFinishCelebration,
-  result = null, onNext = null, onVillage,
+  result = null, onNext = null, onVillage, puzzleOnly = false,
   shuffles = 0, onShuffle,
   buckets = 0, rewardMeter = 0, charges = {}, playReward = 0, endlessLeaves = null, giftBuckets = 0, onBucket, onOpenShop, onBucketAd = null, bucketRows = FLOOD.bucketDrainRows,
   revivePrompt = false, canWatchAd = false, onRevive, onReviveBooster, onDeclineRevive,
@@ -582,6 +583,8 @@ export default function GameScreen({
       faster: { word: t('rush.faster'), color: '#FF9F0A' },
       blocked: { word: t('rush.blocked'), color: '#30D158' },
       driftwood: { word: t('rush.driftwood'), color: '#E0B070' },
+      ice: { word: t('rush.ice'), color: '#A8E4FF' },
+      rock: { word: t('rush.rock'), color: '#D0CDD6' },
     }[rushEvent.kind];
     if (!look) return;
     calloutNonce.current += 1;
@@ -791,6 +794,7 @@ export default function GameScreen({
 
         {/* What's being earned, above the board: the bottom bar is for buttons. */}
         <View style={styles.statusRow}>
+            {!puzzleOnly && (
             <View
               style={styles.rewardChip}
               accessible
@@ -808,6 +812,7 @@ export default function GameScreen({
                 <View style={[styles.bucketMeterFill, { width: `${Math.round(rewardMeter * 100)}%` }]} />
               </View>
             </View>
+            )}
             {featuredType != null && (
               <FeaturedChip styles={styles} type={featuredType} bonus={featuredBonus} reduceMotion={reduceMotion} />
             )}
@@ -842,6 +847,7 @@ export default function GameScreen({
                 frozen={!!flood && flood.frozenLeft > 0}
                 animalRow={FLOOD.animalRow}
                 slowMo={lastChance ? FLOOD.lastChanceSlowMo : 1}
+                worried={floodDanger || lastChance}
                 phase={phase}
                 paused={paused}
                 pendingResolution={pendingResolution}
@@ -851,6 +857,7 @@ export default function GameScreen({
                 highlightType={isRescue ? config.targetType : null}
                 featuredType={featuredType}
                 calm={calm}
+                hintAfter={mode === 'levels' && level === 1 ? 2000 : 6000}
               />
               <Animated.View pointerEvents="none" style={[styles.boardFlash, { opacity: flash }]} />
             </Animated.View>
@@ -963,8 +970,8 @@ export default function GameScreen({
                 accessibilityLabel={t('end.levelCompleteA11y')}
               >{t('end.levelComplete')}</Text>
             )}
-            <LeafReward amount={leavesEarned} />
-            <PlayReward fills={playReward} />
+            <LeafReward amount={puzzleOnly ? 0 : leavesEarned} />
+            <PlayReward fills={puzzleOnly ? 0 : playReward} />
           </View>
         </View>
       )}
@@ -975,8 +982,8 @@ export default function GameScreen({
             <Text style={[styles.overlayText, styles.clearText]} accessibilityRole="header">
               {t(config.mission ? 'result.mission' : 'end.levelComplete')}
             </Text>
-            <LeafReward amount={leavesEarned} />
-            <PlayReward fills={playReward} />
+            <LeafReward amount={puzzleOnly ? 0 : leavesEarned} />
+            <PlayReward fills={puzzleOnly ? 0 : playReward} />
             {result && (
               <>
                 <Text style={styles.introStatLabel}>
@@ -987,7 +994,7 @@ export default function GameScreen({
                 </View>
                 {result.animal != null && (
                   <View style={styles.resultRow}>
-                    <Image source={iconForType(result.animal)} style={styles.resultAnimal} />
+                    <Image source={faceFor(result.animal, 'happy')} style={styles.resultAnimal} />
                     <Text style={styles.introStatLabel}>{t('result.joined', { name: t('animal.name', { type: result.animal }) })}</Text>
                   </View>
                 )}
@@ -1004,8 +1011,8 @@ export default function GameScreen({
                 <Text style={styles.resumeText}>{t('result.next')}</Text>
               </TouchableOpacity>
             )}
-            <TouchableOpacity style={styles.resultVillage} onPress={onVillage} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={t('result.village')}>
-              <Text style={styles.introStatLabel}><Icon name="residents" size={16} /> {t('result.village')}</Text>
+            <TouchableOpacity style={styles.resultVillage} onPress={onVillage} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={t(puzzleOnly ? 'result.home' : 'result.village')}>
+              <Text style={styles.introStatLabel}>{!puzzleOnly && <><Icon name="residents" size={16} /> </>}{t(puzzleOnly ? 'result.home' : 'result.village')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1022,6 +1029,7 @@ export default function GameScreen({
               accessibilityLiveRegion="assertive"
               accessibilityLabel={mode === 'free' ? t('end.timesUpA11y') : t('end.floodedA11y')}
             >{mode === 'free' ? t('end.timesUp') : t('end.flooded')}</Text>
+            <Image source={faceFor(friendWithFaces(config.targetType ?? config.featured), 'crying')} style={styles.resultAnimal} accessible={false} />
             {revivePrompt && (
               <View style={styles.reviveBox}>
                 <Text style={styles.reviveTitle} accessibilityLiveRegion="polite">{t('revive.title')}</Text>

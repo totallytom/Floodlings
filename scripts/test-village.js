@@ -1,3 +1,7 @@
+import { setJob as staff, workersAt as staffOf } from '../src/village/logic.js';
+import { swapVillager } from '../src/village/logic.js';
+import { slotOf, typeIn } from '../src/village/homes.js';
+import { readFileSync } from 'node:fs';
 import { buyRoad, nextRoad } from '../src/village/logic.js';
 import { finishGuide } from '../src/village/account.js';
 import { setAvatar } from '../src/village/account.js';
@@ -19,7 +23,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { VILLAGE } from '../src/village/config.js';
-import { payPlay, buyItem, specialFriend, unlockSpecial, buyLibrary, buyResearch, libraryLevel, nextLibrary, nextResearch, researchLevel, buyCity, cityLevel, limits, nextCity, welcomeHome, jobSlots, setJob, workersAt, accrue, boostLeftMs, startBoost, buyNext, cleanVillage, collectPending, comeBack, incomePerMinute, isVillageUnlocked, leavesDue, newVillage, nextPurchase, shopArtName, shopIncome, startingCoins } from '../src/village/logic.js';
+import { payPlay, buyItem, specialFriends, countGame, tally, unlockSpecial, buyLibrary, buyResearch, libraryLevel, nextLibrary, nextResearch, researchLevel, buyCity, cityLevel, limits, nextCity, welcomeHome, jobSlots, setJob, workersAt, accrue, boostLeftMs, startBoost, buyNext, cleanVillage, collectPending, comeBack, incomePerMinute, isVillageUnlocked, leavesDue, newVillage, nextPurchase, shopArtName, shopIncome, startingCoins } from '../src/village/logic.js';
 import { between, drawPaths, pathCell, pathKey, pathMask, starterPath } from '../src/village/paths.js';
 import { nextMission, openMission, settleMission, accountLevel, activeGoals, claimGoal, recordClears, totalXp, xpFor } from '../src/village/account.js';
 import { bakeTime, collectBake, ovenCount, readyCount, speedBake, startBake, timeLeft } from '../src/village/baking.js';
@@ -837,6 +841,8 @@ test('the level curve is as planned', () => {
 });
 
 // A village still at account level 1.
+// animals.js loads pictures, so the roster is counted from its text.
+const ANIMALS = { length: (readFileSync(new URL('../src/animals.js', import.meta.url), 'utf8').match(/^  \{ id: '/gm) ?? []).length };
 const plain = (extra) => ({ ...rich(extra), account: newVillage().account });
 
 test('cleared levels pay XP once, even after a restart', () => {
@@ -883,7 +889,7 @@ test('collecting a bake pays XP by its hours and counts for goals', () => {
 });
 
 test('there is a mission for every animal after the six bakers', () => {
-  assert.equal(VILLAGE.missions.length, 16);
+  assert.equal(VILLAGE.missions.length, ANIMALS.length - 6);
   const levels = VILLAGE.missions.map(m => m.level);
   assert.deepEqual(levels, [...levels].sort((a, b) => a - b));
   for (const m of VILLAGE.missions) for (const id of Object.keys(m.items)) assert.ok(VILLAGE.baking.items.some(i => i.id === id), id);
@@ -914,7 +920,8 @@ test('a won mission closes and pays XP once; veterans start from their next anim
   assert.equal(totalXp(done), totalXp(open) + VILLAGE.missionXp);
   assert.equal(settleMission(done, 7), done);
   assert.equal(nextMission(v, 12).animal, 12);
-  assert.equal(nextMission(v, 22), null);
+  assert.equal(nextMission(v, 22).animal, 22); // a village that had everyone gets the newcomers
+  assert.equal(nextMission(v, ANIMALS.length), null);
 });
 
 test('shop levels wait for the account level, and only unlocked animals move in', () => {
@@ -932,17 +939,35 @@ test('the town grows taller with City Hall and the river stays south of it', () 
   for (const level of [1, 2, 3]) assert.equal(land(level).areas[0].bottom, riverTop(level));
 });
 
-test('Dooyoo needs level 500 and its leaves, and is bought once', () => {
-  const price = VILLAGE.special.leaves;
-  const at = (levels, leaves) => ({ ...plain({ leaves }), account: { xp: 0, cleared: { levels, rescue: 0 }, mission: null, goals: [] } });
-  assert.equal(specialFriend(at(498, price * 2)).locked, true);
-  const short = at(499, price - 1);
-  assert.equal(unlockSpecial(short), short);
-  const got = unlockSpecial(at(499, price + 1));
-  assert.equal(got.special, true);
-  assert.equal(got.leaves, 1);
-  assert.equal(unlockSpecial(got), got);
-  assert.equal(cleanVillage(JSON.parse(JSON.stringify(got))).special, true);
+test('each special friend is earned by its own goal, once', () => {
+  assert.deepEqual(VILLAGE.specials.map(f => f.id), ['uyu', 'kkami', 'louie', 'dooyoo']);
+  const v = cleanVillage(plain());
+  assert.ok(specialFriends(v).every(f => !f.met && f.have === 0));
+  assert.equal(unlockSpecial(v, 'uyu'), v);
+  const played = { ...v, totals: { ...v.totals, games: 499 } };
+  assert.equal(specialFriends(countGame(played))[0].met, true);
+  const got = unlockSpecial(countGame(played), 'uyu');
+  assert.deepEqual(got.specials, ['uyu']);
+  assert.equal(unlockSpecial(got, 'uyu'), got);
+  assert.deepEqual(cleanVillage(JSON.parse(JSON.stringify(got))).specials, ['uyu']);
+  assert.equal(cleanVillage(JSON.parse(JSON.stringify(got))).totals.games, 500);
+  const stars = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i, { tiles: 6000, fired: 0 }]));
+  assert.equal(specialFriends({ ...v, villagers: stars })[3].met, true);
+});
+
+test('totals count what is earned, not what is spent or bought', () => {
+  const v = cleanVillage(plain({ coins: 100, leaves: 100 }));
+  const earned = tally(v, { ...v, coins: 150, leaves: 120 });
+  assert.deepEqual(earned.totals, { coins: 50, leaves: 20, games: 0 });
+  const spent = { ...earned, coins: 10, leaves: 0 };
+  assert.equal(tally(earned, spent), spent);
+  assert.equal(tally(v, creditLeaves(v, 'leaves_500@1', 500)).totals.leaves, 0);
+});
+
+test('a Dooyoo bought before there were four is still there', () => {
+  const old = { ...JSON.parse(JSON.stringify(plain())), special: true };
+  delete old.specials;
+  assert.deepEqual(cleanVillage(old).specials, ['dooyoo']);
 });
 
 test('the sloth and polar bear missions wait for the tea house and the dock', () => {
@@ -1367,4 +1392,214 @@ test('bought leaves are added once per order and survive a reload', () => {
   assert.equal(creditLeaves(got, 'leaves_500@2', 500).leaves, 1010);
   const back = cleanVillage(JSON.parse(JSON.stringify(got)));
   assert.equal(creditLeaves(back, 'leaves_500@1', 500), back);
+});
+
+test('a home can take another villager, and the two swap', () => {
+  const v = cleanVillage(plain());
+  const lived = { ...v, residents: { ...v.residents, arrived: 6, housed: ['resident_1', 'resident_2'], jobs: { resident_1: 'bakery' } } };
+  const now = lived.paidUntil ?? 0;
+  const got = swapVillager(lived, 'resident_1', 1, 8, now);
+  assert.equal(typeIn(got, 'resident_1'), 1);
+  assert.equal(typeIn(got, 'resident_2'), 0);
+  assert.equal(got.residents.jobs.resident_1, 'bakery'); // the job stays with the home
+  const out = swapVillager(got, 'resident_1', 7, 8, now);
+  assert.equal(slotOf(out, 7), 'resident_1');
+  assert.equal(slotOf(out, 1), 'resident_8');
+  assert.equal(swapVillager(out, 'resident_1', 9, 8, now), out); // not rescued yet
+  assert.deepEqual(cleanVillage(JSON.parse(JSON.stringify(out))).residents.who, out.residents.who);
+  const shared = { ...out, residents: { ...out.residents, who: { resident_1: 4 } } };
+  assert.equal(cleanVillage(JSON.parse(JSON.stringify(shared))).residents.who, undefined);
+});
+
+test('a tapped worker in a full shop is swapped for the newcomer', () => {
+  const v = cleanVillage(plain());
+  const full = { ...v, shops: { ...v.shops, bakery: { level: 3 } }, residents: { ...v.residents, arrived: 3, housed: ['resident_1', 'resident_2', 'resident_3'], jobs: { resident_1: 'bakery', resident_2: 'bakery' } } };
+  const now = full.paidUntil ?? 0;
+  assert.equal(staff(full, 'resident_3', 'bakery', now), full);
+  const got = staff(full, 'resident_3', 'bakery', now, 'resident_2');
+  assert.deepEqual(staffOf(got, 'bakery').sort(), ['resident_1', 'resident_3']);
+});
+
+import { applyProgressRequest, askProgress, HOLD_KEY } from '../src/progressHold.js';
+
+const holdStorage = (start) => {
+  const data = { ...start };
+  return {
+    data,
+    getItem: async k => data[k] ?? null,
+    setItem: async (k, v) => { data[k] = v; },
+    removeItem: async k => { delete data[k]; },
+    getAllKeys: async () => Object.keys(data),
+    multiGet: async keys => keys.map(k => [k, data[k] ?? null]),
+    multiSet: async pairs => pairs.forEach(([k, v]) => { data[k] = v; }),
+    multiRemove: async keys => keys.forEach(k => delete data[k]),
+  };
+};
+
+test('a beginner run sets the save aside and gives it back untouched', async () => {
+  const mine = { cf_village: '{"coins":5}', cf_zoo: 'zoo', cf_language: 'ko', other: 'x' };
+  const s = holdStorage(mine);
+  await askProgress(s, 'start');
+  await applyProgressRequest(s);
+  assert.equal(s.data.cf_village, undefined);
+  assert.equal(s.data.cf_language, 'ko');
+  // Asking again while held must not replace the real save with the new one.
+  s.data.cf_village = 'beginner';
+  s.data.cf_tips = 'beginner';
+  await askProgress(s, 'start');
+  await applyProgressRequest(s);
+  s.data.cf_tips = 'beginner';
+  s.data.cf_language = 'ja';
+  await askProgress(s, 'restore');
+  await applyProgressRequest(s);
+  assert.deepEqual(s.data, { ...mine, cf_language: 'ja' });
+});
+
+test('a restore that stops half way finishes at the next launch', async () => {
+  const s = holdStorage({ cf_village: 'mine' });
+  await askProgress(s, 'start');
+  await applyProgressRequest(s);
+  const write = s.multiSet;
+  s.multiSet = async () => { throw new Error('closed'); };
+  await askProgress(s, 'restore');
+  await assert.rejects(applyProgressRequest(s));
+  assert.ok(s.data[HOLD_KEY]);
+  s.multiSet = write;
+  await applyProgressRequest(s);
+  assert.deepEqual(s.data, { cf_village: 'mine' });
+});
+
+test('there is always a goal on offer until the list is done', () => {
+  const all = VILLAGE.account.goals;
+  let v = cleanVillage(plain({}));
+  v = { ...v, account: { ...v.account, goals: all.slice(0, 4).map(g => g.id) } };
+  assert.deepEqual(activeGoals(v).map(g => g.id), [all[4].id], 'the next one shows early');
+  v = { ...v, account: { ...v.account, goals: all.map(g => g.id) } };
+  assert.deepEqual(activeGoals(v), []);
+  for (let level = 24; level <= VILLAGE.account.maxLevel; level++) assert.ok(all.some(g => g.level === level), `a goal at ${level}`);
+});
+
+test('the long goals count villager levels, research and job buildings, and pay leaves', () => {
+  const only = (id, more) => {
+    const base = cleanVillage(plain({}));
+    return { ...base, ...more, account: { ...base.account, goals: VILLAGE.account.goals.map(g => g.id).filter(x => x !== id) } };
+  };
+  const at = (xp, n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [i, { tiles: xp }]));
+  assert.equal(activeGoals(only('skilled5_6', { villagers: at(1000, 5) }))[0].have, 5);
+  assert.equal(activeGoals(only('skilled5_6', { villagers: at(999, 6) }))[0].have, 0);
+  assert.equal(activeGoals(only('research_15', { research: { blast: 3, bucket: 2 } }))[0].have, 5);
+  assert.equal(activeGoals(only('workshops_5', { shops: { garden: { level: 1 } } }))[0].have, 1);
+  const done = only('skilled5_6', { villagers: at(1000, 6) });
+  assert.equal(claimGoal(done, 'skilled5_6').leaves, done.leaves + 500);
+});
+
+import { claimMilestone, metMilestone, nextMilestone } from '../src/village/milestones.js';
+
+test('each milestone pays its decoration once, in turn', () => {
+  let v = cleanVillage(plain({}));
+  assert.equal(metMilestone(v, 4), null);
+  assert.deepEqual([nextMilestone(v, 4).id, nextMilestone(v, 4).have], ['shops', 0]);
+  // An old save already past two of them collects both, one at a time.
+  v = cleanVillage(plain({ shops: { bakery: { level: 1 }, teahouse: { level: 1 }, dock: { level: 1 } } }));
+  for (const id of ['shops', 'friends']) {
+    assert.equal(metMilestone(v, 8).id, id);
+    v = claimMilestone(v, id, 8);
+    assert.equal(claimMilestone(v, id, 8), v, 'only once');
+  }
+  assert.equal(v.decor.bought.banner, 1);
+  assert.ok(presentItems(v).includes('banner_1') || v.decor.stored.includes('banner_1'));
+  assert.equal(metMilestone(v, 8), null);
+  // Collected ones survive saving and loading.
+  assert.deepEqual(cleanVillage(JSON.parse(JSON.stringify(v))).milestones, ['shops', 'friends']);
+  assert.equal(VILLAGE.milestones.at(-1).target, ANIMALS.length);
+});
+
+import { claimRequest, rollRequests, weekOf, weekRequests } from '../src/village/requests.js';
+
+test('town requests open with the monument, pay once and renew each week', () => {
+  let v = cleanVillage(plain({}));
+  const monday = 20458; // 5 January 2026
+  assert.equal(weekOf(monday), weekOf(monday + 6));
+  assert.equal(weekOf(monday - 1), weekOf(monday) - 1);
+  assert.equal(rollRequests(v, monday), v, 'not before the last milestone');
+  v = rollRequests({ ...v, milestones: ['all'] }, monday);
+  assert.equal(weekRequests(v).length, 3);
+  assert.equal(rollRequests(v, monday + 6), v, 'same week');
+  assert.equal(rollRequests(v, monday - 30), v, 'clock turned back');
+  // Do everything the counters measure.
+  const busy = x => ({ ...x, baking: { ...x.baking, made: { roll: 99 } }, totals: { ...x.totals, games: 99, voyages: 99, brews: 99 }, account: { ...x.account, cleared: { levels: 99, rescue: 0 } } });
+  v = busy(v);
+  const [first] = weekRequests(v);
+  const once = claimRequest(v, first.id);
+  assert.equal(once.leaves, v.leaves + VILLAGE.requests.leaves);
+  assert.equal(once.requests.tickets, 1);
+  assert.equal(claimRequest(once, first.id), once, 'only once');
+  // The rest are paid as the week turns, and six tickets bring a decoration.
+  let next = rollRequests(once, monday + 7);
+  assert.equal(next.requests.tickets, 3);
+  for (const r of next.requests.list) r.base = 0;
+  next = rollRequests(next, monday + 14);
+  assert.equal(next.requests.tickets, 6);
+  assert.equal(next.decor.bought.windmill, 1);
+  const loaded = cleanVillage(JSON.parse(JSON.stringify(next)));
+  assert.deepEqual(loaded.requests, next.requests);
+});
+
+import { findHint, findMatches, isPinned } from '../src/gameLogic.js';
+import { badgeProgress } from '../src/badges.js';
+import { twistOn } from '../src/constants.js';
+
+const rowsOf = (...rows) => rows.map((row, r) => row.map((type, c) => ({ id: r * 10 + c, type })));
+const stableBoard = () => rowsOf([1, 2, 3, 1], [2, 3, 1, 2], [0, 0, 0, 3]);
+
+test('ice takes two matches and rocks only break from beside', () => {
+  const iced = stableBoard();
+  iced[2][1].ice = true;
+  const step = resolveBoard(iced, [1, 2, 3, 4, 5]).steps[0];
+  assert.equal(step.matchedCells.length, 2, 'the iced tile stays');
+  assert.equal(step.typeCounts[0], 2);
+  assert.ok(step.boardAfter.flat().some(c => c.id === 21 && !c.ice), 'with its ice gone');
+
+  const rocky = stableBoard();
+  rocky[2][3] = { ...rocky[2][3], type: 0, rock: true };
+  assert.equal(findMatches(rocky).matchedSet.size, 3, 'a rock is not part of the run');
+  assert.ok(isPinned(rocky, { row: 2, col: 3 }, { row: 1, col: 3 }));
+  const broke = resolveBoard(rocky, [1, 2, 3, 4, 5]).steps[0];
+  assert.equal(broke.matchedCells.length, 4);
+  assert.equal(broke.typeCounts[0], 3, 'a rock counts for no animal');
+});
+
+test('twists start at levels 25 and 40, in Levels only', () => {
+  assert.deepEqual([twistOn('ice', 'levels', 24), twistOn('ice', 'levels', 25), twistOn('rock', 'levels', 39), twistOn('rock', 'levels', 40)], [false, true, false, true]);
+  assert.equal(twistOn('rock', 'endless', 99), false);
+});
+
+test('a badge every ten levels', () => {
+  assert.deepEqual(badgeProgress(9), { have: 0, latest: 0, next: 10 });
+  assert.deepEqual(badgeProgress(25), { have: 2, latest: 20, next: 30 });
+});
+
+test('the hint is a swipe that matches, biggest first', () => {
+  const hint = findHint(rowsOf([1, 1, 2, 1], [3, 4, 1, 2], [2, 3, 4, 3]));
+  assert.deepEqual(hint, { a: { row: 0, col: 2 }, b: { row: 1, col: 2 } });
+  assert.equal(findHint(rowsOf([1, 2], [3, 4])), null);
+});
+
+test('each power set off adds leaves to the level payment', () => {
+  const { perPower, lossShare } = VILLAGE.leaves;
+  assert.equal(leavesDue(40, true, 0, 3), 40 + 3 * perPower);
+  assert.equal(leavesDue(40, false, 0, 3), Math.floor((40 + 3 * perPower) * lossShare));
+  const paid = leavesDue(40, false, 0, 3);
+  assert.equal(leavesDue(50, true, paid, 4), 50 + 4 * perPower - paid, 'only the difference after a continue');
+});
+
+import { shapeCells, ABILITIES } from '../src/abilities.js';
+
+test('every villager has a power the Library can preview', () => {
+  assert.equal(ABILITIES.length, VILLAGE.milestones.at(-1).target);
+  const board = Array.from({ length: 7 }, (_, r) => Array.from({ length: 7 }, (_, c) => ({ type: (r + c) % 4 })));
+  const effects = ['freeze', 'float', 'feast', 'shield', 'drain', 'slow', 'double', 'stash'];
+  for (const { kind } of ABILITIES) {
+    assert.ok(effects.includes(kind) || shapeCells(kind, board, 3, 3).length > 0, kind);
+  }
 });

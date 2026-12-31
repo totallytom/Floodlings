@@ -207,6 +207,26 @@ function SocialLinks({ styles, visible, reduceMotion }) {
   );
 }
 
+// The same picker on its own, for the home screen's globe button.
+export function LanguageModal({ visible, onClose, choice, onChange }) {
+  const styles = useMemo(() => createStyles(COZY_THEME), []);
+  const reduceMotion = useReduceMotion();
+  if (!visible) return null;
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <View style={{ flex: 1, justifyContent: 'center', padding: 20, backgroundColor: 'rgba(40, 28, 22, 0.6)' }}>
+        <View style={{ backgroundColor: '#FFF8EC', borderRadius: 24, borderWidth: 4, borderColor: '#6B3E26', padding: 16, gap: 14 }}>
+          <Text accessibilityRole="header" style={styles.sectionLabel}>🌐 {t('settings.language')}</Text>
+          <LanguagePicker styles={styles} choice={choice} onChange={onChange} visible reduceMotion={reduceMotion} />
+          <TouchableOpacity onPress={onClose} accessibilityRole="button" style={{ alignSelf: 'center', padding: 6 }}>
+            <Text style={styles.sectionLabel}>{t('modes.close')}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 export default function SettingsModal({ visible, onClose, soundEnabled, toggleSound, languageChoice, onChangeLanguage, reminders }) {
   const { mode, toggleTheme } = useThemeMode();
   const styles = useMemo(() => createStyles(COZY_THEME), []);

@@ -1,8 +1,9 @@
 import Icon from './Icon';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { View, Text, Image, Animated, Easing, PanResponder, Dimensions, StyleSheet } from 'react-native';
-import { iconForType, colorForType } from '../animals';
-import { swapCells } from '../gameLogic';
+import { colorForType } from '../animals';
+import { faceFor } from '../faces';
+import { findHint, swapCells } from '../gameLogic';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useSway } from '../hooks/useSway';
 import MatchBurst, { MATCH_FX_LIFETIME_MS } from './MatchFX';
@@ -18,6 +19,15 @@ const FALL_SETTLE_MS = 260;
 const INVALID_REVERT_MS = 160;
 
 const WATER_MOVE_MS = 450;
+// Ice: a pale pane over the tile. Rock: a boulder that hides it.
+const twistStyles = StyleSheet.create({
+  wrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  ice: { ...StyleSheet.absoluteFillObject, margin: 2, borderRadius: 10, borderWidth: 3, borderColor: '#E8FBFF', backgroundColor: 'rgba(150, 220, 250, 0.5)' },
+  shine: { position: 'absolute', top: '14%', left: '16%', width: '34%', height: 4, borderRadius: 2, backgroundColor: '#FFFFFF', transform: [{ rotate: '-40deg' }] },
+  rock: { width: '88%', height: '80%', borderRadius: 16, borderTopLeftRadius: 24, borderWidth: 3, borderColor: '#4C4A50', borderBottomWidth: 6, backgroundColor: '#97959C', alignItems: 'center', justifyContent: 'center' },
+  crack: { width: 3, height: '45%', borderRadius: 2, backgroundColor: '#5E5C63', transform: [{ rotate: '28deg' }] },
+});
+
 // Driftwood: two crossed logs over a pinned tile.
 const logStyles = StyleSheet.create({
   wrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
@@ -39,13 +49,13 @@ function boardToTiles(board, enterRowMap) {
   for (let r = 0; r < board.length; r++) {
     for (let c = 0; c < board[r].length; c++) {
       const cell = board[r][c];
-      if (cell) tiles.push({ id: cell.id, type: cell.type, special: cell.special, log: cell.log, row: r, col: c, enterFromRow: enterRowMap?.get(cell.id) });
+      if (cell) tiles.push({ id: cell.id, type: cell.type, special: cell.special, log: cell.log, ice: cell.ice, rock: cell.rock, row: r, col: c, enterFromRow: enterRowMap?.get(cell.id) });
     }
   }
   return tiles;
 }
 
-function Tile({ id, type, special, log, row, col, tileSize, slowMo = 1, popping, shakeNonce, active, reduceMotion, enterFromRow, onSwipe, target, targetPulse, sway, featured }) {
+function Tile({ id, type, special, log, ice, rock, row, col, tileSize, slowMo = 1, popping, shakeNonce, active, reduceMotion, enterFromRow, onSwipe, target, targetPulse, sway, featured, worried, nudge }) {
   const pos = useRef(new Animated.ValueXY({ x: col * (tileSize + GAP), y: (enterFromRow ?? row) * (tileSize + GAP) })).current;
   const scale = useRef(new Animated.Value(1)).current;
   // Two tiles swapping places move in a straight line directly toward each
@@ -60,6 +70,23 @@ function Tile({ id, type, special, log, row, col, tileSize, slowMo = 1, popping,
   const combinedScale = useRef(Animated.multiply(scale, transitScale)).current;
   const opacity = useRef(new Animated.Value(1)).current;
   const shakeX = useRef(new Animated.Value(0)).current;
+  // A stuck player's hint: the two tiles lean towards each other and back.
+  const lean = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!nudge || reduceMotion) {
+      lean.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(lean, { toValue: 1, duration: 320, useNativeDriver: true }),
+      Animated.timing(lean, { toValue: 0, duration: 320, useNativeDriver: true }),
+      Animated.delay(500),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [!!nudge, reduceMotion]);
+  const leanX = lean.interpolate({ inputRange: [0, 1], outputRange: [0, (nudge?.x ?? 0) * tileSize * 0.22] });
+  const leanY = lean.interpolate({ inputRange: [0, 1], outputRange: [0, (nudge?.y ?? 0) * tileSize * 0.22] });
   const activeRef = useRef(active);
   activeRef.current = active;
 
@@ -170,7 +197,7 @@ function Tile({ id, type, special, log, row, col, tileSize, slowMo = 1, popping,
         {
           width: tileSize,
           height: tileSize,
-          transform: [...pos.getTranslateTransform(), { translateX: shakeX }, { scale: combinedScale }],
+          transform: [...pos.getTranslateTransform(), { translateX: shakeX }, { translateX: leanX }, { translateY: leanY }, { scale: combinedScale }],
           opacity,
         },
       ]}
@@ -192,7 +219,7 @@ function Tile({ id, type, special, log, row, col, tileSize, slowMo = 1, popping,
             reads cleanly. Phase follows the diagonal, so the sway ripples
             across the board. */}
         <Animated.Image
-          source={iconForType(type)}
+          source={faceFor(type, popping ? 'happy' : worried ? 'scared' : null)}
           style={{
             width: tileSize * 0.72,
             height: tileSize * 0.72,
@@ -202,6 +229,12 @@ function Tile({ id, type, special, log, row, col, tileSize, slowMo = 1, popping,
           accessible={false}
         />
       </View>
+      {ice && <View pointerEvents="none" style={twistStyles.ice}><View style={twistStyles.shine} /></View>}
+      {rock && (
+        <View pointerEvents="none" style={twistStyles.wrap}>
+          <View style={twistStyles.rock}><View style={twistStyles.crack} /></View>
+        </View>
+      )}
       {log && (
         <View pointerEvents="none" style={logStyles.wrap}>
           <View style={logStyles.log}><View style={logStyles.end} /><View style={logStyles.grain} /></View>
@@ -231,6 +264,7 @@ function Tile({ id, type, special, log, row, col, tileSize, slowMo = 1, popping,
           style={[styles.featuredStar, { top: -tileSize * 0.06, right: -tileSize * 0.04 }]}
         />
       )}
+      {nudge && <View pointerEvents="none" style={[styles.hintRing, { width: tileSize, height: tileSize, borderRadius: tileSize * 0.26 }]} />}
       {target && (
         <Animated.View
           pointerEvents="none"
@@ -327,7 +361,7 @@ function FloodLayer({ frozen, waterRows, animalRow, numRows, tileSize, width, sl
   );
 }
 
-export default function Board({ board, waterRows = null, frozen = false, animalRow = 0, slowMo = 1, phase, paused, pendingResolution, onSwap, onResolutionDone, onCascadeStep, maxWidth, maxHeight, highlightType = null, featuredType = null, calm = false }) {
+export default function Board({ board, waterRows = null, frozen = false, animalRow = 0, slowMo = 1, phase, paused, pendingResolution, onSwap, onResolutionDone, onCascadeStep, maxWidth, maxHeight, highlightType = null, featuredType = null, calm = false, worried = false, hintAfter = 6000 }) {
   const reduceMotion = useReduceMotion();
   // During the flood's last chance every board animation runs slower, so the
   // final move plays out dramatically.
@@ -387,8 +421,27 @@ export default function Board({ board, waterRows = null, frozen = false, animalR
 
   const displayBoard = optimisticBoard ?? board;
 
+  // After a while without a swipe, one move is pointed out.
+  const [hint, setHint] = useState(null);
+  const [swipes, setSwipes] = useState(0);
+  useEffect(() => {
+    setHint(null);
+    if (!active || !board) return;
+    const timer = setTimeout(() => setHint(findHint(board)), hintAfter);
+    return () => clearTimeout(timer);
+  }, [board, active, swipes, hintAfter]);
+  // Which way the tile at (row, col) leans, if it is half of the hint.
+  const nudgeAt = (row, col) => {
+    if (!hint) return null;
+    const { a, b } = hint;
+    if (row === a.row && col === a.col) return { x: b.col - a.col, y: b.row - a.row };
+    if (row === b.row && col === b.col) return { x: a.col - b.col, y: a.row - b.row };
+    return null;
+  };
+
   const trySwap = useCallback((row, col, dir) => {
     if (!active) return;
+    setSwipes(n => n + 1);
     const a = { row, col };
     const b = { row: row + dir[0], col: col + dir[1] };
     if (b.row < 0 || b.row >= numRows || b.col < 0 || b.col >= numCols) return;
@@ -495,8 +548,12 @@ export default function Board({ board, waterRows = null, frozen = false, animalR
           targetPulse={targetPulse}
           sway={sway}
           featured={t.type === featuredType}
+          worried={worried}
+          nudge={nudgeAt(t.row, t.col)}
           special={t.special}
           log={t.log}
+          ice={t.ice}
+          rock={t.rock}
           enterFromRow={t.enterFromRow}
           popping={poppingKeys.has(`${t.row},${t.col}`)}
           shakeNonce={
@@ -558,6 +615,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.45)',
   },
+  hintRing: { position: 'absolute', borderWidth: 3, borderColor: '#FFFFFF' },
   targetRing: {
     position: 'absolute',
     top: 0,

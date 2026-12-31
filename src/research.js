@@ -1,7 +1,7 @@
 // Library research: what each level of each power does. Plain data and
 // functions, shared by the village, the match-3 game and the balance simulator.
 export const RESEARCH_MAX = 3;
-export const RESEARCH_COSTS = [150, 400, 1000]; // leaves, per level
+export const RESEARCH_COSTS = [150, 500, 1500]; // leaves, per level
 export const RESEARCH_SPHERES = [1, 3, 6]; // and Tea House spheres
 
 // `animal` is the roster index (animals.js, which never reorders) that has to be

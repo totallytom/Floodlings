@@ -1,7 +1,9 @@
 import Icon from '../Icon';
 import AbilityIcon from '../AbilityIcon';
-import React, { useMemo, useState } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { ScrollView, View, Text, Image, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import PowerPreview from './PowerPreview';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ANIMALS, BAKERS, rescueLevelFor } from '../../animals';
 import VillagerStats, { Favourites } from '../VillagerStats';
 import { statOf } from '../../villagers';
@@ -15,6 +17,8 @@ import { t } from '../../i18n';
 import { BOOSTER_ART } from '../../boosterArt';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
+// A small picture in the row below the slides, and the gap after it.
+const STEP = 62;
 const BASE = { bucket: 'bucketDrainRows', freeze: 'freezeSeconds', float: 'floatDrainRows' };
 // The numbers each ability's description mentions.
 const NUMBERS = {
@@ -96,44 +100,138 @@ function Requirement({ styles, index }) {
   );
 }
 
-// The Library's panel: every villager in a grid, the chosen one's ability and
-// its research above it, then the bucket and the Library's own upgrade.
+// The Library's panel: a slide for each villager, with a preview of its power,
+// then the bucket and the Library's own upgrade.
 export default function LibraryResearch({ village, rescued, onResearch, onUpgrade }) {
   const styles = useMemo(createStyles, []);
   const next = nextLibrary(village);
   const [index, setIndex] = useState(0);
   const nameOf = (i) => t('animal.name', { type: i });
-  const { kind } = abilityFor(index);
-  const unlocked = index < rescued;
-  const track = trackFor(kind);
+  const window = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  // As big a preview as leaves the whole slide on one screen.
+  const cell = Math.max(20, Math.min(34, Math.floor((window.height - insets.top - insets.bottom - 590) / 7)));
+  const [extras, setExtras] = useState(false); // the bucket and the Library itself
+  // The sheet's inside, until it has been measured.
+  const [width, setWidth] = useState(Math.min(600, window.width) - 28);
+  const pager = useRef(null);
+  const strip = useRef(null);
+  const last = ANIMALS.length - 1;
 
-  return (
-    <View style={styles.list}>
-      <Text style={styles.note}>{t('powers.step1')} {t('powers.step2')} {t('village.research.where')}</Text>
-      <View style={styles.leaves} accessible accessibilityLabel={t('village.leavesA11y', { n: village.leaves })}>
-        <Image source={ART.icon_leaf} style={styles.coin} />
-        <Text style={styles.name}>{village.leaves.toLocaleString()}</Text>
-        <Text style={styles.name}><Icon name="sphere" size={20} /> {village.spheres ?? 0}</Text>
-      </View>
-      <Text style={styles.note}>{t('village.brew.where')}</Text>
+  // Shows villager `i`, keeping its small picture in view in the row below.
+  const mark = (i) => {
+    setIndex(i);
+    strip.current?.scrollTo?.({ x: Math.max(0, i * STEP - width / 2 + STEP / 2), animated: true });
+  };
+  const go = (i) => {
+    mark(i);
+    pager.current?.scrollTo?.({ x: i * width, animated: false });
+  };
+  const settle = (e) => mark(Math.max(0, Math.min(last, Math.round(e.nativeEvent.contentOffset.x / width))));
+  const arrow = (to, sign, label) => (
+    <TouchableOpacity
+      style={[styles.arrow, (to < 0 || to > last) && styles.off]}
+      onPress={() => go(to)}
+      disabled={to < 0 || to > last}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <Text style={styles.arrowSign} allowFontScaling={false}>{sign}</Text>
+    </TouchableOpacity>
+  );
 
-      <View style={[styles.card, { borderColor: ANIMALS[index].color }]}>
+  const slide = (i) => {
+    const { kind } = abilityFor(i);
+    const unlocked = i < rescued;
+    const track = trackFor(kind);
+    return (
+      <View style={[styles.card, { borderColor: ANIMALS[i].color }]}>
         <View style={styles.cardTop}>
-          <Image source={ANIMALS[index].icon} style={[styles.portrait, !unlocked && styles.shaded]} resizeMode="contain" />
+          <Image source={ANIMALS[i].icon} style={[styles.portrait, !unlocked && styles.shaded]} resizeMode="contain" />
           <View style={styles.cardText}>
-            <Text style={styles.note}>{nameOf(index)}</Text>
+            <Text style={styles.note}>{nameOf(i)}</Text>
             <Text style={styles.title}><AbilityIcon kind={kind} size={26} /> {t(`powers.${kind}.name`)}</Text>
             <Text style={styles.line}>{about(kind, village.research)}</Text>
           </View>
         </View>
-        {unlocked && <VillagerStats villagers={village.villagers} type={index} />}
-        {!unlocked && <Requirement styles={styles} index={index} />}
-        {unlocked && track && <Research styles={styles} village={village} rescued={rescued} id={track} onResearch={onResearch} />}
+        <PowerPreview type={i} research={village.research} cell={cell} />
+        {unlocked && <VillagerStats villagers={village.villagers} type={i} compact />}
+        {!unlocked && <Requirement styles={styles} index={i} />}
+        {/* Only the slide in view can be bought from. */}
+        {unlocked && track && i === index && <Research styles={styles} village={village} rescued={rescued} id={track} onResearch={onResearch} />}
+      </View>
+    );
+  };
+
+  // Swaps between the villagers and everything else the Library sells.
+  const toggle = (
+    <TouchableOpacity style={styles.toggle} onPress={() => setExtras(!extras)} accessibilityRole="button">
+      <Text style={styles.name}>{t(extras ? 'village.library.villagers' : 'village.library.extras')}</Text>
+    </TouchableOpacity>
+  );
+
+  if (extras) {
+    return (
+      <View style={styles.list}>
+        <ScrollView style={styles.grow} contentContainerStyle={styles.more}>
+          <Favourites villagers={village.villagers} />
+
+          <View style={styles.card}>
+            <View style={styles.cardTop}>
+              <Image source={BOOSTER_ART.moves} style={styles.portrait} resizeMode="contain" />
+              <View style={styles.cardText}>
+                <Text style={styles.line}>{t('village.research.bucketAbout')}</Text>
+              </View>
+            </View>
+            <Research styles={styles} village={village} rescued={rescued} id="bucket" onResearch={onResearch} />
+          </View>
+
+          {next && (
+            <View style={styles.upgrade}>
+              <Text style={styles.note}>{t('village.research.opens', { n: next.researchMax })}</Text>
+              {next.locked && <Text style={styles.lock}><Icon name="lock" size={15} /> {t('village.account.needs', { n: next.account })}</Text>}
+              <TouchableOpacity
+                style={[styles.button, !next.affordable && styles.off]}
+                onPress={onUpgrade}
+                disabled={!next.affordable}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !next.affordable }}
+                accessibilityLabel={t('village.research.upgradeA11y', { n: next.cost })}
+              >
+                <Text style={styles.name}>{t('village.research.upgrade')}</Text>
+                <Image source={ART.icon_coin} style={styles.coin} />
+                <Text style={styles.name}>{next.cost.toLocaleString()}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </ScrollView>
+        {toggle}
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.list}>
+      <Text style={styles.note}>{t('powers.step1')} {t('powers.step2')} {t('village.research.where')} {t('village.brew.where')}</Text>
+
+      <View style={styles.grow} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+        <ScrollView ref={pager} contentOffset={{ x: index * width, y: 0 }} horizontal pagingEnabled nestedScrollEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={settle}>
+          {/* Only the neighbours are drawn: there are too many to draw at once. */}
+          {ANIMALS.map((animal, i) => (
+            <ScrollView key={animal.id} style={{ width }} contentContainerStyle={styles.page} nestedScrollEnabled showsVerticalScrollIndicator={false}>
+              {Math.abs(i - index) <= 1 && slide(i)}
+            </ScrollView>
+          ))}
+        </ScrollView>
+      </View>
+      <View style={styles.bar}>
+        {arrow(index - 1, '‹', t('village.showcase.previous'))}
+        <Text style={styles.count} accessibilityLiveRegion="polite">{index + 1} / {ANIMALS.length}</Text>
+        {arrow(index + 1, '›', t('village.showcase.next'))}
+        {toggle}
       </View>
 
-      <Favourites villagers={village.villagers} />
-
-      <View style={styles.grid}>
+      <ScrollView ref={strip} style={styles.fixed} contentOffset={{ x: Math.max(0, index * STEP - width / 2 + STEP / 2), y: 0 }} horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
         {ANIMALS.map((animal, i) => {
           const home = i < rescued;
           const { level } = statOf(village.villagers, i);
@@ -141,7 +239,7 @@ export default function LibraryResearch({ village, rescued, onResearch, onUpgrad
             <TouchableOpacity
               key={animal.id}
               style={[styles.cell, !home && styles.cellLocked, level === 10 && styles.cellGold, i === index && styles.cellOn]}
-              onPress={() => setIndex(i)}
+              onPress={() => go(i)}
               accessibilityRole="button"
               accessibilityState={{ selected: i === index }}
               accessibilityLabel={`${nameOf(i)}: ${t(`powers.${abilityFor(i).kind}.name`)}${home ? '' : ' 🔒'}`}
@@ -154,36 +252,7 @@ export default function LibraryResearch({ village, rescued, onResearch, onUpgrad
             </TouchableOpacity>
           );
         })}
-      </View>
-
-      <View style={styles.card}>
-        <View style={styles.cardTop}>
-          <Image source={BOOSTER_ART.moves} style={styles.portrait} resizeMode="contain" />
-          <View style={styles.cardText}>
-            <Text style={styles.line}>{t('village.research.bucketAbout')}</Text>
-          </View>
-        </View>
-        <Research styles={styles} village={village} rescued={rescued} id="bucket" onResearch={onResearch} />
-      </View>
-
-      {next && (
-        <View style={styles.upgrade}>
-          <Text style={styles.note}>{t('village.research.opens', { n: next.researchMax })}</Text>
-          {next.locked && <Text style={styles.lock}><Icon name="lock" size={15} /> {t('village.account.needs', { n: next.account })}</Text>}
-          <TouchableOpacity
-            style={[styles.button, !next.affordable && styles.off]}
-            onPress={onUpgrade}
-            disabled={!next.affordable}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !next.affordable }}
-            accessibilityLabel={t('village.research.upgradeA11y', { n: next.cost })}
-          >
-            <Text style={styles.name}>{t('village.research.upgrade')}</Text>
-            <Image source={ART.icon_coin} style={styles.coin} />
-            <Text style={styles.name}>{next.cost.toLocaleString()}</Text>
-          </TouchableOpacity>
-        </View>
-      )}
+      </ScrollView>
     </View>
   );
 }
@@ -194,22 +263,30 @@ function createStyles() {
   const name = { fontFamily: DISPLAY_FONT, fontSize: 16, lineHeight: lineHeightFor(16), color: ink };
   const line = { ...name, fontSize: 15, lineHeight: lineHeightFor(15), textAlign: 'center' };
   return StyleSheet.create({
-    list: { gap: 8 },
+    list: { flex: 1, gap: 8 },
+    grow: { flex: 1 },
+    fixed: { flexGrow: 0 },
+    more: { gap: 14, paddingVertical: 4 },
+    toggle: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 14, borderWidth: 2, borderColor: timber, backgroundColor: '#FFF8EC' },
     name,
     line,
     note: { ...line, fontSize: 13, lineHeight: lineHeightFor(13), color: '#6B564C' },
     next: { ...line, color: '#4F7A2E' },
     lock: { ...line, color: '#A8392A' },
     title: { ...line, fontSize: 20, lineHeight: lineHeightFor(20) },
-    leaves: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
     research: { alignItems: 'center', gap: 2 },
-    card: { gap: 6, padding: 8, borderRadius: 16, borderWidth: 3, borderColor: timber, backgroundColor: '#FFF8EC' },
+    card: { gap: 8, padding: 10, borderRadius: 20, borderWidth: 3, borderColor: timber, backgroundColor: '#FFF8EC' },
     cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     cardText: { flex: 1 },
     portrait: { width: 72, height: 72 },
     shaded: { opacity: 0.3 },
     stars: { fontSize: 16, color: '#D89A1E' },
-    grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
+    page: { flexGrow: 1, paddingHorizontal: 2 },
+    bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16 },
+    arrow: { width: 48, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 2, borderColor: timber, backgroundColor: '#FFD36B' },
+    arrowSign: { ...name, fontSize: 26, lineHeight: lineHeightFor(26) },
+    count: { ...name, minWidth: 64, textAlign: 'center' },
+    strip: { gap: 6 },
     cell: { width: 56, height: 56, borderRadius: 14, borderWidth: 2, borderColor: 'rgba(107, 62, 38, 0.35)', backgroundColor: '#F7E6CC', alignItems: 'center', justifyContent: 'center' },
     cellLocked: { backgroundColor: '#CBBFB2' },
     cellOn: { borderWidth: 4, borderColor: '#C4402C' },

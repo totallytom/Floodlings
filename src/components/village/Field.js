@@ -14,7 +14,8 @@ import { VILLAGE } from '../../village/config';
 import { WORLD, canPave, cellNear, fits, footprint, itemFor, land, riverTop, TOWN } from '../../village/grid';
 import { readyCount } from '../../village/baking';
 import { between, pathCell, pathKey, pathMask } from '../../village/paths';
-import { ART, residentArt } from '../../village/art';
+import { ART } from '../../village/art';
+import { typeIn } from '../../village/homes';
 import { residentName } from './names';
 import Walker from './Walker';
 import { ANIMALS } from '../../animals';
@@ -24,6 +25,7 @@ import Night from './Night';
 import { useThemeMode } from '../../hooks/useTheme';
 import { SanctuaryAnimals, SanctuaryGround } from './Sanctuary';
 import { workerArt, workerName } from './names';
+import { petFace } from '../../faces';
 import { anchorOf, strollers, walkers } from '../../village/walk';
 import { t } from '../../i18n';
 import { shopName } from './shopName';
@@ -114,7 +116,7 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, rescued, onShop
     const art = VILLAGE.residents.find(r => r.id === item.resident).art;
     const level = houseLevel(village, item.resident);
     const job = jobOf(village, item.resident);
-    const studying = item.resident === `resident_${(village.school?.student ?? -1) + 1}`;
+    const studying = village.school?.student === typeIn(village, item.resident);
     const picture = [level, level - 1].map(l => ART[`${art}_l${l}`]).find(Boolean) ?? ART[art];
     return (
       <TouchableOpacity
@@ -123,13 +125,13 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, rescued, onShop
         onPress={() => onResidents(item.resident)}
         disabled={arranging}
         accessibilityRole="button"
-        accessibilityLabel={t('village.houseOf', { name: residentName(item.resident) })}
+        accessibilityLabel={t('village.houseOf', { name: residentName(village, item.resident) })}
       >
         <Image source={picture} style={styles.fill} resizeMode="contain" />
         {/* Who lives here and what they do; a star for each house level. */}
         <View style={styles.chipRow}>
           <View style={styles.tag}>
-            <Text style={styles.tagName} allowFontScaling={false} numberOfLines={1}>{residentName(item.resident)}{level > 1 ? ` ${'★'.repeat(level)}` : ''}</Text>
+            <Text style={styles.tagName} allowFontScaling={false} numberOfLines={1}>{residentName(village, item.resident)}{level > 1 ? ` ${'★'.repeat(level)}` : ''}</Text>
             <Text style={styles.tagJob} allowFontScaling={false} numberOfLines={1}>{job ? shopName(job) : t(studying ? 'village.school.studying' : 'village.lookingForWork')}</Text>
           </View>
         </View>
@@ -422,11 +424,11 @@ export default function Field({ village, rescued = 0, positions, arranging, sele
           const doing = job
             ? t('village.atShop', { name: shopName(job) })
             : t(VILLAGE.floodlings.includes(id) ? 'village.free' : 'village.lookingForWork');
-          return <Walker key={`${id}:${anchor.x},${anchor.y}`} source={ART[workerArt(id)]} name={workerName(id)} doing={doing} positions={positions} anchor={anchor} index={index} areas={world.areas} paths={village.paths} />;
+          return <Walker key={`${id}:${anchor.x},${anchor.y}`} source={workerArt(village, id, night ? 'sleepy' : null)} name={workerName(village, id)} doing={doing} positions={positions} anchor={anchor} index={index} areas={world.areas} paths={village.paths} />;
         })}
-        {village?.special && !arranging && positions.city_hall && (
-          <Walker source={ART[VILLAGE.special.id]} name={VILLAGE.special.name} doing={t('village.special.title')} positions={positions} anchor={anchorOf(positions, 'city_hall')} index={3} areas={world.areas} paths={village.paths} />
-        )}
+        {!arranging && positions.city_hall && VILLAGE.specials.filter(f => village?.specials.includes(f.id)).map((pet, i) => (
+          <Walker key={pet.id} source={petFace(pet.id, night ? 'sleepy' : null, ART[pet.id])} name={pet.name} doing={t('village.special.title')} positions={positions} anchor={anchorOf(positions, 'city_hall')} index={3 + i} areas={world.areas} paths={village.paths} />
+        ))}
         {/* Unlocked animals without a house, spread around the town's buildings. */}
         {village && !arranging && roaming.town.map((type, i) => {
           const spots = TOWN.concat('bakery', 'teahouse', 'dock').filter(id => positions[id]);

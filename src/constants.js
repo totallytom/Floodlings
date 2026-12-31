@@ -169,6 +169,10 @@ export const RUSH = {
   surge: { fromLevel: 10, everySeconds: 45, warnSeconds: 5, rows: 0.6 },
   // Logs that pin a tile (can't be swiped) until something next to it is matched.
   driftwood: { fromLevel: 14, everySeconds: 18, max: 4 },
+  // Iced tiles: the first match only breaks the ice, the second clears them.
+  ice: { fromLevel: 25, everySeconds: 14, max: 4 },
+  // Rocks match nothing and can't be moved; a match beside one breaks it.
+  rock: { fromLevel: 40, everySeconds: 22, max: 3 },
   endless: { numTypes: 5, everySeconds: 20, step: 0.1, max: 30, surgeAfter: 45, driftwoodAfter: 90 },
 };
 
@@ -187,6 +191,11 @@ export function rushSpeed(mode, level, seconds) {
 
 export function surgesOn(mode, level, seconds) {
   return mode === 'endless' ? seconds >= RUSH.endless.surgeAfter : level >= RUSH.surge.fromLevel;
+}
+
+// Later board twists, in Levels only, so Endless records stay comparable.
+export function twistOn(kind, mode, level) {
+  return mode === 'levels' && level >= RUSH[kind].fromLevel;
 }
 
 export function driftwoodOn(mode, level, seconds) {

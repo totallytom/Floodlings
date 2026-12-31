@@ -6,8 +6,8 @@ import Icon from '../components/Icon';
 import React, { useMemo, useState } from 'react';
 import { ImageBackground, ScrollView, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ANIMALS, BAKERS, rescueLevelFor } from '../animals';
-import { FLOOD, floodHeadroom, getLevelConfig, isHardLevel } from '../constants';
+import { ANIMALS, BAKERS, puzzleLevelFor, rescueLevelFor } from '../animals';
+import { FLOOD, floodHeadroom, getLevelConfig, isHardLevel, twistOn } from '../constants';
 import { VILLAGE } from '../village/config';
 import { accountLevel, activeGoals, nextMission, totalXp, xpFor } from '../village/account';
 import { ART } from '../village/art';
@@ -31,7 +31,7 @@ function Section({ styles, title, children }) {
   );
 }
 
-export default function GoalCardScreen({ village, level, rescued, inventory, bucketAdded, onAdBucket, onBuyItem, onStart, onPlayMission, onBack, featured = null }) {
+export default function GoalCardScreen({ village, level, rescued, inventory, bucketAdded, onAdBucket, onBuyItem, onStart, onPlayMission, onBack, featured = null, puzzleOnly = false, puzzleAt = 0 }) {
   const styles = useMemo(createStyles, []);
   const [shopping, setShopping] = useState(false);
   const config = getLevelConfig(level);
@@ -42,14 +42,18 @@ export default function GoalCardScreen({ village, level, rescued, inventory, buc
   const [picking, setPicking] = useState(false);
   const team = picked ?? recommendTeam({ size, rescued, traits, saved: village?.team, featured, villagers: village?.villagers });
 
-  const account = village && accountLevel(village);
+  // Puzzle-only hides everything about the village; the team still uses it.
+  const town = puzzleOnly ? null : village;
+  const account = town && accountLevel(town);
   const top = account >= VILLAGE.account.maxLevel;
-  const have = village ? totalXp(village) - xpFor(account) : 0;
-  const need = village && !top ? xpFor(account + 1) - xpFor(account) : 1;
-  const goals = village ? activeGoals(village).slice(0, GOALS_ON_CARD) : [];
+  const have = town ? totalXp(town) - xpFor(account) : 0;
+  const need = town && !top ? xpFor(account + 1) - xpFor(account) : 1;
+  const goals = town ? activeGoals(town).slice(0, GOALS_ON_CARD) : [];
   // Levels bring home the bakers; missions bring the rest.
-  const joinsAt = rescued < BAKERS ? rescueLevelFor(rescued) : null;
-  const mission = village && joinsAt == null ? nextMission(village, rescued) : null;
+  const joinsAt = puzzleOnly
+    ? (rescued < ANIMALS.length ? puzzleLevelFor(rescued, rescued, level, puzzleAt) : null)
+    : (rescued < BAKERS ? rescueLevelFor(rescued) : null);
+  const mission = town && joinsAt == null ? nextMission(town, rescued) : null;
   const buckets = FLOOD.startBuckets + inventory.moves + (bucketAdded ? 1 : 0);
 
   return (
@@ -64,12 +68,15 @@ export default function GoalCardScreen({ village, level, rescued, inventory, buc
             <View style={styles.main}>
               <Text style={styles.goal}>{t('goal.main', { score })}</Text>
               <Text style={styles.note}>{t('intro.water')}: <AbilityIcon kind="wave" size={16} /> {floodHeadroom(FLOOD.startRows)}</Text>
+              {['ice', 'rock'].filter(kind => twistOn(kind, 'levels', level)).map(kind => (
+                <Text key={kind} style={styles.note}>{t(`goal.${kind}`)}</Text>
+              ))}
             </View>
 
             <TeamPicker team={team} size={size} rescued={rescued} traits={traits} villagers={village?.villagers} featured={featured}
               open={picking} onToggleOpen={() => setPicking(v => !v)} onPick={setPicked} />
 
-            {village && (
+            {town && (
               <Section styles={styles} title={t('goal.counts')}>
                 <Text style={styles.text}>{t('village.account.title', { n: account })}{top ? '' : ` · +${VILLAGE.account.clearXp} XP`}</Text>
                 <View style={styles.track} accessible accessibilityLabel={top ? t('village.account.max') : t('village.account.xp', { n: have, max: need })}>
@@ -133,7 +140,7 @@ export default function GoalCardScreen({ village, level, rescued, inventory, buc
                   </View>
                 ))}
                 <View style={styles.grow} />
-                {village && (
+                {town && (
                   <TouchableOpacity style={styles.small} onPress={() => setShopping(true)} accessibilityRole="button">
                     <Text style={styles.text}>{t('village.store.items')}</Text>
                   </TouchableOpacity>

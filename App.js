@@ -10,6 +10,7 @@ import { useLanguage } from './src/hooks/useLanguage';
 import { useRewards } from './src/hooks/useRewards';
 import { useReminders } from './src/hooks/useReminders';
 import { ANIMALS, featuredAnimalFor } from './src/animals';
+import PuzzleHome from './src/screens/PuzzleHome';
 import { applyAnalyticsConsent } from './src/analytics';
 import { ThemeProvider, CozyScope } from './src/hooks/useTheme';
 import { LEAF_PACKS, usePurchases } from './src/hooks/usePurchases';
@@ -106,10 +107,12 @@ export default function App() {
   const teamRef = useRef(null);
   const useVillagersRef = useRef(null);
   const rewardPlayRef = useRef(null);
+  const gamePlayedRef = useRef(null);
   const researchRef = useRef(null);
   const game = useGame({
     onLeaves: (n) => addLeavesRef.current?.(n),
     onPlayReward: (fills, endless) => rewardPlayRef.current?.(fills, endless),
+    onGamePlayed: () => gamePlayedRef.current?.(),
     getResearch: () => researchRef.current,
     getPerks: () => perksRef.current,
     getVillagers: () => villagersRef.current,
@@ -120,6 +123,7 @@ export default function App() {
     adsRemoved: purchases.adsRemoved,
     rewards,
     resultScreen: true,
+    puzzleOnly: !!settings.puzzleOnly,
   });
   const featuredAnimal = featuredAnimalFor(rewards.today, game.zoo.rescued);
   const village = useVillage({ completedLevels: game.completedLevels, cleared: game.cleared, rescued: game.zoo.rescued });
@@ -132,7 +136,7 @@ export default function App() {
     claimedToday: rewards.loaded && !rewards.status.available,
     rescued: game.zoo.rescued,
     language: language.active,
-    bakedAt: allReadyAt(village.village, Date.now()),
+    bakedAt: settings.puzzleOnly ? null : allReadyAt(village.village, Date.now()),
   });
   // XP and zoo as they were before the level, so the result can say what moved.
   const beforeRef = useRef({ xp: 0, rescued: 0 });
@@ -144,6 +148,7 @@ export default function App() {
   teamRef.current = village.village?.team ?? null;
   useVillagersRef.current = village.useVillagers;
   rewardPlayRef.current = village.rewardPlay;
+  gamePlayedRef.current = village.playedGame;
   earnRef.current = village.earn;
   researchRef.current = village.village?.research ?? null;
   // What a bucket drains on the board being played.
@@ -249,7 +254,53 @@ export default function App() {
     };
   }, [fontsLoaded]);
 
-  if (!fontsLoaded) return null;
+  if (!fontsLoaded || settings.puzzleOnly === null) return null;
+
+  const homeMenu = (
+    <HomeScreen
+      puzzleOnly={!!settings.puzzleOnly}
+      onTogglePuzzleOnly={settings.togglePuzzleOnly}
+      onReplayTips={tips.replay}
+      onOpenMap={() => setCardOpen(true)}
+      onPlayEndless={game.startEndlessGame}
+      endlessBest={game.endlessBest}
+      onOpenShop={shopVisible ? () => openShop('home') : null}
+      highScore={game.highScore}
+      bestLevel={game.bestLevel}
+      onPlay={game.startGame}
+      onRestart={game.restartGame}
+      levelsProgress={game.levelsProgress}
+      levelsStars={game.levelsStars}
+      freeBestScore={game.freeBestScore}
+      onPlayFree={game.startFreeGame}
+      zenBestScore={game.zenBestScore}
+      onPlayZen={game.startZenGame}
+      rescueBestScore={game.rescueBestScore}
+      rescueBestLevel={game.rescueBestLevel}
+      onPlayRescue={game.startRescueGame}
+      onRestartRescue={game.restartRescueGame}
+      rescueProgress={game.rescueProgress}
+      rescueStars={game.rescueStars}
+      villagers={village.village?.villagers}
+      soundEnabled={settings.soundEnabled}
+      toggleSound={settings.toggleSound}
+      settingsOpen={settingsOpen}
+      setSettingsOpen={setSettingsOpen}
+      languageChoice={language.choice}
+      onChangeLanguage={language.changeLanguage}
+      zooRescued={game.zoo.rescued}
+      zooTotal={ANIMALS.length}
+    puzzleAt={game.zoo.puzzleAt}
+      levelsCleared={game.cleared?.levels ?? 0}
+      rewards={rewards}
+      adBoost={adBoost}
+      giftAutoShown={giftAutoShown}
+      onGiftAutoShown={() => setGiftAutoShown(true)}
+      reminders={reminders}
+      featuredAnimal={featuredAnimal}
+      research={village.village?.research}
+    />
+  );
 
   return (
     <ThemeProvider>
@@ -278,6 +329,8 @@ export default function App() {
         {game.screen === 'home' && cardOpen && (
           <GoalCardScreen
             village={village.village}
+            puzzleOnly={!!settings.puzzleOnly}
+            puzzleAt={game.zoo.puzzleAt}
             level={game.levelsProgress.level}
             rescued={game.zoo.rescued}
             inventory={rewards.inventory}
@@ -295,7 +348,7 @@ export default function App() {
           />
         )}
         {/* The village is the home screen; the menu is drawn over it. */}
-        {game.screen === 'home' && !cardOpen && (
+        {game.screen === 'home' && !cardOpen && !settings.puzzleOnly && (
           <VillageScreen
             tips={tips}
             village={village.village}
@@ -333,6 +386,9 @@ export default function App() {
             onUnlockSpecial={village.unlockFriend}
             inventory={rewards.inventory}
             onCollectLevelUp={village.takeLevelUp}
+            onCollectMilestone={village.takeMilestone}
+            onClaimRequest={village.takeRequest}
+            onPreviewRequests={village.previewRequests}
             onPickAvatar={village.pickAvatar}
             onGuideDone={village.endGuide}
             onUpgradeRoad={village.upgradeRoad}
@@ -344,6 +400,7 @@ export default function App() {
             onBrew={village.brew}
             onTakeBrew={village.takeBrew}
             onUpgradeHouse={village.betterHouse}
+            onSwapVillager={(slot, type) => village.swap(slot, type, game.zoo.rescued)}
             onSail={village.sail}
             onTakeVoyage={village.takeVoyage}
             onCollectPlanks={village.takePlanks}
@@ -393,49 +450,10 @@ export default function App() {
               if (reward) rewards.grant(reward);
               return reward;
             }}
-            menu={
-              <HomeScreen
-                onReplayTips={tips.replay}
-                onOpenMap={() => setCardOpen(true)}
-                onPlayEndless={game.startEndlessGame}
-                endlessBest={game.endlessBest}
-                onOpenShop={shopVisible ? () => openShop('home') : null}
-                highScore={game.highScore}
-                bestLevel={game.bestLevel}
-                onPlay={game.startGame}
-                onRestart={game.restartGame}
-                levelsProgress={game.levelsProgress}
-                levelsStars={game.levelsStars}
-                freeBestScore={game.freeBestScore}
-                onPlayFree={game.startFreeGame}
-                zenBestScore={game.zenBestScore}
-                onPlayZen={game.startZenGame}
-                rescueBestScore={game.rescueBestScore}
-                rescueBestLevel={game.rescueBestLevel}
-                onPlayRescue={game.startRescueGame}
-                onRestartRescue={game.restartRescueGame}
-                rescueProgress={game.rescueProgress}
-                rescueStars={game.rescueStars}
-                villagers={village.village?.villagers}
-                soundEnabled={settings.soundEnabled}
-                toggleSound={settings.toggleSound}
-                settingsOpen={settingsOpen}
-                setSettingsOpen={setSettingsOpen}
-                languageChoice={language.choice}
-                onChangeLanguage={language.changeLanguage}
-                zooRescued={game.zoo.rescued}
-                zooTotal={ANIMALS.length}
-                rewards={rewards}
-                adBoost={adBoost}
-                giftAutoShown={giftAutoShown}
-                onGiftAutoShown={() => setGiftAutoShown(true)}
-                reminders={reminders}
-                featuredAnimal={featuredAnimal}
-                research={village.village?.research}
-              />
-            }
+            menu={homeMenu}
           />
         )}
+        {game.screen === 'home' && !cardOpen && settings.puzzleOnly && <PuzzleHome>{homeMenu}</PuzzleHome>}
         {game.screen === 'game' && (
           <CozyScope>
             <GameScreen
@@ -459,7 +477,8 @@ export default function App() {
               celebration={game.celebration}
               zooRescued={game.zoo.rescued}
               onFinishCelebration={game.finishCelebration}
-              result={result}
+              result={settings.puzzleOnly ? null : result}
+              puzzleOnly={!!settings.puzzleOnly}
               onNext={() => game.leaveResult(() => setCardOpen(true))}
               onVillage={() => game.leaveResult()}
               shuffles={rewards.inventory.shuffle}
@@ -514,6 +533,7 @@ export default function App() {
               playReward={game.playReward}
               playLeaves={game.playLeaves}
               mission={!!game.config.mission && game.mode === 'rescue'}
+              friend={game.config.targetType ?? game.config.featured}
               onPlayAgain={game.config.mission && game.mode === 'rescue' ? () => game.startMission(game.config.mission.animal) : game.mode === 'endless' ? game.startEndlessGame : game.mode === 'free' ? game.startFreeGame : game.mode === 'rescue' ? game.startRescueGame : game.startGame}
               onHome={() => game.setScreen('home')}
               onContinue={game.onContinue}

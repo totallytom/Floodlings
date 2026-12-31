@@ -105,7 +105,20 @@ export const ART = {
   animal_7: require('../../assets/img/zoo/penguin.png'),
   animal_8: require('../../assets/img/zoo/pig.png'),
   animal_9: require('../../assets/img/zoo/giraffe.png'),
-  dooyoo: require('../../assets/img/zoo/Dooyoo-happy.png'),
+  dooyoo: require('../../assets/img/zoo/dooyoo.png'),
+  kkami: require('../../assets/img/zoo/kkami.png'),
+  uyu: require('../../assets/img/zoo/uyu.png'),
+  louie: require('../../assets/img/zoo/louie.png'),
+  // Milestone rewards. Placeholders until final art.
+  banner: require('../../assets/village/banner.png'),
+  well: require('../../assets/village/well.png'),
+  clock: require('../../assets/village/clock.png'),
+  monument: require('../../assets/village/monument.png'),
+  // Town request rewards. Placeholders until final art.
+  windmill: require('../../assets/village/windmill.png'),
+  swing: require('../../assets/village/swing.png'),
+  arch: require('../../assets/village/arch.png'),
+  pond: require('../../assets/village/pond.png'),
   // Winter pack. Placeholders until final art.
   snowman: require('../../assets/village/snowman.png'),
   snowpine: require('../../assets/village/snowpine.png'),

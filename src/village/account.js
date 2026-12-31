@@ -1,6 +1,8 @@
 // The account level: XP, what it gates and the village goals. Plain functions,
 // so they run under Node. Not the map level: this one never goes down.
 import { VILLAGE } from './config.js';
+import { TRACKS } from '../research.js';
+import { statOf } from '../villagers.js';
 
 // The animals that come from levels, before the first mission (see animals.js,
 // which loads pictures and so can't be read from here under Node).
@@ -66,6 +68,9 @@ export function goalProgress(village, goal) {
   switch (goal.kind) {
     case 'decor': return Object.values(village.decor.bought).reduce((a, b) => a + b, 0) - village.decor.stored.length;
     case 'house': return village.residents.housed.length;
+    case 'skilled': return Object.keys(village.villagers ?? {}).filter(type => statOf(village.villagers, type).level >= goal.at).length;
+    case 'research': return TRACKS.reduce((sum, track) => sum + (village.research?.[track.id] ?? 0), 0);
+    case 'workshops': return VILLAGE.shops.filter(s => s.workshop && village.shops[s.id]?.level > 0).length;
     case 'path': return village.paths.length;
     case 'job': return Object.values(village.floodlings).filter(Boolean).length + Object.keys(village.residents.jobs).length;
     case 'bake': return made[goal.item] ?? 0;
@@ -77,10 +82,12 @@ export function goalProgress(village, goal) {
 }
 
 // The goals on show: the first ones not yet claimed that the level has opened.
+// With none open, the next one shows early, so there's always something to do.
 export function activeGoals(village) {
   const level = accountLevel(village);
-  return GOALS
-    .filter(g => g.level <= level && !village.account.goals.includes(g.id))
+  const left = GOALS.filter(g => !village.account.goals.includes(g.id));
+  const open = left.filter(g => g.level <= level);
+  return (open.length ? open : left.slice(0, 1))
     .slice(0, goalsShown)
     .map(g => {
       const have = Math.max(0, Math.min(g.target, goalProgress(village, g)));
@@ -92,7 +99,7 @@ export function claimGoal(village, id) {
   const goal = activeGoals(village).find(g => g.id === id);
   if (!goal?.met) return village;
   const { account } = village;
-  return { ...village, account: { ...account, xp: account.xp + goal.xp, goals: [...account.goals, id] } };
+  return { ...village, leaves: village.leaves + (goal.leaves ?? 0), account: { ...account, xp: account.xp + goal.xp, goals: [...account.goals, id] } };
 }
 
 // Rescue missions. `rescued` counts the zoo, so it's also the next animal.

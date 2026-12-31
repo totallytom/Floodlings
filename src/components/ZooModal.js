@@ -7,16 +7,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { usePopIn } from '../hooks/usePopIn';
 import { useSway } from '../hooks/useSway';
-import { ANIMALS, colorForType, iconForType, rescueLevelFor, DEV_PREVIEW_INDEX } from '../animals';
+import { ANIMALS, colorForType, iconForType, rescueLevelFor, puzzleLevelFor, DEV_PREVIEW_INDEX } from '../animals';
 import { Awning, COZY_THEME } from './Cozy';
 import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 
 const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
 
-function AnimalTile({ styles, index, rescued, visible, reduceMotion, sway, featured, onSelect }) {
+function AnimalTile({ styles, index, rescued, visible, reduceMotion, sway, featured, onSelect, levelFor }) {
   const pop = usePopIn(visible, 180 + index * 60, reduceMotion);
-  const unlockLevel = rescueLevelFor(index);
+  const unlockLevel = levelFor(index, rescued);
 
   if (rescued) {
     return (
@@ -70,10 +70,10 @@ function AnimalTile({ styles, index, rescued, visible, reduceMotion, sway, featu
 
 // Close-up of one animal: a big portrait that springs in, bounces when tapped,
 // and sways like the tiles. Locked animals show as a big mystery silhouette.
-function AnimalDetail({ styles, villagers, index, rescued, featured, sway, reduceMotion, onClose }) {
+function AnimalDetail({ styles, villagers, index, rescued, featured, sway, reduceMotion, onClose, levelFor }) {
   const enter = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
   const hop = useRef(new Animated.Value(0)).current;
-  const unlockLevel = rescueLevelFor(index);
+  const unlockLevel = levelFor(index, rescued);
 
   useEffect(() => {
     Haptics.selectionAsync();
@@ -157,8 +157,11 @@ function AnimalDetail({ styles, villagers, index, rescued, featured, sway, reduc
   );
 }
 
-export default function ZooModal({ visible, onClose, rescued, featured = null, villagers }) {
+export default function ZooModal({ visible, onClose, rescued, featured = null, villagers, puzzle = null }) {
   const styles = useMemo(() => createStyles(COZY_THEME), []);
+  // When an animal arrives. In puzzle-only play every one still to come has a
+  // level (`have` says which are already home).
+  const levelFor = (index, have) => (puzzle && !have ? puzzleLevelFor(index, rescued, puzzle.level, puzzle.puzzleAt) : rescueLevelFor(index));
   // Padded from the provider's insets rather than a SafeAreaView: inside a
   // sliding Modal, SafeAreaView measures mid-animation, reads 0 and the header
   // ends up under the notch / Dynamic Island.
@@ -229,21 +232,22 @@ export default function ZooModal({ visible, onClose, rescued, featured = null, v
               />
             </View>
             <Text style={styles.heroNext} maxFontSizeMultiplier={1.3}>
-              {allRescued ? t('zoo.allRescued') : rescueLevelFor(rescued) == null ? t('zoo.detailMission') : t('zoo.next', { n: rescueLevelFor(rescued) })}
+              {allRescued ? t('zoo.allRescued') : levelFor(rescued) == null ? t('zoo.detailMission') : t('zoo.next', { n: levelFor(rescued) })}
             </Text>
           </Animated.View>
 
-          <View style={styles.howTo} accessible accessibilityLabel={`${t('zoo.howToTitle')}. ${t('zoo.howTo')}`}>
+          <View style={styles.howTo} accessible accessibilityLabel={`${t('zoo.howToTitle')}. ${t(puzzle ? 'zoo.howTo' : 'zoo.howTo.village')}`}>
             <Text style={styles.howToIcon} allowFontScaling={false}>💡</Text>
             <View style={styles.howToBody}>
               <Text style={styles.howToTitle} maxFontSizeMultiplier={1.3}>{t('zoo.howToTitle')}</Text>
-              <Text style={styles.howToText} maxFontSizeMultiplier={1.3}>{t('zoo.howTo')}</Text>
+              <Text style={styles.howToText} maxFontSizeMultiplier={1.3}>{t(puzzle ? 'zoo.howTo' : 'zoo.howTo.village')}</Text>
             </View>
           </View>
 
           <View style={styles.grid}>
             {ANIMALS.map((animal, i) => (
               <AnimalTile
+                levelFor={levelFor}
                 key={animal.id}
                 styles={styles}
                 index={i}
@@ -263,6 +267,7 @@ export default function ZooModal({ visible, onClose, rescued, featured = null, v
         </ScrollView>
         {selected !== null && (
           <AnimalDetail
+            levelFor={levelFor}
             villagers={villagers}
             styles={styles}
             index={selected}

@@ -4,14 +4,14 @@ import { AccessibilityInfo, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { generateBoard, isAdjacent, swapCells, wouldMatch, resolveBoard, shuffleBoard, tilesCleared, isPinned, addDriftwood, addCharges } from '../gameLogic';
-import { getLevelConfig, getFreeModeConfig, getZenModeConfig, getRescueLevelConfig, FREE_MODE_SECONDS, starsForScore, isGreatMove, FLOOD, floodHeadroom, RUSH, rushSpeed, surgesOn, driftwoodOn } from '../constants';
+import { getLevelConfig, getFreeModeConfig, getZenModeConfig, getRescueLevelConfig, FREE_MODE_SECONDS, starsForScore, isGreatMove, FLOOD, floodHeadroom, RUSH, rushSpeed, surgesOn, driftwoodOn, twistOn } from '../constants';
 import { t } from '../i18n';
 import { withResearch } from '../research';
 import { VILLAGE } from '../village/config';
 import { BOOST, POWER } from '../abilities';
 import { tierOf } from '../villagers';
 import { chargeNeed, teamTypes } from '../team';
-import { ANIMALS, BAKERS, powerFor, STARTING_ANIMALS, paletteFor, rescuedCountFor, earnedBeforeMissions, featuredAnimalFor, withFeatured, FEATURED_BONUS_PER_TILE } from '../animals';
+import { ANIMALS, BAKERS, powerFor, STARTING_ANIMALS, paletteFor, rescuedCountFor, earnedBeforeMissions, RESCUE_STEP, featuredAnimalFor, withFeatured, FEATURED_BONUS_PER_TILE } from '../animals';
 import { dayNumber } from './useRewards';
 import { track } from '../analytics';
 import { useGameSounds } from './useGameSounds';
@@ -57,7 +57,7 @@ function announceIOS(message) {
   if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
 }
 
-export default function useGame({ soundEnabled = true, adsReady = false, adsRemoved = false, rewards = null, onLeaves = null, onPlayReward = null, getResearch = null, getPerks = null, getVillagers = null, onVillagerUse = null, getTeam = null, resultScreen = false } = {}) {
+export default function useGame({ soundEnabled = true, adsReady = false, adsRemoved = false, rewards = null, onLeaves = null, onPlayReward = null, onGamePlayed = null, getResearch = null, getPerks = null, getVillagers = null, onVillagerUse = null, getTeam = null, resultScreen = false, puzzleOnly = false } = {}) {
   const { playSwap, playCombo, playClear, playFailed, playLowMoves, playWaterRise, playDrain, playLastChance, playHeartbeat, setWaterAmbience } = useGameSounds(soundEnabled);
   const { trackLevelClear, showInterstitial, showRewarded, rewLoaded, interstitialsShown } = useAds({ adsReady, adsRemoved });
   const [screen, setScreen] = useState('home');
@@ -152,6 +152,16 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
   const onLeavesRef = useRef(onLeaves);
   const onPlayRewardRef = useRef(onPlayReward);
   onPlayRewardRef.current = onPlayReward;
+  const puzzleOnlyRef = useRef(puzzleOnly);
+  puzzleOnlyRef.current = puzzleOnly;
+  const onGamePlayedRef = useRef(onGamePlayed);
+  onGamePlayedRef.current = onGamePlayed;
+  // Once a game: a board that's flooded, revived and then won is still one.
+  const countGame = () => {
+    if (statsRef.current.counted) return;
+    statsRef.current.counted = true;
+    onGamePlayedRef.current?.();
+  };
   const [playReward, setPlayReward] = useState(0); // full meters this game
   const [playLeaves, setPlayLeaves] = useState(0); // and the leaves they paid
   onLeavesRef.current = onLeaves;
@@ -244,7 +254,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
         // earned by then. Marked straight away, so that happens only once.
         const owed = saved.missions ? rescuedCountFor(furthest - 1) : earnedBeforeMissions(furthest - 1);
         const rescued = Math.min(ANIMALS.length, Math.max(saved.rescued ?? STARTING_ANIMALS, owed));
-        const z = { rescued, celebrated: Math.min(rescued, saved.celebrated ?? STARTING_ANIMALS), missions: true };
+        const z = { rescued, celebrated: Math.min(rescued, saved.celebrated ?? STARTING_ANIMALS), missions: true, puzzleAt: saved.puzzleAt ?? 0 };
         if (!saved.missions) AsyncStorage.setItem(ZOO_KEY, JSON.stringify(z));
         zooRef.current = z;
         setZoo(z);
@@ -263,9 +273,15 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
   // (roster index), or null.
   const recordClear = useCallback((lvl) => {
     const z = zooRef.current;
-    const rescued = Math.max(z.rescued, rescuedCountFor(lvl));
+    let rescued = Math.max(z.rescued, rescuedCountFor(lvl));
+    let { puzzleAt = 0 } = z;
+    // Without the village there are no missions, so levels bring the rest.
+    if (puzzleOnlyRef.current && z.rescued >= BAKERS && lvl % RESCUE_STEP === 0 && lvl > puzzleAt && z.rescued < ANIMALS.length) {
+      rescued = z.rescued + 1;
+      puzzleAt = lvl;
+    }
     if (rescued !== z.rescued) {
-      saveZoo({ ...z, rescued });
+      saveZoo({ ...z, rescued, puzzleAt });
       for (let i = z.rescued; i < rescued; i++) track.animalRescued(ANIMALS[i].id, i + 1);
     }
     return rescued > z.celebrated ? z.celebrated : null;
@@ -350,7 +366,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
   // Pays this attempt's leaves, at a win or a Game Over. Quitting pays nothing.
   const payLeaves = useCallback((won) => {
     const st = statsRef.current;
-    const due = leavesDue(st.tiles, won, st.leavesPaid);
+    const due = leavesDue(st.tiles, won, st.leavesPaid, st.specials);
     st.leavesPaid = (st.leavesPaid || 0) + due;
     setLeavesEarned(due);
     if (due > 0) onLeavesRef.current?.(due);
@@ -473,7 +489,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
   // A fresh level starts with the water at FLOOD.startRows; Free/Zen have none.
   const resetFlood = useCallback((on, extraBuckets = 0) => {
     movesUsedRef.current = 0;
-    statsRef.current = { seconds: 0, lastChances: 0, bucketsUsed: 0, specials: 0, badSwipes: 0, assisted: extraBuckets > 0, speedSteps: 0, driftIn: RUSH.driftwood.everySeconds, tiles: 0, leavesPaid: 0 };
+    statsRef.current = { seconds: 0, lastChances: 0, bucketsUsed: 0, specials: 0, badSwipes: 0, assisted: extraBuckets > 0, speedSteps: 0, driftIn: RUSH.driftwood.everySeconds, iceIn: RUSH.ice.everySeconds, rockIn: RUSH.rock.everySeconds, tiles: 0, leavesPaid: 0 };
     setLeavesEarned(0);
     setPlayReward(0);
     setPlayLeaves(0);
@@ -658,6 +674,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
   // home) replays that same level from 0, while the rewarded-ad Continue keeps the
   // score (it's still in memory and gets re-checkpointed by startNewLevel).
   const endGame = useCallback(() => {
+    countGame();
     saveHighScore(scoreRef.current);
     payLeaves(false);
     recordLoss('levels');
@@ -695,6 +712,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
   }, [applyConfig, resetFlood]);
 
   const endEndlessGame = useCallback(() => {
+    countGame();
     const seconds = Math.floor(statsRef.current.seconds);
     setRunSeconds(seconds);
     track.sessionEnd('endless', scoreRef.current);
@@ -703,6 +721,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
   }, [saveEndlessBest, showInterstitial]);
 
   const endRescueGame = useCallback(() => {
+    countGame();
     if (configRef.current?.mission) {
       payLeaves(false);
       setScreen('gameover');
@@ -1083,6 +1102,20 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
       }
     }
 
+    // Ice and rocks arrive the same way, on their own clocks.
+    for (const kind of ['ice', 'rock']) {
+      if (!twistOn(kind, m, lvl)) continue;
+      st[`${kind}In`] -= dt;
+      if (st[`${kind}In`] > 0) continue;
+      st[`${kind}In`] = RUSH[kind].everySeconds;
+      const next = boardRef.current && addDriftwood(boardRef.current, f.rows, RUSH[kind].max, kind);
+      if (next) {
+        boardRef.current = next;
+        setBoard(next);
+        emitRush(kind);
+      }
+    }
+
     const scale = configRef.current?.riseScale ?? 1;
     // Sloth's slow: the water climbs at half speed for a while.
     const slowed = f.slowLeft > 0 ? POWER.slowFactor : 1;
@@ -1225,6 +1258,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
       }
       setLevelStats({ stars: starsForScore(rescueCountRef.current, cfg.targetCount) });
       payLeaves(true);
+      countGame();
       track.levelEnd('mission', levelRef.current, true, levelExtras());
       const z = zooRef.current;
       if (z.rescued === animal) {
@@ -1248,6 +1282,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
         setLevelStats({ stars });
         saveStars('rescue', levelRef.current, stars);
         payLeaves(true);
+        countGame();
         track.levelEnd('rescue', levelRef.current, true, { stars, ...levelExtras() });
         setFailStreak('rescue', 0, 0);
         const celebrate = recordClear(levelRef.current);
@@ -1272,6 +1307,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
       setLevelStats({ stars });
       saveStars('levels', levelRef.current, stars);
       payLeaves(true);
+      countGame();
       track.levelEnd('levels', levelRef.current, true, { stars, ...levelExtras() });
       setFailStreak('levels', 0, 0);
       const celebrate = recordClear(levelRef.current);

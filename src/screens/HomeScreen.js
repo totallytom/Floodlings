@@ -1,20 +1,23 @@
 import AbilityIcon from '../components/AbilityIcon';
 import Icon from '../components/Icon';
 import React, { useRef, useEffect, useState, useMemo } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, Animated, Easing, ScrollView, Alert, Linking, Modal } from 'react-native';
+import { View, Text, Image, TouchableOpacity, StyleSheet, Animated, Easing, ScrollView, Alert, Linking, Modal, DevSettings } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import SettingsModal from '../components/SettingsModal';
+import SettingsModal, { LanguageModal } from '../components/SettingsModal';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { askProgress, isHeld } from '../progressHold';
 import StatsModal from '../components/StatsModal';
 import ZooModal from '../components/ZooModal';
 import DailyGiftModal from '../components/DailyGiftModal';
 import HowItWorks from '../components/HowItWorks';
 import { useTheme } from '../hooks/useTheme';
 import { useReduceMotion } from '../hooks/useReduceMotion';
-import { featuredPromo, storeUrlFor } from '../crossPromo';
+import { CROSS_PROMO_GAMES, featuredPromo, storeUrlFor } from '../crossPromo';
 import { iconForType } from '../animals';
 import { Awning } from '../components/Cozy';
 import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
+import BadgeCard from '../components/BadgeCard';
 
 // What changed in this build. Shown only in debug builds (see DEV NOTES button).
 const DEV_NOTES = [
@@ -53,14 +56,17 @@ const DEV_NOTES = [
   ] },
 ];
 
-export default function HomeScreen({ onReplayTips,
+// Levels cleared before the other ways to play show up.
+const MODES_AFTER = 3;
+
+export default function HomeScreen({ onReplayTips, puzzleOnly = false, onTogglePuzzleOnly,
   onPlayEndless, endlessBest, onOpenShop, highScore, onPlay, onOpenMap, onRestart, bestLevel, levelsProgress, levelsStars,
   freeBestScore, onPlayFree,
   zenBestScore, onPlayZen,
   rescueBestScore, onPlayRescue, onRestartRescue, rescueBestLevel, rescueProgress, rescueStars,
   soundEnabled, toggleSound, villagers,
   settingsOpen, setSettingsOpen, languageChoice, onChangeLanguage,
-  zooRescued, zooTotal,
+  zooRescued, zooTotal, puzzleAt, levelsCleared = 0,
   rewards, giftAutoShown, onGiftAutoShown, adBoost,
   reminders, featuredAnimal, research,
 }) {
@@ -70,6 +76,18 @@ export default function HomeScreen({ onReplayTips,
   const [zooVisible, setZooVisible] = useState(false);
   const [giftVisible, setGiftVisible] = useState(false);
   const [rulesVisible, setRulesVisible] = useState(false);
+  const [languageOpen, setLanguageOpen] = useState(false);
+  // Debug builds: whether the real save is set aside for a beginner run.
+  const [held, setHeld] = useState(false);
+  useEffect(() => { if (__DEV__) isHeld(AsyncStorage).then(setHeld, () => {}); }, []);
+  const swapProgress = () => Alert.alert(
+    held ? 'Bring back your progress?' : 'Play as a new player?',
+    held ? 'This beginner run is thrown away and your own game returns.' : 'Your progress is set aside, not deleted. Restore it from this menu whenever you like.',
+    [
+      { text: 'Cancel', style: 'cancel' },
+      { text: held ? 'Restore' : 'Start fresh', onPress: () => askProgress(AsyncStorage, held ? 'restore' : 'start').then(() => DevSettings.reload()) },
+    ],
+  );
   const giftReady = !!rewards?.loaded && rewards.status.available;
 
   // Open the daily gift by itself the first time Home shows with one waiting
@@ -154,27 +172,203 @@ export default function HomeScreen({ onReplayTips,
     </TouchableOpacity>
   );
 
+  // Each card shows its mode's colour; on the puzzle-only page it frames the card too.
+  const tint = (color) => puzzleOnly && { borderColor: color };
+
+  // New players start with Levels alone; the rest open after a few clears, or
+  // at once for anyone who has already played them.
+  const allModes = levelsCleared >= MODES_AFTER || hasRescueProgress || rescueBestScore > 0 || zenBestScore > 0 || endlessBest?.score > 0 || freeBestScore > 0;
+  const modeCards = (
+    <>
+    <TouchableOpacity
+      style={[styles.modeCard, tint('#A8392A')]}
+      onPress={() => pickMode(onOpenMap || onPlay)}
+      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel={t('modes.levels')}
+      accessibilityHint={hasLevelsProgress ? t('home.continueHint') : t('home.playHint')}
+    >
+      <View style={[styles.modeCardArt, { backgroundColor: '#A8392A' }]}>
+        <Icon name="star" size={46} />
+      </View>
+      <View style={styles.modeCardBody}>
+        <Text style={styles.modeCardName} maxFontSizeMultiplier={1.2}>{t('modes.levels')}</Text>
+        <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('modes.levelsDesc')}</Text>
+        <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('common.levelN', { n: levelsProgress.level })}</Text>
+      </View>
+    </TouchableOpacity>
+
+    {!allModes && <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('modes.later', { n: MODES_AFTER })}</Text>}
+    {allModes && <>
+    <TouchableOpacity
+      style={[styles.modeCard, tint('#2A8C84')]}
+      onPress={() => pickMode(onPlayZen)}
+      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel={t('home.zenA11y')}
+      accessibilityHint={t('home.zenHint')}
+    >
+      <View style={[styles.modeCardArt, { backgroundColor: '#2A8C84' }]}>
+        <Text style={styles.modeCardEmoji} allowFontScaling={false}>🌸</Text>
+      </View>
+      <View style={styles.modeCardBody}>
+        <Text style={styles.modeCardName} maxFontSizeMultiplier={1.2}>{t('home.zen')}</Text>
+        <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('modes.zenDesc')}</Text>
+        {zenBestScore > 0 && (
+          <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('home.bestLine', { score: zenBestScore.toLocaleString() })}</Text>
+        )}
+      </View>
+    </TouchableOpacity>
+
+    <TouchableOpacity
+      style={[styles.modeCard, tint('#D9922E')]}
+      onPress={() => pickMode(onPlayRescue)}
+      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel={hasRescueProgress ? t('home.rescueContinueA11y', { n: rescueProgress.level }) : t('home.rescueA11y')}
+      accessibilityHint={t('home.rescueHint')}
+    >
+      <View style={[styles.modeCardArt, { backgroundColor: '#D9922E' }]}>
+        <Image source={iconForType(0)} style={styles.modeCardImage} resizeMode="contain" />
+      </View>
+      <View style={styles.modeCardBody}>
+        <Text style={styles.modeCardName} maxFontSizeMultiplier={1.2}>{t('home.rescue')}</Text>
+        <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('modes.rescueDesc')}</Text>
+        {(rescueBestScore > 0 || hasRescueProgress) && (
+          <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('home.rescueInfo', { n: rescueProgress.level, score: rescueBestScore.toLocaleString() })}</Text>
+        )}
+      </View>
+    </TouchableOpacity>
+
+    <TouchableOpacity
+      style={[styles.modeCard, tint('#3D74A8')]}
+      onPress={() => pickMode(onPlayEndless)}
+      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel={t('endless.title')}
+      accessibilityHint={t('endless.hint')}
+    >
+      <View style={[styles.modeCardArt, { backgroundColor: '#3D74A8' }]}>
+        <AbilityIcon kind="wave" size={46} />
+      </View>
+      <View style={styles.modeCardBody}>
+        <Text style={styles.modeCardName} maxFontSizeMultiplier={1.2}>{t('endless.title')}</Text>
+        <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('endless.desc')}</Text>
+        {endlessBest?.score > 0 && (
+          <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('home.bestLine', { score: endlessBest.score.toLocaleString() })}</Text>
+        )}
+      </View>
+    </TouchableOpacity>
+    </>}
+    </>
+  );
+
+  const startOver = (hasLevelsProgress || hasRescueProgress) && (
+    <TouchableOpacity
+      onPress={() => { setModesOpen(false); confirmStartOver(); }}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={t('home.startOverA11y')}
+      accessibilityHint={t('home.startOverHint')}
+      hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
+    >
+      <Text style={styles.startOverText}>{t('home.startOver')}</Text>
+    </TouchableOpacity>
+  );
+
+  // Without the village, the home screen is the list of ways to play, then
+  // the studio's other games.
+  const games = CROSS_PROMO_GAMES.filter(storeUrlFor);
+  const section = (title, children) => (
+    <View style={styles.section}>
+      <Awning inset={14} />
+      <Text style={styles.modesTitle} accessibilityRole="header">{title}</Text>
+      {children}
+    </View>
+  );
+  const puzzlePage = (
+    <ScrollView
+      style={styles.page}
+      contentContainerStyle={[styles.pageContent, { paddingTop: insets.top + 62, paddingBottom: insets.bottom + 84 }]}
+      showsVerticalScrollIndicator={false}
+    >
+      {section(t('modes.title'), <>
+        <BadgeCard cleared={levelsCleared} friends={{ have: zooRescued, total: zooTotal }} />
+        {modeCards}
+        {startOver}
+      </>)}
+      {games.length > 0 && section(t('settings.moreGames'), games.map(game => (
+        <TouchableOpacity
+          key={game.id}
+          style={[styles.promoCard, styles.pageGame]}
+          onPress={() => Linking.openURL(storeUrlFor(game))}
+          activeOpacity={0.75}
+          accessibilityRole="link"
+          accessibilityLabel={t('settings.promoA11y', { name: game.name })}
+        >
+          <Image source={game.icon} style={styles.promoIcon} />
+          <View style={styles.promoBody}>
+            <Text style={styles.promoName} numberOfLines={1} maxFontSizeMultiplier={1.3}>{game.name}</Text>
+          </View>
+          <View style={styles.promoCta}>
+            <Text style={styles.promoCtaText} maxFontSizeMultiplier={1.2}>{t('settings.play')}</Text>
+          </View>
+        </TouchableOpacity>
+      )))}
+    </ScrollView>
+  );
+
   return (
     <View style={styles.overlay} pointerEvents="box-none">
-      <View style={[styles.bottom, { bottom: insets.bottom + 8 }]} pointerEvents="box-none">
-        <Animated.View style={[styles.playShadow, { transform: [{ scale: playScale }] }]}>
-          <TouchableOpacity
-            style={styles.playBtn}
-            onPress={() => { setMenuOpen(false); setModesOpen(true); }}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel={hasLevelsProgress ? t('home.continueA11y', { n: levelsProgress.level }) : t('home.playA11y')}
-            accessibilityHint={t('modes.openHint')}
-          >
-            <Icon name="play" size={40} />
-            <View style={styles.playLabels}>
-              <Text style={styles.playText} maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit>{t('home.playLevel')}</Text>
-              <Text style={styles.playSubtext} maxFontSizeMultiplier={1.2}>{t('common.levelN', { n: levelsProgress.level })}</Text>
-            </View>
-            <Text style={styles.playSprig} allowFontScaling={false} accessible={false}><Icon name="sprig" size={18} /></Text>
-          </TouchableOpacity>
-        </Animated.View>
-      </View>
+      {puzzleOnly && puzzlePage}
+      {!puzzleOnly && (
+        <View style={[styles.bottom, { bottom: insets.bottom + 8 }]} pointerEvents="box-none">
+          <Animated.View style={[styles.playShadow, { transform: [{ scale: playScale }] }]}>
+            <TouchableOpacity
+              style={styles.playBtn}
+              onPress={() => { setMenuOpen(false); setModesOpen(true); }}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={hasLevelsProgress ? t('home.continueA11y', { n: levelsProgress.level }) : t('home.playA11y')}
+              accessibilityHint={t('modes.openHint')}
+            >
+              <Icon name="play" size={40} />
+              <View style={styles.playLabels}>
+                <Text style={styles.playText} maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit>{t('home.playLevel')}</Text>
+                <Text style={styles.playSubtext} maxFontSizeMultiplier={1.2}>{t('common.levelN', { n: levelsProgress.level })}</Text>
+              </View>
+              <Text style={styles.playSprig} allowFontScaling={false} accessible={false}><Icon name="sprig" size={18} /></Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </View>
+      )}
+
+      {/* One tap either way, without going through Settings. */}
+      {!!onTogglePuzzleOnly && (
+        <TouchableOpacity
+          style={[styles.switch, { bottom: insets.bottom + 16 }]}
+          onPress={() => { setMenuOpen(false); onTogglePuzzleOnly(); }}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel={t(puzzleOnly ? 'home.villageMode' : 'home.puzzleOnly')}
+        >
+          <Text style={styles.switchText} maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit>
+            {puzzleOnly ? '🏡' : '🧩'} {t(puzzleOnly ? 'home.villageMode' : 'home.puzzleOnly')}
+          </Text>
+        </TouchableOpacity>
+      )}
+
+      {/* The village keeps its name badge and counters along the top, so the
+          globe sits under the badge there. */}
+      <TouchableOpacity
+        style={[styles.menuBtn, puzzleOnly ? { top: insets.top + 4, left: undefined, right: 8 } : { top: insets.top + 132 }]}
+        onPress={() => { setMenuOpen(false); setLanguageOpen(true); }}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={t('settings.language')}
+      >
+        <Text style={styles.menuBtnIcon} allowFontScaling={false}>🌐</Text>
+      </TouchableOpacity>
 
       {menuOpen && (
         <TouchableOpacity style={styles.menuShade} activeOpacity={1} onPress={() => setMenuOpen(false)} accessibilityRole="button" accessibilityLabel={t('modes.closeA11y')} />
@@ -201,6 +395,7 @@ export default function HomeScreen({ onReplayTips,
           {row('🏆', t('home.stats'), () => setStatsVisible(true))}
           {onOpenShop && row('🛒', t('home.shopA11y'), onOpenShop)}
           {row('⚙️', t('home.settings'), () => setSettingsOpen(true))}
+          {__DEV__ && row('🧪', held ? 'Restore my progress' : 'Try as a new player', swapProgress)}
           {__DEV__ && row('🛠️', 'DEV NOTES', () => setNotesOpen(true))}
         </View>
       )}
@@ -237,83 +432,8 @@ export default function HomeScreen({ onReplayTips,
             {/* Scrolls if a small phone can't fit every card. */}
             <ScrollView style={styles.modesScroll} contentContainerStyle={styles.modesList}>
 
-            <TouchableOpacity
-              style={styles.modeCard}
-              onPress={() => pickMode(onOpenMap || onPlay)}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={t('modes.levels')}
-              accessibilityHint={hasLevelsProgress ? t('home.continueHint') : t('home.playHint')}
-            >
-              <View style={[styles.modeCardArt, { backgroundColor: '#A8392A' }]}>
-                <Icon name="star" size={46} />
-              </View>
-              <View style={styles.modeCardBody}>
-                <Text style={styles.modeCardName} maxFontSizeMultiplier={1.2}>{t('modes.levels')}</Text>
-                <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('modes.levelsDesc')}</Text>
-                <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('common.levelN', { n: levelsProgress.level })}</Text>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.modeCard}
-              onPress={() => pickMode(onPlayZen)}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={t('home.zenA11y')}
-              accessibilityHint={t('home.zenHint')}
-            >
-              <View style={[styles.modeCardArt, { backgroundColor: '#2A8C84' }]}>
-                <Text style={styles.modeCardEmoji} allowFontScaling={false}>🌸</Text>
-              </View>
-              <View style={styles.modeCardBody}>
-                <Text style={styles.modeCardName} maxFontSizeMultiplier={1.2}>{t('home.zen')}</Text>
-                <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('modes.zenDesc')}</Text>
-                {zenBestScore > 0 && (
-                  <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('home.bestLine', { score: zenBestScore.toLocaleString() })}</Text>
-                )}
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.modeCard}
-              onPress={() => pickMode(onPlayRescue)}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={hasRescueProgress ? t('home.rescueContinueA11y', { n: rescueProgress.level }) : t('home.rescueA11y')}
-              accessibilityHint={t('home.rescueHint')}
-            >
-              <View style={[styles.modeCardArt, { backgroundColor: '#D9922E' }]}>
-                <Image source={iconForType(0)} style={styles.modeCardImage} resizeMode="contain" />
-              </View>
-              <View style={styles.modeCardBody}>
-                <Text style={styles.modeCardName} maxFontSizeMultiplier={1.2}>{t('home.rescue')}</Text>
-                <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('modes.rescueDesc')}</Text>
-                {(rescueBestScore > 0 || hasRescueProgress) && (
-                  <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('home.rescueInfo', { n: rescueProgress.level, score: rescueBestScore.toLocaleString() })}</Text>
-                )}
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.modeCard}
-              onPress={() => pickMode(onPlayEndless)}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={t('endless.title')}
-              accessibilityHint={t('endless.hint')}
-            >
-              <View style={[styles.modeCardArt, { backgroundColor: '#3D74A8' }]}>
-                <AbilityIcon kind="wave" size={46} />
-              </View>
-              <View style={styles.modeCardBody}>
-                <Text style={styles.modeCardName} maxFontSizeMultiplier={1.2}>{t('endless.title')}</Text>
-                <Text style={styles.modeCardDesc} maxFontSizeMultiplier={1.2}>{t('endless.desc')}</Text>
-                {endlessBest?.score > 0 && (
-                  <Text style={styles.modeCardBest} maxFontSizeMultiplier={1.2}>{t('home.bestLine', { score: endlessBest.score.toLocaleString() })}</Text>
-                )}
-              </View>
-            </TouchableOpacity>
+            <BadgeCard cleared={levelsCleared} />
+            {modeCards}
 
             {promo && (
               <TouchableOpacity
@@ -335,18 +455,7 @@ export default function HomeScreen({ onReplayTips,
             )}
             </ScrollView>
 
-            {(hasLevelsProgress || hasRescueProgress) && (
-              <TouchableOpacity
-                onPress={() => { setModesOpen(false); confirmStartOver(); }}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-                accessibilityLabel={t('home.startOverA11y')}
-                accessibilityHint={t('home.startOverHint')}
-                hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
-              >
-                <Text style={styles.startOverText}>{t('home.startOver')}</Text>
-              </TouchableOpacity>
-            )}
+            {startOver}
             <TouchableOpacity
               onPress={() => setModesOpen(false)}
               activeOpacity={0.7}
@@ -360,6 +469,12 @@ export default function HomeScreen({ onReplayTips,
         </View>
       </Modal>
 
+      <LanguageModal
+        visible={languageOpen}
+        onClose={() => setLanguageOpen(false)}
+        choice={languageChoice}
+        onChange={(code) => { setLanguageOpen(false); onChangeLanguage(code); }}
+      />
       <SettingsModal
         visible={settingsOpen}
         onClose={() => setSettingsOpen(false)}
@@ -381,11 +496,12 @@ export default function HomeScreen({ onReplayTips,
           featuredAnimal={featuredAnimal}
         />
       )}
-      <HowItWorks visible={rulesVisible} onClose={() => setRulesVisible(false)} onReplayTips={onReplayTips} />
+      <HowItWorks puzzleOnly={puzzleOnly} visible={rulesVisible} onClose={() => setRulesVisible(false)} onReplayTips={onReplayTips} />
       <ZooModal
         visible={zooVisible}
         onClose={() => setZooVisible(false)}
         rescued={zooRescued}
+        puzzle={puzzleOnly ? { level: levelsProgress.level, puzzleAt } : null}
         featured={featuredAnimal}
         villagers={villagers}
       />
@@ -408,6 +524,8 @@ function createStyles(theme) {
     overlay: { ...StyleSheet.absoluteFillObject },
     menuBtn: { position: 'absolute', left: 8, width: 46, height: 46, borderRadius: 23, borderWidth: 2, borderColor: '#6B3E26', borderBottomWidth: 5, backgroundColor: '#FFF1D2', alignItems: 'center', justifyContent: 'center' },
     menuBtnIcon: { fontSize: 22, lineHeight: 28, color: '#3C2D28' },
+    switch: { position: 'absolute', left: 12, maxWidth: '42%', minHeight: 46, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 23, borderWidth: 2, borderColor: '#6B3E26', borderBottomWidth: 5, backgroundColor: '#FFF1D2' },
+    switchText: { fontFamily: DISPLAY_FONT, fontSize: 15, lineHeight: lineHeightFor(15), color: '#3C2D28' },
     menuShade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(40, 28, 22, 0.35)' },
     menuPanel: { position: 'absolute', left: 8, minWidth: 220, maxWidth: '85%', backgroundColor: '#FFF8EC', borderRadius: 18, paddingVertical: 6 },
     menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46, paddingHorizontal: 16 },
@@ -516,6 +634,10 @@ function createStyles(theme) {
       textAlign: 'center',
       letterSpacing: 3,
     },
+    page: { ...StyleSheet.absoluteFillObject },
+    pageContent: { paddingHorizontal: 16, gap: 16 },
+    section: { backgroundColor: '#FFF8EC', borderRadius: 24, borderWidth: 4, borderColor: '#6B3E26', borderBottomWidth: 8, paddingHorizontal: 14, paddingBottom: 14, gap: 12, overflow: 'hidden' },
+    pageGame: { marginTop: 0 },
     modeCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 10, borderRadius: 18, borderWidth: 2, borderColor: '#6B3E26', borderBottomWidth: 5, backgroundColor: '#F7E6CC' },
     modeCardArt: {
       width: 76,

@@ -5,30 +5,33 @@ import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'rea
 import Sheet from './Sheet';
 import Icon from '../Icon';
 import { Board, Scene } from './Fancy';
-import { ANIMALS } from '../../animals';
+import { faceFor } from '../../faces';
+import { useThemeMode } from '../../hooks/useTheme';
 import { VILLAGE } from '../../village/config';
 import { houseLevel, jobOf, nextHouse } from '../../village/logic';
 import { skillsOf, speedOf } from '../../village/work';
 import { statOf } from '../../villagers';
+import { typeIn } from '../../village/homes';
 import { ART } from '../../village/art';
 import { shopName } from './shopName';
 import { t } from '../../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
 // The house as it stands on the field, at this level or the nearest below.
-const homeArt = (residentId, level) => {
+export const homeArt = (residentId, level) => {
   const art = VILLAGE.residents.find(r => r.id === residentId).art;
   return [level, level - 1].map(l => ART[`${art}_l${l}`]).find(Boolean) ?? ART[art];
 };
 
 const cheer = () => Math.round(VILLAGE.work.cheer * 100);
 
-export default function HousePanel({ village, residentId, onUpgrade, onAll, onClose }) {
+export default function HousePanel({ village, residentId, onUpgrade, onSwap, onAll, onClose }) {
   const styles = useMemo(createStyles, []);
-  const type = Number(residentId.split('_')[1]) - 1;
+  const type = typeIn(village, residentId);
   const name = t('animal.name', { type });
   const level = houseLevel(village, residentId);
   const job = jobOf(village, residentId);
+  const night = useThemeMode().mode === 'dark';
   const studying = village.school?.student === type;
   const speed = Math.round(speedOf(village, residentId) * 100);
   const up = nextHouse(village, residentId);
@@ -41,7 +44,7 @@ export default function HousePanel({ village, residentId, onUpgrade, onAll, onCl
         <Board>{t('village.houseOf', { name })}</Board>
         <View>
           <Scene source={homeArt(residentId, level)} height={150} />
-          <Image source={ANIMALS[type].icon} style={styles.art} resizeMode="contain" />
+          <Image source={faceFor(type, night ? 'sleepy' : job ? 'happy' : null)} style={styles.art} resizeMode="contain" />
         </View>
         <Text style={styles.body}>{t('village.house.level', { n: level })} · {t('common.levelN', { n: statOf(village.villagers, type).level })} {name}</Text>
 
@@ -79,6 +82,9 @@ export default function HousePanel({ village, residentId, onUpgrade, onAll, onCl
           <Text style={styles.body}>{t('village.house.max')}</Text>
         )}
       </ScrollView>
+      <TouchableOpacity style={styles.plain} onPress={onSwap} accessibilityRole="button">
+        <Text style={styles.body}>{t('village.hub.change')}</Text>
+      </TouchableOpacity>
       <TouchableOpacity style={styles.plain} onPress={onAll} accessibilityRole="button">
         <Text style={styles.body}>{t('village.house.all')}</Text>
       </TouchableOpacity>

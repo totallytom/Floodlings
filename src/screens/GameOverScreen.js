@@ -10,8 +10,9 @@ import { DISPLAY_FONT, lineHeightFor } from '../fonts';
 import RunList from '../components/RunList';
 import PlayReward from '../components/village/PlayReward';
 import LeafReward from '../components/village/LeafReward';
+import { faceFor, friendWithFaces } from '../faces';
 
-export default function GameOverScreen({ mode = 'levels', score, highScore, level, onPlayAgain, onHome, onContinue, canContinue, boosterMoves = 0, onUseBoosterMoves, runSeconds = 0, offer = null, onOffer = null, leavesEarned = 0, playReward = 0, playLeaves, mission = false, runs, runId }) {
+export default function GameOverScreen({ mode = 'levels', score, highScore, level, onPlayAgain, onHome, onContinue, canContinue, boosterMoves = 0, onUseBoosterMoves, runSeconds = 0, offer = null, onOffer = null, leavesEarned = 0, playReward = 0, playLeaves, mission = false, runs, runId, friend = null }) {
   const styles = useMemo(createStyles, []);
   const isNewRecord = score > 0 && score >= highScore;
   // Levels/Rescue keep a checkpoint, so "again" means this level, not level 1.
@@ -37,6 +38,7 @@ export default function GameOverScreen({ mode = 'levels', score, highScore, leve
         <Text ref={headingRef} accessibilityRole="header" style={styles.title}>
           {mode === 'free' ? t('over.timesUp') : t('over.gameOver')}
         </Text>
+        <Image source={faceFor(friendWithFaces(friend), 'crying')} style={{ width: 96, height: 96 }} accessible={false} />
 
         {isNewRecord && (
           <Text

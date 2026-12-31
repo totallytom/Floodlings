@@ -3,6 +3,7 @@ import React, { useMemo } from 'react';
 import { ScrollView, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import Sheet from './Sheet';
 import { VILLAGE } from '../../village/config';
+import { requestPay, ticketsToNext, weekRequests } from '../../village/requests';
 import { accountLevel, activeGoals, nextMission, totalXp, xpFor } from '../../village/account';
 import { ANIMALS } from '../../animals';
 import Avatar, { avatarChoices, avatarSource } from './Avatar';
@@ -12,7 +13,7 @@ import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
 export function goalText(goal) {
   const name = goal.item ? t(`village.item.${goal.item}`) : goal.shop ? t(`village.shop.${goal.shop}`) : '';
-  return t(`village.goal.${goal.kind}`, { n: goal.target, name });
+  return t(`village.goal.${goal.kind}`, { n: goal.target, name, at: goal.at });
 }
 
 // What the upgrades ask for, lowest first.
@@ -21,13 +22,15 @@ const GATES = [['city', VILLAGE.cityLevels], ['library', VILLAGE.libraryLevels]]
   .sort((a, b) => a.at - b.at);
 
 // The account level, the goals on offer and what levels open.
-export default function AccountPanel({ village, rescued, onPickAvatar, onClaim, onOpenMission, onPlayMission, onClose }) {
+export default function AccountPanel({ village, rescued, onPickAvatar, onClaim, onClaimRequest, onPreviewRequests, onOpenMission, onPlayMission, onClose }) {
   const styles = useMemo(createStyles, []);
   const level = accountLevel(village);
   const top = level >= VILLAGE.account.maxLevel;
   const have = totalXp(village) - xpFor(level);
   const need = xpFor(level + 1) - xpFor(level);
   const goals = activeGoals(village);
+  const requests = weekRequests(village);
+  const pay = requestPay(village);
   const mission = nextMission(village, rescued);
 
   return (
@@ -42,9 +45,9 @@ export default function AccountPanel({ village, rescued, onPickAvatar, onClaim, 
           <>
             <Text style={styles.heading} accessibilityRole="header">{t('village.avatar.title')}</Text>
             <ScrollView horizontal contentContainerStyle={styles.avatars} showsHorizontalScrollIndicator={false}>
-              {avatarChoices(village, rescued).map(({ id, source }, i) => {
+              {avatarChoices(village, rescued).map(({ id, source, name: petName }, i) => {
                 const chosen = source === avatarSource(village, rescued);
-                const name = id === VILLAGE.special.id ? VILLAGE.special.name : t('animal.name', { type: i });
+                const name = petName ?? t('animal.name', { type: i });
                 return (
                   <TouchableOpacity key={id} style={[styles.pick, chosen && styles.picked]} onPress={() => onPickAvatar?.(id)}
                     accessibilityRole="button" accessibilityState={{ selected: chosen }} accessibilityLabel={t('village.avatar.pick', { name })}>
@@ -103,19 +106,45 @@ export default function AccountPanel({ village, rescued, onPickAvatar, onClaim, 
           <View key={goal.id} style={styles.row}>
             <View style={styles.grow}>
               <Text style={styles.name}>{goalText(goal)}</Text>
-              <Text style={styles.sub}>{goal.have}/{goal.target} · +{goal.xp} XP</Text>
+              <Text style={styles.sub}>{goal.have}/{goal.target} · +{goal.xp} XP{goal.leaves ? ` · +${goal.leaves} 🍃` : ''}</Text>
             </View>
             {goal.met && (
-              <TouchableOpacity style={styles.button} onPress={() => onClaim(goal.id)} accessibilityRole="button" accessibilityLabel={t('village.account.claimA11y', { n: goal.xp, goal: goalText(goal) })}>
+              <TouchableOpacity style={styles.button} onPress={() => onClaim(goal.id)} accessibilityRole="button" accessibilityLabel={`${t('village.account.claimA11y', { n: goal.xp, goal: goalText(goal) })}${goal.leaves ? ` ${t('village.leavesEarned', { n: goal.leaves })}` : ''}`}>
                 <Text style={styles.buttonText}>{t('village.account.claim')}</Text>
               </TouchableOpacity>
             )}
           </View>
         ))}
+        {requests.length > 0 && (
+          <>
+            <Text style={styles.heading} accessibilityRole="header">{t('village.requests.title')}</Text>
+            <Text style={styles.sub}>{t('village.requests.tickets', { n: ticketsToNext(village) })}</Text>
+            {requests.map(request => (
+              <View key={request.id} style={styles.row}>
+                <View style={styles.grow}>
+                  <Text style={styles.name}>{t(`village.requests.${request.id}`, { n: request.target })}</Text>
+                  <Text style={styles.sub}>
+                    {request.claimed ? <Icon name="done" size={16} /> : `${request.have}/${request.target} · +${pay.leaves} 🍃 · +${pay.coins.toLocaleString()} 🪙`}
+                  </Text>
+                </View>
+                {request.met && (
+                  <TouchableOpacity style={styles.button} onPress={() => onClaimRequest(request.id)} accessibilityRole="button" accessibilityLabel={`${t('village.account.claim')}: ${t(`village.requests.${request.id}`, { n: request.target })}`}>
+                    <Text style={styles.buttonText}>{t('village.account.claim')}</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            ))}
+          </>
+        )}
+        {__DEV__ && !requests.length && (
+          <TouchableOpacity style={styles.button} onPress={onPreviewRequests} accessibilityRole="button">
+            <Text style={styles.buttonText}>Preview town requests (debug)</Text>
+          </TouchableOpacity>
+        )}
         <Text style={styles.heading} accessibilityRole="header">{t('village.account.unlocks')}</Text>
         {GATES.map(gate => (
           <Text key={gate.what + gate.n} style={styles.sub}>
-            <Icon name={level >= gate.at ? 'done' : 'lock'} size={16} /> {t('common.levelN', { n: gate.at })}: {t(`village.account.${gate.what}Gate`, { n: gate.n })}
+            <Icon name={level >= gate.at ? 'done' : 'lock'} size={16} /> {t('village.account.a11y', { n: gate.at })}: {t(`village.account.${gate.what}Gate`, { n: gate.n })}
           </Text>
         ))}
         <Text style={styles.note}>{t('village.account.how')}</Text>

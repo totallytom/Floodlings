@@ -25,6 +25,24 @@ export const ABILITIES = [
   { kind: 'dig', glyph: '🦴', motion: 'drop' }, // dog
   { kind: 'iceberg', glyph: '🧊', motion: 'burst' }, // polar bear
   { kind: 'float', glyph: '🫧', motion: 'rise' }, // capybara
+  // The newer villagers share a power with an earlier one.
+  { kind: 'plus', glyph: '🦓', motion: 'sweep' }, // rabbit
+  { kind: 'claws', glyph: '🐾', motion: 'slash' }, // fox
+  { kind: 'stomp', glyph: '💥', motion: 'drop' }, // cow
+  { kind: 'shield', glyph: '🛡️', motion: 'burst' }, // sheep
+  { kind: 'float', glyph: '🫧', motion: 'rise' }, // frog
+  { kind: 'tall', glyph: '🍃', motion: 'drop' }, // deer
+  { kind: 'stash', glyph: '🌰', motion: 'burst' }, // mouse
+  { kind: 'checker', glyph: '🗑️', motion: 'burst' }, // hedgehog
+  { kind: 'drain', glyph: '💧', motion: 'rise' }, // elephant
+  { kind: 'mimic', glyph: '🌈', motion: 'spin' }, // monkey
+  { kind: 'wave', glyph: '🌊', motion: 'sweep' }, // hippo
+  { kind: 'row', glyph: '⚡', motion: 'sweep' }, // rhino
+  { kind: 'corners', glyph: '🍁', motion: 'spin' }, // crocodile
+  { kind: 'blast', glyph: '🎋', motion: 'burst' }, // gorilla
+  { kind: 'dig', glyph: '🦴', motion: 'drop' }, // meerkat
+  { kind: 'column', glyph: '🪶', motion: 'rise' }, // leopard
+  { kind: 'slow', glyph: '🐢', motion: 'rise' }, // camel
 ];
 
 export const abilityFor = (type) => ABILITIES[type] ?? ABILITIES[1];

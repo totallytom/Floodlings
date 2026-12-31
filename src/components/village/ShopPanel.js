@@ -81,12 +81,12 @@ export default function ShopPanel({ village, shopId, canBuy, onBuy, onStaff, onB
                 <TouchableOpacity
                   key={i}
                   style={styles.worker}
-                  onPress={() => onStaff(shopId)}
+                  onPress={() => onStaff(shopId, worker ?? null)}
                   accessibilityRole="button"
-                  accessibilityLabel={worker ? `${name}. ${workerName(worker)}` : t('village.assignA11y', { name })}
+                  accessibilityLabel={worker ? `${name}. ${workerName(village, worker)}` : t('village.assignA11y', { name })}
                 >
                   {worker
-                    ? <Image source={ART[workerArt(worker)]} style={styles.workerArt} />
+                    ? <Image source={workerArt(village, worker)} style={styles.workerArt} />
                     : <Text style={styles.plus} allowFontScaling={false}>+</Text>}
                 </TouchableOpacity>
               );

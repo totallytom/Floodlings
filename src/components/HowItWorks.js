@@ -8,7 +8,7 @@ import Sheet from './village/Sheet';
 import { PERKS, VILLAGE } from '../village/config';
 import { ART } from '../village/art';
 import { ABOUT } from './village/buildingAbout';
-import { rescueLevelFor, BAKERS } from '../animals';
+import { rescueLevelFor, BAKERS, RESCUE_STEP } from '../animals';
 import { FLOOD } from '../constants';
 import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
@@ -62,7 +62,13 @@ function sections() {
   ];
 }
 
-export default function HowItWorks({ visible, onClose, onReplayTips }) {
+// Without the village only the villagers matter.
+const puzzleSections = () => [{ id: 'villagers', lines: [
+  t('rules.villagers.puzzle', { n: RESCUE_STEP }),
+  t('rules.villagers.charge', { n: POWER.charge, helper: POWER.helperCharge }),
+] }];
+
+export default function HowItWorks({ visible, onClose, onReplayTips, puzzleOnly = false }) {
   const [replayed, setReplayed] = useState(false);
   if (!visible) return null;
   return (
@@ -70,7 +76,7 @@ export default function HowItWorks({ visible, onClose, onReplayTips }) {
       <Sheet>
         <Text style={styles.title} accessibilityRole="header">{t('rules.title')}</Text>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-          {sections().map(({ id, icon, lines }) => (
+          {(puzzleOnly ? puzzleSections() : sections()).map(({ id, icon, lines }) => (
             <View key={id} style={styles.card}>
               <View style={styles.headRow}>
                 {icon && <Image source={icon} style={styles.icon} />}

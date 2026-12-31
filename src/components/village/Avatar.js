@@ -8,7 +8,8 @@ import { VILLAGE } from '../../village/config';
 // The villagers to choose from: those rescued, and the special friend.
 export function avatarChoices(village, rescued = 0) {
   const home = ANIMALS.slice(0, Math.max(0, rescued)).map(a => ({ id: a.id, source: a.icon }));
-  return village?.special ? [...home, { id: VILLAGE.special.id, source: ART[VILLAGE.special.id] }] : home;
+  const pets = VILLAGE.specials.filter(f => village?.specials?.includes(f.id)).map(f => ({ id: f.id, name: f.name, source: ART[f.id] }));
+  return [...home, ...pets];
 }
 
 // The chosen one, or the first villager; null before anyone has come home.

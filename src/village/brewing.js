@@ -39,5 +39,5 @@ export const spheresReady = (village, now) => (village?.brews ?? [])
 export function collectBrews(village, now) {
   const ready = spheresReady(village, now);
   if (!ready) return village;
-  return { ...village, spheres: whole(village.spheres) + ready, brews: village.brews.filter(b => brewLeft(b, now) > 0) };
+  return { ...village, spheres: whole(village.spheres) + ready, brews: village.brews.filter(b => brewLeft(b, now) > 0), totals: { ...village.totals, brews: whole(village.totals?.brews) + ready } };
 }

@@ -116,3 +116,80 @@ Tick what works and note anything that looks wrong.
 - [ ] Buy one in the sandbox: leaves go up once. Cancel one: nothing changes.
 - [ ] Close the app right after paying, reopen: the leaves are there, once.
 - [ ] Home card, Buildings and Decorations: the awning, name board and painted scene look right and nothing is cut off.
+
+## New villagers and pets
+
+- [ ] Zoo and Library list the 17 new villagers, and nothing is cramped or slow.
+- [ ] A save that already had everyone now shows the rabbit's rescue mission.
+- [ ] The faces are easy to tell apart on a puzzle board.
+- [ ] A save that owned Dooyoo still does, with the new picture.
+- [ ] Villagers button: Dooyoo, Kkami, Uyu and Louie are listed with their own pictures.
+
+## Pet goals
+
+- [ ] Villagers button: each pet shows its goal, a progress bar and a count.
+- [ ] Finish one game (win or lose): Uyu's count goes up by one.
+- [ ] Collect coins: Kkami's count goes up. Buy leaves in the sandbox: Louie's does not.
+
+## Villagers hub
+
+- [ ] The hub shows "Homes n / 10", ten roofs, and two home cards per row that nothing overflows.
+- [ ] Change villager: pick someone else; the home on the map shows their face and name, and keeps its level and job.
+- [ ] Pick a villager who already has a home: the two swap.
+- [ ] Tap a home on the map, then Change villager: the picker opens for that home.
+
+## Building pictures and special friends page
+
+- [ ] Buildings cards: the pictures and numbers make sense without the old sentences; nothing is cut off.
+- [ ] Villagers screen: swipe (or use the arrows) to the special friends on page 2.
+
+## Puzzle only
+
+- [ ] Home screen, bottom left: "Puzzle only" switches to a plain home; "Village mode" switches back. It stays after restarting the app.
+- [ ] In puzzle only: the home screen shows the four game modes and More games, scrolls clear of the menu and Village mode buttons, and each card opens its mode.
+- [ ] In puzzle only: winning shows no village XP, coins or leaves, and the button reads "Home".
+- [ ] In puzzle only with six or more villagers: clearing every third level brings a new animal.
+- [ ] Switch back: the village is as you left it, with anything earned meanwhile.
+
+## Animal faces (no faces yet: zebra, penguin, giraffe, duck, seal, raccoon, dog, capybara, elephant, Dooyoo)
+
+- [ ] Puzzle: matched tiles look happy as they pop; when the water is high they look scared.
+- [ ] Losing shows a crying friend; rescue, level result and taunt show happy ones.
+- [ ] Village in dark mode: these villagers are sleepy. In the hub they're happy with a job, sleepy without, crying with no house.
+- [ ] Special friends: happy on their page once unlocked; Kkami, Uyu and Louie are sleepy at night in the village.
+
+## Beginner run and language button
+
+- [ ] Menu, "Try as a new player" (debug build only): the app reloads as a fresh install. "Restore my progress" brings back coins, leaves, level and village exactly.
+- [ ] The globe button opens the language list on both home screens and doesn't cover anything.
+
+## Long goals
+
+- [ ] Profile picture, Village goals: there is always at least one goal. Claiming a long goal adds its leaves and XP.
+- [ ] Villagers not yet rescued show their new, lower level requirement; a mission already open or done is unaffected.
+
+## Milestones
+
+- [ ] On your save, each milestone already reached shows its card once, one at a time, and never again after restarting.
+- [ ] Each reward appears by City Hall (or under Decorations when there is no room) and can be moved.
+- [ ] The progress line sits above Play without covering the boost button or the globe.
+
+## Town requests
+
+- [ ] Profile picture: "Preview town requests (debug)" shows three requests (they really open with the monument).
+- [ ] Doing one and collecting it pays leaves, coins and a ticket, once. Six tickets bring a new decoration.
+- [ ] They change on Monday; a finished, uncollected one is paid then.
+
+## Badges and board twists
+
+- [ ] The badge card shows on the puzzle-only page and in the Play pop-up, without crowding a small screen.
+- [ ] From level 25, iced tiles appear: the first match breaks the ice, the second clears the tile.
+- [ ] From level 40, rocks appear: they can't be swiped, and a match beside one breaks it.
+- [ ] Ice and rocks are easy to tell apart at a glance.
+
+## First-time players
+
+- [ ] On level 1, after two seconds two tiles lean towards each other; swiping them makes a match. Later levels wait six seconds.
+- [ ] A new player sees only Levels under Play; the other modes appear after level 3. Your own save still shows all of them.
+- [ ] "Village level" reads well on the profile picture screen, locks and the level-up card.
+- [ ] The villagers screen's help text mentions rescue missions (village) or every 3 levels (puzzle only).

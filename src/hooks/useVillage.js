@@ -4,12 +4,15 @@ import { addUse } from '../villagers';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { accrue, buyCity, buyLibrary, buyResearch, researchLevel, collectPending, comeBack, welcomeHome, isVillageUnlocked, setJob, startBoost, unlockSpecial, jobOf, creditLeaves, payPlay, buyItem, buyRoad, upgradeHouse } from '../village/logic';
+import { accrue, buyCity, buyLibrary, buyResearch, researchLevel, collectPending, comeBack, welcomeHome, isVillageUnlocked, setJob, startBoost, unlockSpecial, jobOf, swapVillager, creditLeaves, countGame, tally, payPlay, buyItem, buyRoad, upgradeHouse } from '../village/logic';
 import { buyShop, buyDecor, buyHouse, moveItem, presentItems, storeDecor, unstoreDecor } from '../village/grid';
 import { collectLessons, collectPlanks, sellFood, setStudent } from '../village/workshops';
+import { slotOf } from '../village/homes';
 import { dayNumber } from './useRewards';
 import { claimGoal, openMission, recordClears, settleMission, claimLevelUp, setAvatar, finishGuide } from '../village/account';
 import { collectBake, speedBake, startBake } from '../village/baking';
+import { claimMilestone } from '../village/milestones';
+import { claimRequest, rollRequests } from '../village/requests';
 import { drawPaths } from '../village/paths';
 import { loadVillage, VILLAGE_KEY } from '../village/store';
 
@@ -31,8 +34,10 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
   // `change` gets the current village and returns the next one.
   const update = useCallback((change) => {
     if (!ref.current || !writable.current) return;
-    const next = change(ref.current);
-    if (next === ref.current) return;
+    // Any change is also the moment to notice a new week's requests.
+    const changed = rollRequests(change(ref.current), dayNumber());
+    if (changed === ref.current) return;
+    const next = tally(ref.current, changed);
     ref.current = next;
     setVillage(next);
     const json = JSON.stringify(next);
@@ -93,10 +98,10 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
     return done;
   }, [update]);
 
-  const unlockFriend = useCallback(() => {
+  const unlockFriend = useCallback((id) => {
     let done = false;
     update(v => {
-      const next = unlockSpecial(v);
+      const next = unlockSpecial(v, id);
       done = next !== v;
       return next;
     });
@@ -133,6 +138,19 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
       return next;
     });
     return done;
+  }, [update]);
+
+  const takeMilestone = useCallback((id, rescued) => {
+    update(v => claimMilestone(v, id, rescued));
+  }, [update]);
+
+  const takeRequest = useCallback((id) => {
+    update(v => claimRequest(v, id));
+  }, [update]);
+
+  // Debug builds: see the requests before every villager is home.
+  const previewRequests = useCallback(() => {
+    update(v => rollRequests(v, dayNumber(), true));
   }, [update]);
 
   const takeLevelUp = useCallback(() => {
@@ -187,6 +205,10 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
     return ready;
   }, [update]);
 
+  const swap = useCallback((slot, type, rescued) => update(v => swapVillager(v, slot, type, rescued, Date.now())), [update]);
+
+  const playedGame = useCallback(() => update(countGame), [update]);
+
   // The ovens (see baking.js). Each says whether anything changed.
   const changeOvens = useCallback((change) => {
     let changed = false;
@@ -212,8 +234,8 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
   const sell = useCallback((itemId) => changeOvens(v => sellFood(v, itemId, dayNumber())), [changeOvens]);
   const takeLessons = useCallback(() => changeOvens(v => collectLessons(v, Date.now())), [changeOvens]);
   const study = useCallback((student) => changeOvens(v => {
-    const id = `resident_${student + 1}`;
-    const free = student != null && jobOf(v, id) ? setJob(v, id, null, Date.now()) : v;
+    const id = student == null ? null : slotOf(v, student);
+    const free = id && jobOf(v, id) ? setJob(v, id, null, Date.now()) : v;
     return setStudent(free, student, Date.now());
   }), [changeOvens]);
   const skipVoyage = useCallback((dockId) => changeOvens(v => speedVoyage(v, dockId, Date.now())), [changeOvens]);
@@ -275,8 +297,8 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
     return level;
   }, [update]);
 
-  const assign = useCallback((workerId, shopId) => {
-    update(v => setJob(v, workerId, shopId, Date.now()));
+  const assign = useCallback((workerId, shopId, replacing) => {
+    update(v => setJob(v, workerId, shopId, Date.now(), replacing));
   }, [update]);
 
   // Spends leaves to bring the next resident home.
@@ -358,5 +380,5 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
   // Once opened it stays open, even after "Start over".
   const unlocked = village?.opened === true || isVillageUnlocked(completedLevels);
 
-  return { village, failed, unlocked, addBought, upgradeCity, research, upgradeLibrary, markOpened, collect, buy, addLeaves, earn, takeGoal, startRescue, unlockFriend, takeLevelUp, pickAvatar, endGuide, upgradeRoad, rewardPlay, useVillagers, pickTeam, payItem, bake, takeBake, skipBake, brew, takeBrew, sail, takeVoyage, takePlanks, sell, takeLessons, study, skipVoyage, betterHouse, assign, claimPending, boost, move, house, buyDecoration, paint, restorePaths, takeOut, putAway };
+  return { village, failed, unlocked, swap, addBought, playedGame, upgradeCity, research, upgradeLibrary, markOpened, collect, buy, addLeaves, earn, takeGoal, startRescue, unlockFriend, takeMilestone, takeRequest, previewRequests, takeLevelUp, pickAvatar, endGuide, upgradeRoad, rewardPlay, useVillagers, pickTeam, payItem, bake, takeBake, skipBake, brew, takeBrew, sail, takeVoyage, takePlanks, sell, takeLessons, study, skipVoyage, betterHouse, assign, claimPending, boost, move, house, buyDecoration, paint, restorePaths, takeOut, putAway };
 }

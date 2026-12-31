@@ -30,6 +30,23 @@ export const ANIMALS = [
   { id: 'dog', icon: require('../assets/img/zoo/dog.png'), color: '#F7E1B5' },
   { id: 'polarbear', icon: require('../assets/img/zoo/polarbear.png'), color: '#B9E6FF' },
   { id: 'capybara', icon: require('../assets/img/zoo/capybara.png'), color: '#E76F51' },
+  { id: 'rabbit', icon: require('../assets/img/zoo/rabbit.png'), color: '#F4A6C0' },
+  { id: 'fox', icon: require('../assets/img/zoo/fox.png'), color: '#FF7A2F' },
+  { id: 'cow', icon: require('../assets/img/zoo/cow.png'), color: '#E8E8EE' },
+  { id: 'sheep', icon: require('../assets/img/zoo/sheep.png'), color: '#EADBB8' },
+  { id: 'frog', icon: require('../assets/img/zoo/frog.png'), color: '#7CC242' },
+  { id: 'deer', icon: require('../assets/img/zoo/deer.png'), color: '#C07A3E' },
+  { id: 'mouse', icon: require('../assets/img/zoo/mouse.png'), color: '#9AA3AD' },
+  { id: 'hedgehog', icon: require('../assets/img/zoo/hedgehog.png'), color: '#8B5A3C' },
+  { id: 'elephant', icon: require('../assets/img/zoo/elephant.png'), color: '#7F93A8' },
+  { id: 'monkey', icon: require('../assets/img/zoo/monkey.png'), color: '#A9632F' },
+  { id: 'hippo', icon: require('../assets/img/zoo/hippo.png'), color: '#9C7FA8' },
+  { id: 'rhino', icon: require('../assets/img/zoo/rhino.png'), color: '#6F7F8F' },
+  { id: 'crocodile', icon: require('../assets/img/zoo/crocodile.png'), color: '#4F8F3A' },
+  { id: 'gorilla', icon: require('../assets/img/zoo/gorilla.png'), color: '#4A4A55' },
+  { id: 'meerkat', icon: require('../assets/img/zoo/meerkat.png'), color: '#D9B07C' },
+  { id: 'leopard', icon: require('../assets/img/zoo/leopard.png'), color: '#F5C518' },
+  { id: 'camel', icon: require('../assets/img/zoo/camel.png'), color: '#D99A4E' },
 ];
 
 export function iconForType(type) {
@@ -78,6 +95,21 @@ export function rescueLevelFor(index) {
   if (index >= BAKERS) return null;
   if (index < STARTING_ANIMALS) return 0;
   return FIRST_RESCUE_LEVEL + (index - STARTING_ANIMALS) * RESCUE_EVERY;
+}
+
+// Puzzle-only players have no village to run rescue missions in, so after the
+// first six an animal arrives for every RESCUE_EVERY levels cleared.
+export const RESCUE_STEP = RESCUE_EVERY;
+
+// The level whose clear brings animal `index` home in puzzle-only play. `level`
+// is the one being played and `puzzleAt` the last that brought someone.
+export function puzzleLevelFor(index, rescued, level, puzzleAt = 0) {
+  if (index < BAKERS) return rescueLevelFor(index);
+  if (index < rescued) return null;
+  const next = rescued < BAKERS
+    ? rescueLevelFor(BAKERS - 1) + RESCUE_EVERY
+    : Math.ceil(Math.max(level, puzzleAt + 1) / RESCUE_EVERY) * RESCUE_EVERY;
+  return next + (index - Math.max(rescued, BAKERS)) * RESCUE_EVERY;
 }
 
 // Small seeded PRNG so a given level always gets the same animals (a retried

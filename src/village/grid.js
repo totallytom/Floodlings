@@ -73,7 +73,7 @@ export const ITEMS = {
 export const TOWN = Object.keys(ITEMS).filter(id => ITEMS[id].kind === 'town');
 
 // Picture size of each decoration the player can buy.
-const DECOR_ART = { flowers: 130, fence: 120, tree: 190, lantern: 130, bench: 130, mailbox: 110, picnic: 140, fountain: 150, snowman: 140, snowpine: 190, sled: 130, igloo: 160 };
+const DECOR_ART = { flowers: 130, fence: 120, tree: 190, lantern: 130, bench: 130, mailbox: 110, picnic: 140, fountain: 150, banner: 140, well: 150, clock: 190, monument: 200, windmill: 200, swing: 150, arch: 160, pond: 170, snowman: 140, snowpine: 190, sled: 130, igloo: 160 };
 
 // Where residents wait until they have a house.
 const GUEST_SPOTS = [[500, 620], [780, 940], [660, 1330], [200, 960], [720, 480], [600, 1000]];
@@ -234,7 +234,7 @@ export function moveItem(village, ids, id, cell) {
 
 // Stands `id` on the free spot nearest to the world point `near`, or returns
 // null if the field has no room.
-function setDown(village, id, near) {
+export function setDown(village, id, near) {
   const level = cityLevel(village);
   const positions = placeItems(presentItems(village).filter(x => x !== id), village.layout, level);
   const { cells } = itemFor(id);

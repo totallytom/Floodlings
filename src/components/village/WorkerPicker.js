@@ -3,19 +3,20 @@ import { ScrollView, Text, Image, View, TouchableOpacity, StyleSheet } from 'rea
 import Sheet from './Sheet';
 import { VILLAGE } from '../../village/config';
 import { isWorkshop, jobOf, jobSlots, workerIds, workersAt } from '../../village/logic';
-import { ART } from '../../village/art';
 import { workerArt, workerName } from './names';
+import { typeIn } from '../../village/homes';
 import { t } from '../../i18n';
 import { shopName } from './shopName';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
 // Chooses who works in `shopId`. Tapping someone already there sends them home.
-export default function WorkerPicker({ village, shopId, onAssign, onClose }) {
+export default function WorkerPicker({ village, shopId, replacing = null, onAssign, onClose }) {
   const styles = useMemo(createStyles, []);
   const slots = jobSlots(village.shops[shopId].level);
   const here = workersAt(village, shopId);
-  // A single job swaps its worker; a full bigger shop needs someone sent home.
-  const full = slots > 1 && here.length >= slots;
+  // A single job swaps its worker, and so does a tapped slot.
+  const leaving = here.includes(replacing) ? replacing : null;
+  const full = !leaving && slots > 1 && here.length >= slots;
 
   return (
     <Sheet>
@@ -26,14 +27,15 @@ export default function WorkerPicker({ village, shopId, onAssign, onClose }) {
           ? t(`village.shops.perk.${shopId}`)
           : t('village.jobBonus', { first: Math.round(VILLAGE.floodlingBonus * 100), more: Math.round(VILLAGE.extraWorkerBonus * 100) })}
       </Text>
+      {leaving && <Text style={styles.body}>{t('village.replacing', { name: workerName(village, leaving) })}</Text>}
       <ScrollView style={styles.scroll} contentContainerStyle={styles.list}>
         {workerIds(village).map(id => {
           const at = jobOf(village, id);
           const selected = at === shopId;
           const off = !selected && full;
-          const studying = id === `resident_${(village.school?.student ?? -1) + 1}`;
-          const where = at ? t('village.atShop', { name: shopName(at) }) : t(studying ? 'village.school.studying' : 'village.free');
-          const name = workerName(id);
+          const studying = !VILLAGE.floodlings.includes(id) && typeIn(village, id) === village.school?.student;
+          const where = at ? t('village.atShop', { name: shopName(at) }) : t(studying ? 'village.school.studying' : VILLAGE.floodlings.includes(id) ? 'village.free' : 'village.lookingForWork');
+          const name = workerName(village, id);
           return (
             <TouchableOpacity
               key={id}
@@ -44,7 +46,7 @@ export default function WorkerPicker({ village, shopId, onAssign, onClose }) {
               accessibilityState={{ selected, disabled: off }}
               accessibilityLabel={`${name}. ${where}`}
             >
-              <Image source={ART[workerArt(id)]} style={styles.art} />
+              <Image source={workerArt(village, id)} style={styles.art} />
               <View style={styles.rowText}>
                 <Text style={styles.name}>{name}</Text>
                 <Text style={styles.body}>{where}</Text>

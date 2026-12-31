@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet, Animated, Easing, AccessibilityInfo, findNodeHandle } from 'react-native';
-import { ANIMALS, colorForType, iconForType } from '../animals';
+import { ANIMALS, colorForType } from '../animals';
+import { faceFor } from '../faces';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
@@ -111,7 +112,7 @@ export default function RescueCelebration({ type, rescued, onDone }) {
             ]}
           >
             <View style={styles.portraitShine} />
-            <Image source={iconForType(type)} style={styles.portraitIcon} resizeMode="contain" accessible={false} />
+            <Image source={faceFor(type, 'happy')} style={styles.portraitIcon} resizeMode="contain" accessible={false} />
           </Animated.View>
         </View>
 

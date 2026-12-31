@@ -10,6 +10,7 @@ export const VILLAGE = {
 
   leaves: {
     perTileCleared: 1,
+    perPower: 15, // and this much for each power set off
     lossShare: 0.4, // a lost level still pays this much of what was earned
   },
 
@@ -37,7 +38,7 @@ export const VILLAGE = {
 
   // The item shop in the Store: one item for village money.
   items: [
-    { id: 'moves', currency: 'leaves', cost: 60 },
+    { id: 'moves', currency: 'leaves', cost: 75 },
     { id: 'shuffle', currency: 'coins', cost: 2500 },
   ],
 
@@ -46,15 +47,15 @@ export const VILLAGE = {
   residents: [
     { id: 'resident_1', leaves: 40, house: 500, art: 'house_1' },
     { id: 'resident_2', leaves: 150, house: 3000, art: 'house_2' },
-    { id: 'resident_3', leaves: 500, house: 25000, art: 'house_3' },
-    { id: 'resident_4', leaves: 1200, house: 150000, art: 'house_1' },
-    { id: 'resident_5', leaves: 2400, house: 500000, art: 'house_2' },
-    { id: 'resident_6', leaves: 4000, house: 1000000, art: 'house_3' },
+    { id: 'resident_3', leaves: 550, house: 25000, art: 'house_3' },
+    { id: 'resident_4', leaves: 1400, house: 150000, art: 'house_1' },
+    { id: 'resident_5', leaves: 3000, house: 500000, art: 'house_2' },
+    { id: 'resident_6', leaves: 5200, house: 1000000, art: 'house_3' },
     // These need City Hall level 2 (7 and 8) or 3 (9 and 10).
-    { id: 'resident_7', leaves: 6000, house: 1500000, art: 'house_1' },
-    { id: 'resident_8', leaves: 8000, house: 2200000, art: 'house_2' },
-    { id: 'resident_9', leaves: 10000, house: 3000000, art: 'house_3' },
-    { id: 'resident_10', leaves: 12000, house: 4000000, art: 'house_1' },
+    { id: 'resident_7', leaves: 8100, house: 1500000, art: 'house_1' },
+    { id: 'resident_8', leaves: 11200, house: 2200000, art: 'house_2' },
+    { id: 'resident_9', leaves: 14500, house: 3000000, art: 'house_3' },
+    { id: 'resident_10', leaves: 18000, house: 4000000, art: 'house_1' },
   ],
 
   // Upgrading a villager's house, from level 1 (as bought): planks from the
@@ -139,6 +140,17 @@ export const VILLAGE = {
       { id: 'path_200', kind: 'path', target: 200, level: 22, xp: 80 },
       { id: 'house_8', kind: 'house', target: 8, level: 22, xp: 100 },
       { id: 'shops_5', kind: 'shops', target: 5, level: 24, xp: 100 },
+      // The long ones. Most are claimed after the level cap, so they pay
+      // leaves as well. `at` is the villager level asked for.
+      { id: 'skilled5_6', kind: 'skilled', at: 5, target: 6, level: 25, xp: 100, leaves: 500 },
+      { id: 'house_10', kind: 'house', target: 10, level: 26, xp: 100, leaves: 1000 },
+      { id: 'research_15', kind: 'research', target: 15, level: 26, xp: 100, leaves: 1000 },
+      { id: 'workshops_5', kind: 'workshops', target: 5, level: 27, xp: 100, leaves: 1000 },
+      { id: 'skilled5_12', kind: 'skilled', at: 5, target: 12, level: 28, xp: 100, leaves: 1000 },
+      { id: 'baked_500', kind: 'baked', target: 500, level: 29, xp: 100, leaves: 1500 },
+      { id: 'skilled10_3', kind: 'skilled', at: 10, target: 3, level: 29, xp: 100, leaves: 1500 },
+      { id: 'path_300', kind: 'path', target: 300, level: 30, xp: 100, leaves: 1500 },
+      { id: 'skilled10_10', kind: 'skilled', at: 10, target: 10, level: 30, xp: 100, leaves: 3000 },
     ],
   },
 
@@ -150,26 +162,78 @@ export const VILLAGE = {
   missionXp: 100,
   missions: [
     { level: 3, items: { roll: 2, bun: 1 }, board: 10, target: 9 }, // lion
-    { level: 5, items: { roll: 3, bun: 2 }, board: 11, target: 9 }, // penguin
-    { level: 7, items: { bun: 3, macaron: 2 }, board: 12, target: 8 }, // pig
-    { level: 8, items: { macaron: 3, tart: 2 }, board: 13, target: 9 }, // giraffe
-    { level: 10, items: { roll: 4, tart: 3 }, board: 14, target: 9 }, // koala
-    { level: 11, items: { tart: 3, cake: 2 }, board: 16, target: 9, blasts: 1 }, // owl
-    { level: 13, items: { bun: 4, cake: 3 }, board: 17, target: 9, blasts: 1 }, // bear
-    { level: 14, items: { macaron: 4, cookie: 2 }, board: 18, target: 9, blasts: 1 }, // duck
-    { level: 16, items: { tart: 5, cake: 2, cookie: 1 }, board: 19, target: 9, blasts: 1 }, // seal
-    { level: 17, items: { bun: 6, cookie: 3 }, board: 21, target: 9, blasts: 1 }, // red panda
-    { level: 19, items: { roll: 8, cake: 4 }, board: 22, target: 9, blasts: 1 }, // hamster
-    { level: 20, items: { cake: 5, cookie: 3 }, board: 23, target: 12, noBucket: true, shops: ['teahouse', 'dock'] }, // sloth
-    { level: 22, items: { macaron: 6, tart: 6 }, board: 24, target: 11, rise: 1.25 }, // raccoon
-    { level: 24, items: { cake: 6, cookie: 4 }, board: 26, target: 13, noBucket: true }, // dog
-    { level: 26, items: { tart: 8, cookie: 5 }, board: 27, target: 12, rise: 1.25, shops: ['teahouse', 'dock'] }, // polar bear
-    { level: 28, items: { roll: 4, bun: 4, macaron: 4, tart: 4, cake: 4, cookie: 4 }, board: 28, target: 13, noBucket: true }, // capybara
+    { level: 4, items: { roll: 3, bun: 2 }, board: 11, target: 9 }, // penguin
+    { level: 5, items: { bun: 3, macaron: 2 }, board: 12, target: 8 }, // pig
+    { level: 6, items: { macaron: 3, tart: 2 }, board: 13, target: 9 }, // giraffe
+    { level: 6, items: { roll: 4, tart: 3 }, board: 14, target: 9 }, // koala
+    { level: 7, items: { tart: 3, cake: 2 }, board: 16, target: 9, blasts: 1 }, // owl
+    { level: 8, items: { bun: 4, cake: 3 }, board: 17, target: 9, blasts: 1 }, // bear
+    { level: 9, items: { macaron: 4, cookie: 2 }, board: 18, target: 9, blasts: 1 }, // duck
+    { level: 10, items: { tart: 5, cake: 2, cookie: 1 }, board: 19, target: 9, blasts: 1 }, // seal
+    { level: 11, items: { bun: 6, cookie: 3 }, board: 21, target: 9, blasts: 1 }, // red panda
+    { level: 11, items: { roll: 8, cake: 4 }, board: 22, target: 9, blasts: 1 }, // hamster
+    { level: 12, items: { cake: 5, cookie: 3 }, board: 23, target: 12, noBucket: true, shops: ['teahouse', 'dock'] }, // sloth
+    { level: 13, items: { macaron: 6, tart: 6 }, board: 24, target: 11, rise: 1.25 }, // raccoon
+    { level: 14, items: { cake: 6, cookie: 4 }, board: 26, target: 13, noBucket: true }, // dog
+    { level: 15, items: { tart: 8, cookie: 5 }, board: 27, target: 12, rise: 1.25, shops: ['teahouse', 'dock'] }, // polar bear
+    { level: 16, items: { roll: 4, bun: 4, macaron: 4, tart: 4, cake: 4, cookie: 4 }, board: 28, target: 13, noBucket: true }, // capybara
+    { level: 17, items: { roll: 5, tart: 4 }, board: 29, target: 10 }, // rabbit
+    { level: 17, items: { bun: 5, cake: 3 }, board: 30, target: 10, blasts: 1 }, // fox
+    { level: 18, items: { macaron: 5, cookie: 3 }, board: 30, target: 10 }, // cow
+    { level: 19, items: { tart: 6, roll: 6 }, board: 31, target: 10, blasts: 1 }, // sheep
+    { level: 20, items: { cake: 4, bun: 6 }, board: 31, target: 11 }, // frog
+    { level: 21, items: { cookie: 5, macaron: 4 }, board: 32, target: 11, blasts: 1 }, // deer
+    { level: 22, items: { roll: 8, tart: 6 }, board: 32, target: 11 }, // mouse
+    { level: 22, items: { cake: 6, cookie: 3 }, board: 33, target: 11, blasts: 1 }, // hedgehog
+    { level: 23, items: { bun: 8, macaron: 6 }, board: 33, target: 11 }, // elephant
+    { level: 24, items: { tart: 8, cake: 4 }, board: 34, target: 12, blasts: 1 }, // monkey
+    { level: 25, items: { cookie: 6, roll: 6 }, board: 34, target: 12 }, // hippo
+    { level: 26, items: { macaron: 8, cake: 5 }, board: 35, target: 12, blasts: 1 }, // rhino
+    { level: 27, items: { bun: 8, tart: 8 }, board: 35, target: 12 }, // crocodile
+    { level: 27, items: { cake: 6, cookie: 5 }, board: 36, target: 12, blasts: 1 }, // gorilla
+    { level: 28, items: { roll: 10, macaron: 8 }, board: 36, target: 12 }, // meerkat
+    { level: 29, items: { tart: 10, cookie: 6 }, board: 37, target: 13, blasts: 1 }, // leopard
+    { level: 30, items: { cake: 8, cookie: 6 }, board: 38, target: 13 }, // camel
   ],
 
-  // A special friend, not one of the roster: unlocked once, with leaves, by a
-  // player who has reached this Levels mode level.
-  special: { id: 'dooyoo', name: 'Dooyoo', level: 500, leaves: 150000 },
+  // Milestones, each paying one decoration that can't be bought. `kind` is what's
+  // counted (see milestones.js).
+  milestones: [
+    { id: 'shops', kind: 'shops', target: 3, reward: 'banner' },
+    { id: 'friends', kind: 'villagers', target: 6, reward: 'well' },
+    { id: 'town', kind: 'city', target: 2, reward: 'clock' },
+    { id: 'all', kind: 'villagers', target: 39, reward: 'monument' },
+  ],
+
+  // Town requests, once every villager is home: three a week out of this list,
+  // whichever the village can do. Each pays leaves, coins (times the player
+  // level) and a ticket; every `ticketsEach` tickets bring the next decoration.
+  // There is no streak: a missed week costs nothing.
+  requests: {
+    count: 3,
+    leaves: 100,
+    coins: 2000,
+    ticketsEach: 6,
+    rewards: ['windmill', 'swing', 'arch', 'pond'],
+    list: [
+      { id: 'bake', target: 10 },
+      { id: 'clear', target: 15 },
+      { id: 'play', target: 20 },
+      { id: 'voyages', target: 3, needs: 'dock' },
+      { id: 'brews', target: 5, needs: 'teahouse' },
+    ],
+  },
+
+  // Special friends (real pets), not part of the roster. Each is earned by
+  // reaching a goal, never bought. `kind` is what's counted (see logic.js):
+  // games finished, coins earned, leaves earned, or villagers at level 10.
+  specials: [
+    { id: 'uyu', name: 'Uyu', goal: { kind: 'games', target: 500 } },
+    { id: 'kkami', name: 'Kkami', goal: { kind: 'coins', target: 200000000 } },
+    { id: 'louie', name: 'Louie', goal: { kind: 'leaves', target: 80000 } },
+    { id: 'dooyoo', name: 'Dooyoo', goal: { kind: 'maxed', target: 10 } },
+  ],
+
 
   // Road upgrades, for every square at once: dirt, cobblestone, brick.
   roads: [
@@ -229,7 +293,7 @@ export const VILLAGE = {
     {
       id: 'dock',
       floodling: 'boat',
-      unlockLeaves: 800,
+      unlockLeaves: 900,
       levels: [
         { account: 5, coinsPerMinute: 40 },
         { account: 5, coinsPerMinute: 60, upgradeCost: 20000 },
@@ -281,9 +345,9 @@ export const VILLAGE = {
 // field) with the same earnings; `leaves` opens it, `account` gates it, and its
 // upgrades cost `dearer` times as much. Leaf prices climb one step at a time.
 const EXTRA = {
-  bakery: [{ leaves: 1200, account: 10, dearer: 1.5 }, { leaves: 3500, account: 18, dearer: 2 }],
-  teahouse: [{ leaves: 1800, account: 8, dearer: 1.5 }, { leaves: 4500, account: 16, dearer: 2 }],
-  dock: [{ leaves: 2500, account: 11, dearer: 1.5 }, { leaves: 6000, account: 20, dearer: 2 }],
+  bakery: [{ leaves: 1400, account: 10, dearer: 1.5 }, { leaves: 5000, account: 18, dearer: 2 }],
+  teahouse: [{ leaves: 2200, account: 8, dearer: 1.5 }, { leaves: 6500, account: 16, dearer: 2 }],
+  dock: [{ leaves: 3200, account: 11, dearer: 1.5 }, { leaves: 9000, account: 20, dearer: 2 }],
 };
 for (const [type, copies] of Object.entries(EXTRA)) {
   const base = VILLAGE.shops.find(s => s.id === type);
@@ -302,10 +366,10 @@ for (const [type, copies] of Object.entries(EXTRA)) {
 // another way. `workshop` keeps them out of the three shops' counts.
 const WORKSHOPS = [
   { id: 'garden', account: 4, leaves: 500, upgrades: [50000, 500000] },
-  { id: 'market', account: 9, leaves: 1200, upgrades: [125000, 1250000] },
-  { id: 'carpenter', account: 12, leaves: 2200, upgrades: [250000, 2500000] },
-  { id: 'lifeguard', account: 16, leaves: 3500, upgrades: [500000, 5000000] },
-  { id: 'school', account: 21, leaves: 5000, upgrades: [1000000, 10000000] },
+  { id: 'market', account: 9, leaves: 1400, upgrades: [125000, 1250000] },
+  { id: 'carpenter', account: 12, leaves: 2800, upgrades: [250000, 2500000] },
+  { id: 'lifeguard', account: 16, leaves: 4800, upgrades: [500000, 5000000] },
+  { id: 'school', account: 21, leaves: 7500, upgrades: [1000000, 10000000] },
 ];
 VILLAGE.shops.push(...WORKSHOPS.map(({ id, account, leaves, upgrades }) => ({
   id,

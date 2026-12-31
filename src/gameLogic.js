@@ -32,13 +32,15 @@ export function findMatches(board) {
   const rows = board.length;
   const cols = board[0].length;
   const runs = [];
+  // A rock matches nothing (NaN is never equal, even to itself).
+  const kind = (cell) => (cell.rock ? NaN : cell.type);
 
   for (let r = 0; r < rows; r++) {
     let c = 0;
     while (c < cols) {
-      const type = board[r][c].type;
+      const type = kind(board[r][c]);
       let end = c;
-      while (end + 1 < cols && board[r][end + 1].type === type) end++;
+      while (end + 1 < cols && kind(board[r][end + 1]) === type) end++;
       const length = end - c + 1;
       if (length >= 3) {
         const cells = [];
@@ -52,9 +54,9 @@ export function findMatches(board) {
   for (let c = 0; c < cols; c++) {
     let r = 0;
     while (r < rows) {
-      const type = board[r][c].type;
+      const type = kind(board[r][c]);
       let end = r;
-      while (end + 1 < rows && board[end + 1][c].type === type) end++;
+      while (end + 1 < rows && kind(board[end + 1][c]) === type) end++;
       const length = end - r + 1;
       if (length >= 3) {
         const cells = [];
@@ -77,9 +79,26 @@ export function wouldMatch(board, a, b) {
   return findMatches(swapCells(board, a, b)).matchedSet.size > 0;
 }
 
+// A move to point out to a player who is stuck: the swap with the biggest
+// match, or null if there is none.
+export function findHint(board) {
+  let best = null;
+  let most = 0;
+  board.forEach((row, r) => row.forEach((_, c) => {
+    const a = { row: r, col: c };
+    for (const b of [{ row: r, col: c + 1 }, { row: r + 1, col: c }]) {
+      if (!board[b.row]?.[b.col] || isPinned(board, a, b)) continue;
+      const size = findMatches(swapCells(board, a, b)).matchedSet.size;
+      if (size > most) { most = size; best = { a, b }; }
+    }
+  }));
+  return best;
+}
+
 // Driftwood pins a tile: it can't be swiped (but can still be part of a match).
+// A rock can't be swiped either.
 export function isPinned(board, a, b) {
-  return !!(board[a.row][a.col].log || board[b.row][b.col].log);
+  return [board[a.row][a.col], board[b.row][b.col]].some(cell => cell.log || cell.rock);
 }
 
 export function hasValidMove(board) {
@@ -285,13 +304,30 @@ export function resolveBoard(board, types, opts = {}) {
       if (isEffect(cell.special)) effects.push(cell.special);
     }
 
+    // A rock beside anything cleared breaks too.
+    for (const key of [...toClear]) {
+      const [r, c] = key.split(',').map(Number);
+      if (current[r][c].rock) continue;
+      for (const [rr, cc] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) {
+        if (current[rr]?.[cc]?.rock && !survivors.has(`${rr},${cc}`)) toClear.add(`${rr},${cc}`);
+      }
+    }
+
     const cleared = current.map(row => row.slice());
     const typeCounts = {};
+    const thawed = new Set(); // iced tiles that stay, without their ice
     for (const key of toClear) {
       const [r, c] = key.split(',').map(Number);
-      const type = current[r][c].type;
-      typeCounts[type] = (typeCounts[type] || 0) + 1;
-      totalTypeCounts[type] = (totalTypeCounts[type] || 0) + 1;
+      const cell = current[r][c];
+      if (cell.ice) {
+        cleared[r][c] = { ...cell, ice: false };
+        thawed.add(key);
+        continue;
+      }
+      if (!cell.rock) {
+        typeCounts[cell.type] = (typeCounts[cell.type] || 0) + 1;
+        totalTypeCounts[cell.type] = (totalTypeCounts[cell.type] || 0) + 1;
+      }
       cleared[r][c] = null;
     }
     // Driftwood next to anything cleared breaks off.
@@ -304,7 +340,7 @@ export function resolveBoard(board, types, opts = {}) {
     const spawned = [];
     for (const [key, special] of survivors) {
       const [r, c] = key.split(',').map(Number);
-      cleared[r][c] = { ...current[r][c], special, log: false };
+      cleared[r][c] = { ...current[r][c], special, log: false, ice: false };
       spawned.push({ row: r, col: c, special });
     }
 
@@ -319,7 +355,7 @@ export function resolveBoard(board, types, opts = {}) {
     const { board: refilled, fallMoves } = applyGravityAndRefill(cleared, types);
 
     steps.push({
-      matchedCells: [...toClear].map(k => k.split(',').map(Number)),
+      matchedCells: [...toClear].filter(k => !thawed.has(k)).map(k => k.split(',').map(Number)),
       runs,
       fallMoves,
       scoreGained,
@@ -370,7 +406,7 @@ export function addCharges(board, charges, counts, { powerOf, need, waterRows = 
     if (have < full) continue;
     const spots = [];
     out.forEach((row, r) => row.forEach((cell, c) => {
-      if (cell.type === type && !cell.special && !cell.log && r < out.length - waterRows) spots.push([r, c]);
+      if (cell.type === type && !cell.special && !cell.log && !cell.ice && !cell.rock && r < out.length - waterRows) spots.push([r, c]);
     }));
     const kind = powerOf(type);
     if (!spots.length || !kind) {
@@ -388,17 +424,19 @@ export function addCharges(board, charges, counts, { powerOf, need, waterRows = 
 
 // Drops one log onto a dry tile, preferring rows just above the water. Returns
 // the new board, or null if there's no room or it would leave no possible move.
-export function addDriftwood(board, waterRows, max) {
+// `mark` makes it ice or a rock instead.
+export function addDriftwood(board, waterRows, max, mark = 'log') {
   const rows = board.length;
-  if (board.flat().filter(c => c.log).length >= max) return null;
+  if (board.flat().filter(c => c[mark]).length >= max) return null;
   const lowestDry = rows - 1 - Math.floor(waterRows);
   if (lowestDry < 0) return null;
   for (let attempt = 0; attempt < 12; attempt++) {
     const r = Math.max(0, lowestDry - Math.floor(Math.random() * 3));
     const c = Math.floor(Math.random() * board[0].length);
-    if (board[r][c].log || board[r][c].special) continue;
+    const cell = board[r][c];
+    if (cell.log || cell.ice || cell.rock || cell.special) continue;
     const next = board.map(row => row.slice());
-    next[r][c] = { ...next[r][c], log: true };
+    next[r][c] = { ...cell, [mark]: true };
     if (hasValidMove(next)) return next;
   }
   return null;

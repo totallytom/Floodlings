@@ -5,6 +5,7 @@ import Sheet from './Sheet';
 import Showcase from './Showcase';
 import { Board, Scene } from './Fancy';
 import { ABOUT, each } from './buildingAbout';
+import { GIVES } from './buildingGives';
 import { PERKS, VILLAGE } from '../../village/config';
 import { cityLevel, jobSlots, nextPurchase, shopArtName, shopsOwned, shopType } from '../../village/logic';
 import { buyShop } from '../../village/grid';
@@ -28,6 +29,16 @@ const PERK = {
   dock: { n: PERKS.dockRows, docks: PERKS.docksForBucket },
 };
 
+// One thing a building gives: its picture, and a number if there is one.
+function Gift({ styles, art, value }) {
+  return (
+    <View style={styles.gift}>
+      <Image source={art} style={styles.giftArt} resizeMode="contain" />
+      {!!value && <Text style={styles.giftValue} maxFontSizeMultiplier={1.2}>{value}</Text>}
+    </View>
+  );
+}
+
 // One kind of building: what it does, what it takes and the next one to build.
 function Building({ styles, village, type, onBuy }) {
   const all = VILLAGE.shops.filter(s => shopType(s.id) === type);
@@ -42,14 +53,21 @@ function Building({ styles, village, type, onBuy }) {
     <View style={styles.building}>
       <Scene source={ART[shopArtName(type, Math.max(1, village.shops[type]?.level ?? 0))]} />
       <Board>{name}</Board>
-      <Text style={styles.about}>{t(`village.shops.about.${type}`, ABOUT[type]())}</Text>
-      {!workshop && <Text style={styles.about}>{t(`village.shops.perk.${type}`, PERK[type])}</Text>}
-      <View style={styles.facts}>
-        <Text style={styles.note}>{t('village.shops.owned', { n: owned, max: all.length })}</Text>
-        {!workshop && <Text style={styles.note}>{t('village.shops.earns', { from: levels[0].coinsPerMinute, to: levels[levels.length - 1].coinsPerMinute })}</Text>}
-        <Text style={styles.note}>{t('village.shops.jobs', { n: jobSlots(levels.length) })}</Text>
-        <Text style={styles.note}>{t('village.shops.upgrades', { n: each(levels.slice(1).map(l => l.upgradeCost)) })}</Text>
+      <View
+        style={styles.gives}
+        accessible
+        accessibilityLabel={[t(`village.shops.about.${type}`, ABOUT[type]()), !workshop && t(`village.shops.perk.${type}`, PERK[type])].filter(Boolean).join(' ')}
+      >
+        {GIVES[type]().map(({ art, value }, i) => <Gift key={i} styles={styles} art={art} value={value} />)}
+        {!workshop && <Gift styles={styles} art={ART.icon_coin} value={`${levels[0].coinsPerMinute}–${levels[levels.length - 1].coinsPerMinute}/min`} />}
+        <Gift styles={styles} art={ART.icon_residents} value={`×${jobSlots(levels.length)}`} />
       </View>
+      <View style={styles.costs} accessible accessibilityLabel={t('village.shops.upgrades', { n: each(levels.slice(1).map(l => l.upgradeCost)) })}>
+        <Image source={ART.icon_upgrade} style={styles.coin} />
+        <Image source={ART.icon_coin} style={styles.coin} />
+        <Text style={styles.note}>{each(levels.slice(1).map(l => l.upgradeCost))}</Text>
+      </View>
+      <Text style={styles.note}>{t('village.shops.owned', { n: owned, max: all.length })}</Text>
       {!next && <Text style={styles.note}>{t('village.shops.max')}</Text>}
       {next?.locked && <Text style={styles.lock}><Icon name="lock" size={15} /> {t('village.account.needs', { n: next.needs })}</Text>}
       {full && <Text style={styles.lock}>{t('village.shops.noRoom')}</Text>}
@@ -193,8 +211,6 @@ function createStyles() {
     tile: { alignItems: 'center', justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 4, borderRadius: 18, borderWidth: 2, borderColor: '#6B3E26', borderBottomWidth: 5, backgroundColor: '#F7E6CC' },
     building: { gap: 6, padding: 10, borderRadius: 18, borderWidth: 2, borderColor: '#6B3E26', backgroundColor: '#F7E6CC' },
     row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    about: { ...name, fontSize: 15, lineHeight: lineHeightFor(15), textAlign: 'center' },
-    facts: { gap: 2, padding: 8, borderRadius: 12, backgroundColor: '#FFF8EC', alignItems: 'center' },
     build: { justifyContent: 'center', borderWidth: 2, borderColor: '#6B3E26', borderBottomWidth: 5 },
     lock: { ...name, fontSize: 13, lineHeight: lineHeightFor(13), color: '#A8392A', textAlign: 'center' },
     pair: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -204,6 +220,11 @@ function createStyles() {
     halfArt: { width: '100%', height: 100 },
     halfName: { fontSize: 20, lineHeight: lineHeightFor(20), textAlign: 'center' },
     name,
+    gives: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
+    gift: { minWidth: 62, alignItems: 'center', justifyContent: 'center', gap: 2, padding: 6, borderRadius: 14, borderWidth: 2, borderColor: '#6B3E26', backgroundColor: '#F7E6CC' },
+    giftArt: { width: 42, height: 42 },
+    giftValue: { ...name, fontSize: 13, lineHeight: lineHeightFor(13), textAlign: 'center' },
+    costs: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, flexWrap: 'wrap' },
     leafHead: { ...name, textAlign: 'center' },
     message: { ...name, fontSize: 14, lineHeight: lineHeightFor(14), textAlign: 'center' },
     leafArt: { width: 36, height: 36 },

@@ -22,6 +22,10 @@ export function duration(ms) {
   return [h && t('village.time.hr', { n: h }), m && t('village.time.min', { n: m })].filter(Boolean).join(' ');
 }
 
+// Each treat's recipe card has its own icing colour.
+const ICING = { roll: '#FFE3B8', bun: '#DDF0D2', macaron: '#FFD6E2', tart: '#D9E2FF', cake: '#EBD9C8', cookie: '#FFF0B8' };
+const FLAGS = ['#E8635A', '#FFD36B', '#7FB77E', '#6FA8DC', '#E89AC0'];
+
 // The Bakery's ovens, the bakers who can fill them, and what's in the pantry.
 export default function BakingPanel({ village, rescued, canSkip, onBake, onCollect, onSkip, onClose }) {
   const styles = useMemo(createStyles, []);
@@ -45,9 +49,13 @@ export default function BakingPanel({ village, rescued, canSkip, onBake, onColle
     <Sheet cardStyle={styles.shop}>
       <Awning inset={14} />
       <View style={styles.sign}>
-        <Text style={styles.signBread} allowFontScaling={false} accessible={false}>🥐</Text>
+        <Image source={ART.item_roll} style={styles.signTreat} accessible={false} />
         <Text style={styles.title} accessibilityRole="header">{t('village.bake.title')}</Text>
-        <Text style={styles.signBread} allowFontScaling={false} accessible={false}>🍞</Text>
+        <Image source={ART.item_cake} style={styles.signTreat} accessible={false} />
+      </View>
+      {/* A string of bunting under the sign. */}
+      <View style={styles.bunting} pointerEvents="none">
+        {Array.from({ length: 11 }, (_, i) => <View key={i} style={[styles.flag, { borderTopColor: FLAGS[i % FLAGS.length] }]} />)}
       </View>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         {Array.from({ length: Math.max(count, ovens.length) }, (_, i) => {
@@ -88,9 +96,9 @@ export default function BakingPanel({ village, rescued, canSkip, onBake, onColle
           );
         })}
 
-        {/* The bakers' menu, chalked on a board. */}
-        <View style={styles.board}>
-          <Text style={styles.chalkHeading} accessibilityRole="header">~ {t('village.bake.bakers')} ~</Text>
+        {/* The bakers' menu: a recipe card for each treat, on a checked cloth. */}
+        <View style={styles.cloth}>
+          <Text style={styles.heading} accessibilityRole="header">🧁 {t('village.bake.bakers')} 🧁</Text>
           <View style={styles.grid}>
             {VILLAGE.baking.items.map(({ id, animal }) => {
               const here = animal < rescued;
@@ -99,7 +107,7 @@ export default function BakingPanel({ village, rescued, canSkip, onBake, onColle
               return (
                 <TouchableOpacity
                   key={id}
-                  style={[styles.baker, (!here || full) && styles.off]}
+                  style={[styles.card, { backgroundColor: ICING[id] }, (!here || full) && styles.off]}
                   disabled={!here || full}
                   onPress={() => onBake(id)}
                   accessibilityRole="button"
@@ -107,11 +115,13 @@ export default function BakingPanel({ village, rescued, canSkip, onBake, onColle
                   accessibilityLabel={here ? t('village.bake.startA11y', { name, time }) : `${name}. ${t('village.bake.joins', { n: rescueLevelFor(animal) })}`}
                 >
                   <View style={styles.doily}>
-                    <Image source={ART[`item_${id}`]} style={styles.item} />
+                    <Image source={ART[`item_${id}`]} style={styles.treat} resizeMode="contain" />
                     <Image source={ANIMALS[animal].icon} style={styles.chef} />
                   </View>
-                  <Text style={styles.chalk} numberOfLines={2}>{name}</Text>
-                  <Text style={styles.chalkSoft} numberOfLines={2}>{here ? <><Icon name="timer" size={13} /> {time}</> : <><Icon name="lock" size={13} /> {t('village.bake.joins', { n: rescueLevelFor(animal) })}</>}</Text>
+                  <Text style={styles.cardName} numberOfLines={2}>{name}</Text>
+                  <View style={styles.pill}>
+                    <Text style={styles.cardNote} numberOfLines={2}>{here ? <><Icon name="timer" size={13} /> {time}</> : <><Icon name="lock" size={13} /> {t('village.bake.joins', { n: rescueLevelFor(animal) })}</>}</Text>
+                  </View>
                 </TouchableOpacity>
               );
             })}
@@ -131,13 +141,14 @@ export default function BakingPanel({ village, rescued, canSkip, onBake, onColle
 function createStyles() {
   const ink = '#3C2D28';
   const timber = '#6B3E26';
-  const chalk = '#F6F1E0';
   const name = { fontFamily: DISPLAY_FONT, fontSize: 16, lineHeight: lineHeightFor(16), color: ink };
   const small = { ...name, fontSize: 13, lineHeight: lineHeightFor(13), textAlign: 'center' };
   return StyleSheet.create({
     shop: { backgroundColor: '#FBE8C8', borderWidth: 4, borderColor: timber, paddingTop: 0, paddingHorizontal: 14, paddingBottom: 10, overflow: 'hidden' },
     sign: { flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 4, borderRadius: 16, borderWidth: 3, borderColor: '#F4C14A', backgroundColor: timber },
-    signBread: { fontSize: 22 },
+    signTreat: { width: 34, height: 34 },
+    bunting: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 2, borderColor: timber, marginHorizontal: 2, marginTop: -2 },
+    flag: { width: 0, height: 0, borderLeftWidth: 9, borderRightWidth: 9, borderTopWidth: 14, borderLeftColor: 'transparent', borderRightColor: 'transparent' },
     title: { ...name, fontSize: 22, lineHeight: lineHeightFor(22), color: '#FFF1D2', textAlign: 'center', letterSpacing: 2 },
     name,
     note: { ...small, color: '#6B564C' },
@@ -147,24 +158,26 @@ function createStyles() {
     bricks: { ...StyleSheet.absoluteFillObject, gap: 3, paddingVertical: 2 },
     course: { flexDirection: 'row', gap: 3, flex: 1 },
     brick: { width: 44, borderRadius: 3, backgroundColor: '#C26B45' },
-    mouth: { width: 62, height: 58, alignItems: 'center', justifyContent: 'center', borderTopLeftRadius: 31, borderTopRightRadius: 31, borderWidth: 4, borderColor: '#5A351C', backgroundColor: '#3A2418' },
+    mouth: { width: 70, height: 66, alignItems: 'center', justifyContent: 'center', borderTopLeftRadius: 35, borderTopRightRadius: 35, borderWidth: 4, borderColor: '#5A351C', backgroundColor: '#3A2418' },
     hot: { backgroundColor: '#7A2E12', borderColor: '#F4A93C' },
     cold: { opacity: 0.55 },
     flames: { position: 'absolute', bottom: -4 },
     plate: { flex: 1, alignItems: 'flex-start', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, backgroundColor: '#FFF8EC' },
-    item: { width: 40, height: 40 },
+    item: { width: 52, height: 52 },
     button: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 14, borderWidth: 2, borderColor: '#FFF1D2', borderBottomWidth: 5, backgroundColor: '#4F7A2E' },
     buttonText: { ...name, color: '#FFFFFF' },
     skip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8, borderRadius: 14, backgroundColor: '#FFD36B' },
-    board: { gap: 8, padding: 8, borderRadius: 14, borderWidth: 6, borderColor: '#8A5A30', backgroundColor: '#2F4A3C' },
-    chalkHeading: { ...name, color: chalk, textAlign: 'center' },
-    chalk: { ...small, color: chalk },
-    chalkSoft: { ...small, color: '#CFE0C8' },
+    cloth: { gap: 8, padding: 8, borderRadius: 18, borderWidth: 3, borderColor: '#E8635A', borderStyle: 'dashed', backgroundColor: '#FFF4E4' },
+    heading: { ...name, fontSize: 18, lineHeight: lineHeightFor(18), color: '#A8392A', textAlign: 'center' },
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    baker: { flexBasis: '45%', flexGrow: 1, alignItems: 'center', gap: 2, padding: 6, borderRadius: 12, borderWidth: 1.5, borderColor: 'rgba(246, 241, 224, 0.6)', borderStyle: 'dashed' },
+    card: { flexBasis: '45%', flexGrow: 1, alignItems: 'center', gap: 4, padding: 8, borderRadius: 18, borderWidth: 2, borderColor: timber, borderBottomWidth: 5 },
+    cardName: { ...small, fontSize: 15, lineHeight: lineHeightFor(15), color: ink },
+    pill: { paddingHorizontal: 10, paddingVertical: 2, borderRadius: 10, backgroundColor: '#FFF8EC' },
+    cardNote: small,
     off: { opacity: 0.45 },
-    doily: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFF8EC', borderWidth: 3, borderColor: '#F4C14A' },
-    chef: { position: 'absolute', right: -14, bottom: -4, width: 28, height: 28 },
+    doily: { width: 92, height: 92, borderRadius: 46, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFF8EC', borderWidth: 3, borderColor: '#F4C14A' },
+    treat: { width: 76, height: 76 },
+    chef: { position: 'absolute', right: -12, bottom: -4, width: 32, height: 32 },
     cupboard: { minHeight: 46, justifyContent: 'center', alignItems: 'center', borderRadius: 14, borderWidth: 3, borderColor: '#5A351C', borderBottomWidth: 6, backgroundColor: '#8A5A30' },
     cupboardText: { ...name, fontSize: 18, lineHeight: lineHeightFor(18), color: '#FFF1D2' },
     plain: { minHeight: 40, alignItems: 'center', justifyContent: 'center' },

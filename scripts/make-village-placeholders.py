@@ -136,6 +136,77 @@ def flowers():
     save('flowers', image)
 
 
+def milestones():
+    """The four milestone rewards."""
+    wood, stone, gold, red = (130, 95, 70, 255), (185, 190, 196, 255), (255, 205, 80, 255), (200, 70, 60, 255)
+    image, d = canvas(256, 256)
+    for x in (52, 192):
+        d.rectangle((x, 60, x + 12, 232), fill=wood, outline=INK, width=4)
+    d.polygon([(64, 70), (192, 70), (192, 150), (128, 180), (64, 150)], fill=red, outline=INK, width=4)
+    d.ellipse((104, 92, 152, 140), fill=gold, outline=INK, width=4)
+    save('banner', image)
+
+    image, d = canvas(256, 256)
+    for x in (62, 182):
+        d.rectangle((x, 70, x + 12, 170), fill=wood, outline=INK, width=4)
+    d.polygon([(40, 78), (128, 22), (216, 78)], fill=red, outline=INK, width=4)
+    d.rounded_rectangle((48, 160, 208, 232), 16, fill=stone, outline=INK, width=4)
+    d.ellipse((58, 146, 198, 182), fill=(90, 180, 214, 255), outline=INK, width=4)
+    save('well', image)
+
+    image, d = canvas(256, 256)
+    d.rectangle((92, 70, 164, 236), fill=stone, outline=INK, width=4)
+    d.polygon([(76, 74), (128, 16), (180, 74)], fill=red, outline=INK, width=4)
+    d.ellipse((100, 90, 156, 146), fill=(255, 250, 235, 255), outline=INK, width=4)
+    d.line((128, 118, 128, 98), fill=INK, width=5)
+    d.line((128, 118, 144, 118), fill=INK, width=5)
+    save('clock', image)
+
+    image, d = canvas(256, 256)
+    d.rounded_rectangle((40, 196, 216, 236), 8, fill=stone, outline=INK, width=4)
+    d.rectangle((72, 160, 184, 196), fill=stone, outline=INK, width=4)
+    d.polygon([(106, 160), (116, 76), (140, 76), (150, 160)], fill=(215, 218, 224, 255), outline=INK, width=4)
+    star = [(128, 14), (140, 44), (172, 46), (147, 66), (156, 98), (128, 80), (100, 98), (109, 66), (84, 46), (116, 44)]
+    d.polygon(star, fill=gold, outline=INK, width=4)
+    save('monument', image)
+
+
+def requests():
+    """What town request tickets bring."""
+    wood, stone, red, green, blue = (130, 95, 70, 255), (185, 190, 196, 255), (200, 70, 60, 255), (110, 165, 90, 255), (90, 180, 214, 255)
+    image, d = canvas(256, 256)
+    d.polygon([(96, 232), (112, 96), (144, 96), (160, 232)], fill=(240, 228, 205, 255), outline=INK, width=4)
+    d.polygon([(100, 100), (128, 60), (156, 100)], fill=red, outline=INK, width=4)
+    for end in ((44, 20), (212, 20), (44, 188), (212, 188)):
+        d.line((128, 104, *end), fill=wood, width=14)
+    d.ellipse((116, 92, 140, 116), fill=INK)
+    save('windmill', image)
+
+    image, d = canvas(256, 256)
+    for x in (52, 196):
+        d.line((x, 40, x, 236), fill=wood, width=14)
+    d.line((40, 46, 216, 46), fill=wood, width=14)
+    for x in (100, 156):
+        d.line((x, 50, x, 176), fill=INK, width=5)
+    d.rounded_rectangle((86, 172, 170, 194), 6, fill=red, outline=INK, width=4)
+    save('swing', image)
+
+    image, d = canvas(256, 256)
+    d.arc((48, 30, 208, 210), 180, 360, fill=green, width=28)
+    for x in (48, 180):
+        d.rectangle((x, 116, x + 28, 232), fill=green, outline=INK, width=4)
+    for x, y in ((66, 80), (112, 44), (164, 52), (190, 100), (56, 150), (196, 180)):
+        d.ellipse((x - 10, y - 10, x + 10, y + 10), fill=(240, 120, 150, 255), outline=INK, width=2)
+    save('arch', image)
+
+    image, d = canvas(256, 256)
+    d.ellipse((20, 110, 236, 222), fill=stone, outline=INK, width=4)
+    d.ellipse((40, 122, 216, 208), fill=blue, outline=INK, width=4)
+    d.chord((86, 142, 136, 176), 30, 340, fill=green, outline=INK, width=3)
+    d.ellipse((150, 170, 180, 188), fill=green, outline=INK, width=3)
+    save('pond', image)
+
+
 def winter():
     """The Winter pack's four decorations."""
     white, blue = (245, 250, 255, 255), (200, 228, 245, 255)
@@ -257,6 +328,8 @@ icon('icon_waterdrop', (90, 175, 225, 255), [(48, 6), (78, 54), (74, 76), (48, 9
 tree()
 lantern()
 flowers()
+milestones()
+requests()
 winter()
 for mask in range(16):
     path_tile(mask)

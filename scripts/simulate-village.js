@@ -10,8 +10,9 @@ import { collectBrews, startBrews } from '../src/village/brewing.js';
 import { pathToFileURL } from 'node:url';
 import { VILLAGE } from '../src/village/config.js';
 import { TRACKS } from '../src/research.js';
-import { accrue, buyCity, buyLibrary, buyResearch, nextLibrary, nextResearch, nextCity, incomePerMinute, welcomeHome, jobSlots, setJob, nextHouse, upgradeHouse, houseLevel, buyNext, newVillage, nextPurchase, shopIncome, workerIds, workersAt, jobOf } from '../src/village/logic.js';
-import { accountLevel, activeGoals, claimGoal, nextMission, openMission, recordClears, settleMission } from '../src/village/account.js';
+import { accrue, buyCity, buyLibrary, buyResearch, nextLibrary, nextResearch, nextCity, incomePerMinute, welcomeHome, jobSlots, setJob, nextHouse, upgradeHouse, houseLevel, buyNext, newVillage, nextPurchase, shopIncome, workerIds, workersAt, jobOf, countGame, specialFriends, tally } from '../src/village/logic.js';
+import { VILLAGER } from '../src/villagers.js';
+import { accountLevel, activeGoals, claimGoal, claimLevelUp, levelUpReward, nextMission, openMission, recordClears, settleMission } from '../src/village/account.js';
 import { collectVoyage, startVoyage, voyageMs } from '../src/village/voyages.js';
 import { collectBake, ovenCount, startBake } from '../src/village/baking.js';
 import { collectPlanks, sellFood } from '../src/village/workshops.js';
@@ -75,14 +76,44 @@ export const PLAYERS = { 'casual (3 wins a day)': 3, 'regular (8 wins a day)': 8
 // A win pays about 30 leaves at first and about 100 later on.
 const winLeaves = (wins) => Math.min(100, 30 + wins * 4);
 
+// What a game really does, from `node scripts/simulate-flood.js 1800 30 stats`
+// (the "aware" bot): tiles cleared and powers fired, early levels then late.
+const MEASURED = {
+  early: { winRate: 0.88, win: [44, 0.7], loss: [57, 0.4] }, // wins 1 to 12
+  late: { winRate: 0.61, win: [77, 2.8], loss: [56, 0.8] },
+};
+const METER_TILES = 40; // FLOOD.bucketTiles
+const GIFT = { leaves: 130 / 7, coins: 2500 / 7 }; // a day of the gift week
+
+// One win and the losses that come with it.
+function measuredWin(wins) {
+  const m = wins < 12 ? MEASURED.early : MEASURED.late;
+  const losses = 1 / m.winRate - 1;
+  const tiles = m.win[0] + losses * m.loss[0];
+  const fills = tiles / METER_TILES;
+  return {
+    games: 1 + losses,
+    leaves: m.win[0] * VILLAGE.leaves.perTileCleared + m.win[1] * VILLAGE.leaves.perPower
+      + losses * (m.loss[0] * VILLAGE.leaves.perTileCleared + m.loss[1] * VILLAGE.leaves.perPower) * VILLAGE.leaves.lossShare
+      + fills * VILLAGE.play.leaves,
+    coins: fills * VILLAGE.play.coins,
+    xp: tiles + (m.win[1] + losses * m.loss[1]) * VILLAGER.fireXp,
+  };
+}
+
 // Plays the whole village: leaves go on whatever is cheapest (a shop unlock or
 // the next resident), and on research once nobody is waiting to move in
 // (`researchFirst` lets research compete; every animal counts as rescued), coins on the cheapest house or upgrade, and everyone
 // takes any free job. Returns the day each milestone happens.
-export function playAll(winsPerDay, { days = 120, researchFirst = false } = {}) {
+// `measured` plays with MEASURED income instead of the round figures, pays gifts
+// and level-ups, and records when each special friend's goal is met (`pet x`).
+// `endless` is extra Endless Flood leaves a day.
+export function playAll(winsPerDay, { days = 120, researchFirst = false, measured = false, endless = 0 } = {}) {
   let village = { ...newVillage(0), paidUntil: 8 * HOUR };
   const done = {};
   let wins = 0;
+  let games = 0;
+  let xp = 0;
   const mark = (name, day) => { done[name] ??= day; };
   const marketByDay = [];
   let rescued = 4; // the animals in the zoo
@@ -125,6 +156,7 @@ export function playAll(winsPerDay, { days = 120, researchFirst = false } = {}) 
       village = startBake(village, short.id, rescued, now);
     }
     for (let n = 2; n <= accountLevel(village); n++) mark(`account ${n}`, day);
+    if (measured) while (levelUpReward(village)) village = claimLevelUp(village);
   };
   const hire = (now) => {
     // Each job building gets one worker, taken from a shop if nobody is free.
@@ -141,11 +173,23 @@ export function playAll(winsPerDay, { days = 120, researchFirst = false } = {}) 
     }
   };
 
+  const emptyDays = [];
   for (let day = 1; day <= days; day++) {
     for (const [visit, hour] of CHECK_INS.entries()) {
       const now = ((day - 1) * 24 + hour) * HOUR;
+      const start = village;
       village = accrue(village, now);
-      for (let w = visit; w < winsPerDay; w += CHECK_INS.length) village.leaves += winLeaves(wins++);
+      for (let w = visit; w < winsPerDay; w += CHECK_INS.length) {
+        if (!measured) { village.leaves += winLeaves(wins++); continue; }
+        const win = measuredWin(wins++);
+        village = { ...village, leaves: village.leaves + win.leaves, coins: village.coins + win.coins };
+        xp += win.xp;
+        for (let n = Math.floor(games + win.games) - Math.floor(games); n > 0; n--) village = countGame(village);
+        games += win.games;
+      }
+      if (measured && visit === 0) {
+        village = { ...village, leaves: village.leaves + GIFT.leaves + endless, coins: village.coins + GIFT.coins };
+      }
       // Account XP from new levels alone: baking and goals would only speed it up.
       village = recordClears(village, { levels: wins, rescue: 0 });
       // A player decorates and lays a little path most days.
@@ -166,8 +210,18 @@ export function playAll(winsPerDay, { days = 120, researchFirst = false } = {}) 
           if (voyageMs(village, id, trip) <= gap) village = startVoyage(village, id, trip.id, now);
         }
       }
-      // Playing levels also grows the villagers: about 6 tiles each a win.
-      village = { ...village, villagers: Object.fromEntries(VILLAGE.residents.slice(0, rescued).map((_, i) => [i, { tiles: wins * 6 }])) };
+      // Playing levels also grows the villagers: about 6 tiles each a win, or
+      // the measured XP shared evenly over ten.
+      village = { ...village, villagers: Object.fromEntries(VILLAGE.residents.slice(0, measured ? 10 : rescued).map((_, i) => [i, { tiles: measured ? xp / 10 : wins * 6 }])) };
+
+      if (measured) {
+        village = tally(start, village);
+        // Villager XP spread well: the team is swapped as each one maxes.
+        const maxed = Math.min(10, Math.floor(xp / VILLAGER.xpAt.at(-1)));
+        for (const f of specialFriends(village)) {
+          if ((f.kind === 'maxed' ? maxed : village.totals[f.kind]) >= f.target) mark(`pet ${f.id}`, day);
+        }
+      }
 
       for (;;) {
         const locked = VILLAGE.shops.filter(s => !village.shops[s.id]?.level && !nextPurchase(village, s.id).locked).map(s => ({ id: s.id, cost: s.unlockLeaves }));
@@ -224,10 +278,12 @@ export function playAll(winsPerDay, { days = 120, researchFirst = false } = {}) 
       if (SHOPS.filter(s => !s.type).every(s => village.shops[s.id]?.level > 0)) mark('all shops open', day);
       if (SHOPS.filter(s => !s.type).every(s => village.shops[s.id]?.level === s.levels.length)) mark('all maxed', day);
     }
+    // Days with nothing left on the goal list.
+    if (!activeGoals(village).length) emptyDays.push(day);
   }
   // Coins a day over the last week: what the Market paid, against the shops' rate.
   const market = Math.round(marketByDay.slice(-7).reduce((a, b) => a + (b ?? 0), 0) / 7);
-  return { ...done, market, perDay: Math.round(incomePerMinute(village) * 60 * 24) };
+  return { ...done, emptyDays, market, perDay: Math.round(incomePerMinute(village) * 60 * 24) };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -252,6 +308,12 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const r = playAll(wins, { researchFirst });
     const day = (k) => (r[k] ? `day ${r[k]}` : 'not in 120 days');
     console.log(`  ${name.padEnd(24)} shops open ${day('all shops open')}, all invited ${day('all invited')}, 3 houses ${day('3 houses')}, all housed ${day('all housed')}, shops maxed ${day('all maxed')}, City Hall 2 ${day('city 2')}, City Hall 3 ${day('city 3')}, all 10 housed ${day('town full')}, Library 2 ${day('library 2')}, Library 3 ${day('library 3')}, all researched ${day('all researched')}, first house upgrade ${day('first upgrade')}, all houses level 2 ${day('all houses 2')}, all level 3 ${day('all houses 3')}, all job buildings ${day('all workshops')}, job buildings maxed ${day('workshops maxed')}. Last week, coins a day: Market ${r.market.toLocaleString()}, shops ${r.perDay.toLocaleString()} if always collected`);
+  }
+  console.log('\nSpecial friends and milestones with measured game income, to day 720:');
+  for (const [name, wins] of Object.entries(PLAYERS)) for (const [mode, endless] of [['no Endless', 0], ['Endless cap daily', VILLAGE.endless.dailyCap]]) {
+    const r = playAll(wins, { days: 720, measured: true, endless });
+    const day = (k) => r[k] ?? 'not by 720';
+    console.log(`  ${`${name}, ${mode}`.padEnd(46)} ${VILLAGE.specials.map(f => `${f.name} ${day(`pet ${f.id}`)}`).join(', ')} | shops ${day('all shops open')}, City Hall 2 ${day('city 2')}, all 39 home ${day(`animal ${VILLAGE.missions.length + 6}`)}, level 30 ${day('account 30')}, job buildings ${day('all workshops')}, first day with no goal ${r.emptyDays[0] ?? 'never'}`);
   }
   console.log('\nBakery income per minute by level:', [1, 2, 3, 4, 5].map(l => shopIncome('bakery', l)).join(', '));
 }
