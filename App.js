@@ -41,6 +41,9 @@ const DEV_PRODUCTS = {
   buckets_large: { priceString: '$2.99' },
   starter_pack_v2: { priceString: '$1.99' },
   winter_pack_v1: { priceString: '$1.99' },
+  map_crystal_v1: { priceString: '$1.99' },
+  map_kingdom_v1: { priceString: '$1.99' },
+  map_carnival_v1: { priceString: '$1.99' },
 };
 
 export default function App() {
@@ -351,6 +354,7 @@ export default function App() {
         {game.screen === 'home' && !cardOpen && !settings.puzzleOnly && (
           <VillageScreen
             tips={tips}
+            soundEnabled={settings.soundEnabled}
             village={village.village}
             failed={village.failed}
             onShown={village.markOpened}
@@ -400,6 +404,9 @@ export default function App() {
             onBrew={village.brew}
             onTakeBrew={village.takeBrew}
             onUpgradeHouse={village.betterHouse}
+            onBuyVault={village.addVault}
+            onBuyMap={village.purchaseMap}
+            onUseMap={village.chooseMap}
             onSwapVillager={(slot, type) => village.swap(slot, type, game.zoo.rescued)}
             onSail={village.sail}
             onTakeVoyage={village.takeVoyage}
@@ -424,7 +431,7 @@ export default function App() {
             packs={purchases.packs}
             // Packs on sale: empty if the store is off or hasn't loaded.
             // Development builds also offer it before the product exists.
-            packProducts={__DEV__ ? { winter_pack_v1: DEV_PRODUCTS.winter_pack_v1, ...shopProducts } : shopVisible ? shopProducts : {}}
+            packProducts={__DEV__ ? { ...DEV_PRODUCTS, ...shopProducts } : shopVisible ? shopProducts : {}}
             packsBusy={purchases.busy}
             onBuyPack={purchases.buy}
             leafPacks={shopVisible ? LEAF_PACKS.map(p => ({ ...p, price: (shopProducts[p.id] ?? (__DEV__ ? DEV_PRODUCTS[p.id] : null))?.priceString })).filter(p => p.price) : []}

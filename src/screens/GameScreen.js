@@ -255,7 +255,7 @@ function IntroOverlay({ styles, mode, level, config, freeBestScore, zenBestScore
         look={INTRO_LOOKS.zen}
         badge={`🌙 ${t('zen.badge')}`}
         title={t('zen.title')}
-        hero={<Text style={styles.briefingHeroEmoji} allowFontScaling={false}>🌸</Text>}
+        hero={<Image source={require('../../assets/village/zen_logo.png')} style={{ width: 96, height: 96 }} resizeMode="contain" accessible={false} />}
         chips={[
           { key: 'limits', value: '∞', label: t('zen.noLimits') },
           { key: 'best', value: zenBestScore.toLocaleString(), label: t('common.best') },
@@ -857,7 +857,7 @@ export default function GameScreen({
                 highlightType={isRescue ? config.targetType : null}
                 featuredType={featuredType}
                 calm={calm}
-                hintAfter={mode === 'levels' && level === 1 ? 2000 : 6000}
+                hintAfter={mode === 'levels' && level === 1 ? 2000 : 4000}
               />
               <Animated.View pointerEvents="none" style={[styles.boardFlash, { opacity: flash }]} />
             </Animated.View>

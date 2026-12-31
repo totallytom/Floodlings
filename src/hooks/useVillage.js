@@ -1,10 +1,11 @@
+import { wearMap } from '../village/maps';
 import { collectBrews, startBrews } from '../village/brewing';
 import { collectVoyage, speedVoyage, startVoyage } from '../village/voyages';
 import { addUse } from '../villagers';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { accrue, buyCity, buyLibrary, buyResearch, researchLevel, collectPending, comeBack, welcomeHome, isVillageUnlocked, setJob, startBoost, unlockSpecial, jobOf, swapVillager, creditLeaves, countGame, tally, payPlay, buyItem, buyRoad, upgradeHouse } from '../village/logic';
+import { accrue, buyMap, buyVault, buyCity, buyLibrary, buyResearch, researchLevel, collectPending, comeBack, welcomeHome, isVillageUnlocked, setJob, startBoost, unlockSpecial, jobOf, swapVillager, creditLeaves, countGame, tally, payPlay, buyItem, buyRoad, upgradeHouse } from '../village/logic';
 import { buyShop, buyDecor, buyHouse, moveItem, presentItems, storeDecor, unstoreDecor } from '../village/grid';
 import { collectLessons, collectPlanks, sellFood, setStudent } from '../village/workshops';
 import { slotOf } from '../village/homes';
@@ -274,6 +275,32 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
     return level;
   }, [update]);
 
+  // Buys a map with coins or leaves. Returns true if it was bought.
+  const purchaseMap = useCallback((id) => {
+    let bought = false;
+    update(v => {
+      const next = buyMap(v, id, Date.now());
+      bought = next !== v;
+      return next;
+    });
+    return bought;
+  }, [update]);
+
+  const chooseMap = useCallback((id, packs) => {
+    update(v => wearMap(v, id, packs));
+  }, [update]);
+
+  // Spends leaves on an extra coin vault. Returns true if it was bought.
+  const addVault = useCallback(() => {
+    let bought = false;
+    update(v => {
+      const next = buyVault(v, Date.now());
+      bought = next !== v;
+      return next;
+    });
+    return bought;
+  }, [update]);
+
   // Spends leaves on the next level of a power. Returns the new level, or null.
   const research = useCallback((id, rescued) => {
     let level = null;
@@ -323,18 +350,18 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
 
   // Lays or erases one stroke of path. Returns the paths as they were, for
   // undo, or null if nothing changed.
-  const paint = useCallback((cells, erase) => {
+  const paint = useCallback((cells, erase, tile) => {
     let before = null;
     update(v => {
-      const next = drawPaths(v, cells, erase);
-      if (next !== v) before = v.paths;
+      const next = drawPaths(v, cells, erase, tile);
+      if (next !== v) before = { paths: v.paths, pathStyles: v.pathStyles };
       return next;
     });
     return before;
   }, [update]);
 
-  const restorePaths = useCallback((paths) => {
-    update(v => ({ ...v, paths }));
+  const restorePaths = useCallback((before) => {
+    update(v => ({ ...v, ...before }));
   }, [update]);
 
   // Buys a decoration and stands it near a point on the field. Returns the new
@@ -380,5 +407,5 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
   // Once opened it stays open, even after "Start over".
   const unlocked = village?.opened === true || isVillageUnlocked(completedLevels);
 
-  return { village, failed, unlocked, swap, addBought, playedGame, upgradeCity, research, upgradeLibrary, markOpened, collect, buy, addLeaves, earn, takeGoal, startRescue, unlockFriend, takeMilestone, takeRequest, previewRequests, takeLevelUp, pickAvatar, endGuide, upgradeRoad, rewardPlay, useVillagers, pickTeam, payItem, bake, takeBake, skipBake, brew, takeBrew, sail, takeVoyage, takePlanks, sell, takeLessons, study, skipVoyage, betterHouse, assign, claimPending, boost, move, house, buyDecoration, paint, restorePaths, takeOut, putAway };
+  return { village, failed, purchaseMap, chooseMap, addVault, unlocked, swap, addBought, playedGame, upgradeCity, research, upgradeLibrary, markOpened, collect, buy, addLeaves, earn, takeGoal, startRescue, unlockFriend, takeMilestone, takeRequest, previewRequests, takeLevelUp, pickAvatar, endGuide, upgradeRoad, rewardPlay, useVillagers, pickTeam, payItem, bake, takeBake, skipBake, brew, takeBrew, sail, takeVoyage, takePlanks, sell, takeLessons, study, skipVoyage, betterHouse, assign, claimPending, boost, move, house, buyDecoration, paint, restorePaths, takeOut, putAway };
 }

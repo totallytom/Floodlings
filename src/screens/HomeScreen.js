@@ -209,7 +209,7 @@ export default function HomeScreen({ onReplayTips, puzzleOnly = false, onToggleP
       accessibilityHint={t('home.zenHint')}
     >
       <View style={[styles.modeCardArt, { backgroundColor: '#2A8C84' }]}>
-        <Text style={styles.modeCardEmoji} allowFontScaling={false}>🌸</Text>
+        <Image source={require('../../assets/village/zen_logo.png')} style={{ width: 46, height: 46 }} resizeMode="contain" accessible={false} />
       </View>
       <View style={styles.modeCardBody}>
         <Text style={styles.modeCardName} maxFontSizeMultiplier={1.2}>{t('home.zen')}</Text>
@@ -647,9 +647,6 @@ function createStyles(theme) {
       borderColor: '#6B3E26',
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    modeCardEmoji: {
-      fontSize: 40,
     },
     modeCardImage: {
       width: 60,

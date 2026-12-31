@@ -90,7 +90,7 @@ function Building({ styles, village, type, onBuy }) {
 }
 
 // The store: a way to everything without finding it on the field.
-export default function StoreMenu({ village, inventory, onBuyItem, onDecorations, onShop, onBuyShop, onClose, leafPacks = [], onBuyLeaves, startPage = null }) {
+export default function StoreMenu({ village, inventory, onBuyItem, onDecorations, onMaps, onShop, onBuyShop, onClose, leafPacks = [], onBuyLeaves, startPage = null }) {
   const [message, setMessage] = useState(null); // how the last leaf purchase went
   const [buying, setBuying] = useState(false);
   const buyLeaves = async (id) => {
@@ -181,6 +181,7 @@ export default function StoreMenu({ village, inventory, onBuyItem, onDecorations
             <View style={styles.pair}>
               {tile('decor', 'flowers', t('village.store.decorations'), onDecorations, half)}
               {tile('buildings', `city_hall_${cityLevel(village)}`, t('village.store.buildings'), () => setPage('buildings'), half)}
+              {onMaps && tile('maps', 'tree', t('village.maps.title'), onMaps, half)}
             </View>
             {onBuyItem && (
               <TouchableOpacity style={styles.itemShop} onPress={() => setPage('items')} accessibilityRole="button">

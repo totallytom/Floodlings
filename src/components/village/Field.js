@@ -7,13 +7,13 @@ import { voyageLeft } from '../../village/voyages';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Shimmer, Smoke, FloatingCoin } from './Effects';
-import { houseLevel, cityLevel, jobOf, nextCity, nextPurchase, shopArtName, isWorkshop, libraryLevel, nextLibrary, nextResearch, roadLevel } from '../../village/logic';
+import { houseLevel, vaultFull, cityLevel, jobOf, nextCity, nextPurchase, shopArtName, isWorkshop, libraryLevel, nextLibrary, nextResearch } from '../../village/logic';
 import { TRACKS } from '../../research';
 import { carpentryAt, schoolAt } from '../../village/workshops';
 import { VILLAGE } from '../../village/config';
 import { WORLD, canPave, cellNear, fits, footprint, itemFor, land, riverTop, TOWN } from '../../village/grid';
 import { readyCount } from '../../village/baking';
-import { between, pathCell, pathKey, pathMask } from '../../village/paths';
+import { between, pathCell, pathKey, pathMask, TILES, newestTile } from '../../village/paths';
 import { ART } from '../../village/art';
 import { typeIn } from '../../village/homes';
 import { residentName } from './names';
@@ -21,6 +21,7 @@ import Walker from './Walker';
 import { ANIMALS } from '../../animals';
 import Scenery from './Scenery';
 import { scenery } from '../../village/scenery';
+import { mapOf } from '../../village/maps';
 import Night from './Night';
 import { useThemeMode } from '../../hooks/useTheme';
 import { SanctuaryAnimals, SanctuaryGround } from './Sanctuary';
@@ -90,17 +91,18 @@ const GridLines = React.memo(function GridLines({ width, left, right, top, botto
 });
 
 // One laid square. The picture overlaps its neighbours a hair so no seams show.
-const Tile = React.memo(function Tile({ i, j, mask, tier }) {
+const Tile = React.memo(function Tile({ i, j, mask, art }) {
   const f = footprint([i, j], 1);
-  return <Image source={ART[`path${tier > 1 ? tier : ''}_${mask}`]} style={[styles.abs, { left: f.x - f.width / 2 - 1, top: f.top - 0.5, width: f.width + 2, height: f.height + 1 }]} />;
+  return <Image source={ART[`${art}_${mask}`]} style={[styles.abs, { left: f.x - f.width / 2 - 1, top: f.top - 0.5, width: f.width + 2, height: f.height + 1 }]} />;
 });
 
 // All the laid paths. Only redrawn when they change.
-const Paths = React.memo(function Paths({ paths, tier }) {
+const Paths = React.memo(function Paths({ paths, styles: picked, newest }) {
   const laid = new Set(paths);
   return paths.map((key) => {
     const [i, j] = pathCell(key);
-    return <Tile key={key} i={i} j={j} mask={pathMask(laid, [i, j])} tier={tier} />;
+    const id = picked?.[key] ?? newest;
+    return <Tile key={key} i={i} j={j} mask={pathMask(laid, [i, j])} art={(TILES.find(t => t.id === id) ?? TILES[0]).art} />;
   });
 });
 
@@ -147,7 +149,9 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, rescued, onShop
     const picture = id === 'city_hall' ? `city_hall_${cityLevel(village)}`
       : id === 'library' ? `library_${libraryLevel(village)}`
       : item.picture;
+    const full = (id === 'coin_vault' || id === 'coin_fountain') && vaultFull(village);
     const ready = id === 'city_hall' ? !!nextCity(village)?.affordable
+      : id === 'coin_vault' ? full
       : id === 'library' && (!!nextLibrary(village)?.affordable
         || TRACKS.some(track => nextResearch(village, track.id, rescued)?.affordable));
     return (
@@ -160,10 +164,11 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, rescued, onShop
         accessibilityLabel={name}
       >
         <Image source={ART[picture]} style={styles.fill} resizeMode="contain" />
+        {id === 'coin_fountain' && !full && !arranging && <FloatingCoin delay={coinDelay} size={box.width} />}
         <View style={styles.chipRow}>
           <View style={[styles.chip, ready && styles.chipReady]}>
-            <Text style={styles.chipName} allowFontScaling={false}>{name}</Text>
-            {ready && <Text style={styles.chipName} allowFontScaling={false}><Icon name="upgrade" size={30} /></Text>}
+            <Text style={styles.chipName} allowFontScaling={false}>{name}{id === 'coin_vault' && full ? ` · ${t('village.vault.full')}` : ''}</Text>
+            {ready && id !== 'coin_vault' && <Text style={styles.chipName} allowFontScaling={false}><Icon name="upgrade" size={30} /></Text>}
           </View>
         </View>
       </TouchableOpacity>
@@ -191,7 +196,7 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, rescued, onShop
     >
       <Image source={ART[art ?? 'plot_empty']} style={styles.fill} resizeMode="contain" />
       {art && <Smoke art={art} size={box.width} />}
-      {art && !arranging && !isWorkshop(id) && <FloatingCoin delay={coinDelay} size={box.width} />}
+      {art && !arranging && !isWorkshop(id) && !vaultFull(village) && <FloatingCoin delay={coinDelay} size={box.width} />}
       <View style={styles.chipRow}>
         <View style={[styles.chip, (next?.affordable || baked || docked || planked || taught) && styles.chipReady]}>
           <Text style={styles.chipName} allowFontScaling={false}>{name}</Text>
@@ -217,6 +222,7 @@ export default function Field({ village, rescued = 0, positions, arranging, sele
   const level = village ? cityLevel(village) : 1;
   const roaming = village ? strollers(village, rescued, level) : { town: [], meadow: [] };
   const world = land(level);
+  const map = mapOf(village?.map);
   const night = useThemeMode().mode === 'dark';
   const minZoom = Math.max(width / world.width, height / world.height);
   const maxZoom = Math.max(MAX_ZOOM, minZoom);
@@ -370,7 +376,7 @@ export default function Field({ village, rescued = 0, positions, arranging, sele
   });
 
   // The bulb plants and crystals glow after dark too.
-  if (night) {
+  if (night && !map.edge) {
     scenery(level).edge.forEach(({ kind, x, y, size }, i) => {
       if (kind === 'bulbs' || kind === 'crystal') lights.push({ id: `glow${i}`, x, y: y - size * 0.4, radius: size * 0.6 });
     });
@@ -380,10 +386,10 @@ export default function Field({ village, rescued = 0, positions, arranging, sele
     <View style={StyleSheet.absoluteFill} {...responder.panHandlers}>
       <Animated.View
         pointerEvents={arranging ? 'none' : 'box-none'}
-        style={[styles.world, { width: world.width, height: world.height, transform: [{ translateX: anim.x }, { translateY: anim.y }, { scale: anim.zoom }] }]}
+        style={[styles.world, { backgroundColor: map.ground, width: world.width, height: world.height, transform: [{ translateX: anim.x }, { translateY: anim.y }, { scale: anim.zoom }] }]}
       >
-        <View style={[styles.river, { top: riverTop(level) }]} pointerEvents="none">
-          <Image source={ART.moon_water} style={styles.fill} resizeMode="repeat" />
+        <View style={[styles.river, { top: riverTop(level) }, map.water && { backgroundColor: map.water, borderColor: map.bank }]} pointerEvents="none">
+          {!map.water && <Image source={ART.moon_water} style={styles.fill} resizeMode="repeat" />}
         </View>
         <Shimmer points={(level >= 2 ? WIDE_RIVER : RIVER).map(([x, y]) => [x, riverTop(level) + y])} />
         {level >= 3 && (
@@ -392,8 +398,8 @@ export default function Field({ village, rescued = 0, positions, arranging, sele
           </View>
         )}
         {level >= 2 && <SanctuaryGround />}
-        <Scenery level={level} />
-        {village && <Paths paths={village.paths} tier={roadLevel(village)} />}
+        <Scenery level={level} map={map} />
+        {village && <Paths paths={village.paths} styles={village.pathStyles} newest={newestTile(village)} />}
         {arranging && world.areas.map(area => (
           <GridLines key={area.top} width={world.width} left={area.left - 40} right={area.right + 40} top={area.top - 20} bottom={area.bottom} />
         ))}

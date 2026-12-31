@@ -42,6 +42,10 @@ export const PRODUCTS = {
   // Village decorations (VILLAGE.packs). Non-consumable: owning it is all that
   // matters, so a restore brings it back.
   winter_pack_v1: { kind: 'pack' },
+  // Special town maps (village/maps.js), non-consumable like the packs.
+  map_crystal_v1: { kind: 'pack' },
+  map_kingdom_v1: { kind: 'pack' },
+  map_carnival_v1: { kind: 'pack' },
   // Leaves for the village. Consumables: bought as often as the player likes.
   leaves_500: { kind: 'leaves', leaves: 500 },
   leaves_1500: { kind: 'leaves', leaves: 1500 },

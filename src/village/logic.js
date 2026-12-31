@@ -1,5 +1,6 @@
 // Village rules as plain functions: no React, no storage, so they run under
 // Node (see scripts/test-village.js).
+import { MAPS, mapOf } from './maps.js';
 import { cleanCarpentry, cleanMarket, cleanSchool, lifeguardSlow, setStudent, tendWorkshops } from './workshops.js';
 import { cleanBrews } from './brewing.js';
 import { cleanVoyages } from './voyages.js';
@@ -41,6 +42,9 @@ export function newVillage(completedLevels = 0) {
     cityLevel: 1,
     libraryLevel: 1,
     research: cleanResearch(),
+    vaults: 0, // extra coin vaults bought
+    map: 'moonshroom', // the look the town wears (see maps.js)
+    maps: [], // maps bought with coins or leaves
     leaves: 0,
     coins: startingCoins(completedLevels),
     paidUntil: null, // time (ms) income has been paid up to
@@ -62,6 +66,7 @@ export function newVillage(completedLevels = 0) {
     milestones: [], // ids of the milestones collected
     totals: { coins: 0, leaves: 0, games: 0 }, // ever earned and played
     roadLevel: 1, // see VILLAGE.roads
+    pathStyles: {}, // tiles picked for single squares, "i,j" to id (see paths.js)
   };
 }
 
@@ -202,6 +207,9 @@ export function cleanVillage(saved) {
     opened: saved.opened === true,
     cityLevel: cityLevel(saved),
     libraryLevel: libraryLevel(saved),
+    vaults: extraVaults(saved),
+    map: mapOf(saved.map).id,
+    maps: Array.isArray(saved.maps) ? [...new Set(saved.maps.filter(x => typeof x === 'string'))] : [],
     research: cleanResearch(saved.research),
     ...(saved.carpentry && { carpentry: cleanCarpentry(saved.carpentry) }),
     ...(saved.market && { market: cleanMarket(saved.market) }),
@@ -228,6 +236,7 @@ export function cleanVillage(saved) {
     specials: VILLAGE.specials.map(f => f.id).filter(id => (Array.isArray(saved.specials) && saved.specials.includes(id)) || (id === 'dooyoo' && saved.special === true)),
     roadLevel: roadLevel(saved),
     paths: [...new Set(Array.isArray(saved.paths) ? saved.paths.filter(k => typeof k === 'string' && /^-?\d+,-?\d+$/.test(k)) : [])],
+    pathStyles: Object.fromEntries(Object.entries(saved.pathStyles ?? {}).filter(([key, id]) => /^-?\d+,-?\d+$/.test(key) && ['moon', 'earth', 'cobble', 'brick'].includes(id))),
     // Spots are checked when they're drawn (see grid.js).
     layout: saved.layout && typeof saved.layout === 'object' ? { ...saved.layout } : {},
     residents,
@@ -288,8 +297,50 @@ export function workersAt(village, shopId) {
 export const shopRate = (village, shopId) =>
   shopIncome(shopId, village.shops[shopId]?.level ?? 0, workersAt(village, shopId).length) * (1 + cheerBonus(village, shopId));
 
+export const fountainRate = (village) => VILLAGE.fountain.perMinute[cityLevel(village) - 1];
+
+// The fountain's coins and every shop's.
 export function incomePerMinute(village) {
-  return VILLAGE.shops.reduce((sum, s) => sum + shopRate(village, s.id), 0);
+  return VILLAGE.shops.reduce((sum, s) => sum + shopRate(village, s.id), fountainRate(village));
+}
+
+export const extraVaults = (village) => Math.min(VILLAGE.vault.extra.costs.length, Math.floor(count(village.vaults)));
+
+export const coinCapacity = (village) => VILLAGE.vault.capacity[cityLevel(village) - 1] * (1 + VILLAGE.vault.extra.share * extraVaults(village));
+
+// How much more the fountain and shops can add. Coins waiting to be collected
+// count, and coins above the limit (rewards, an older save) are never taken away.
+export const coinRoom = (village) => Math.max(0, coinCapacity(village) - village.coins - (village.pending ?? 0));
+
+export const vaultFull = (village) => coinRoom(village) < 1;
+
+// Buys a coin or leaf map and puts it on. The same village if it can't be.
+export function buyMap(village, id, now) {
+  const map = MAPS.find(m => m.id === id);
+  const currency = map?.coins ? 'coins' : map?.leaves ? 'leaves' : null;
+  if (!currency || village.maps?.includes(id)) return village;
+  const paid = accrue(village, now);
+  if (paid[currency] < map[currency]) return village;
+  return { ...paid, [currency]: paid[currency] - map[currency], maps: [...(paid.maps ?? []), id], map: id };
+}
+
+// The next extra vault, or null when there are no more. `locked`: City Hall
+// has to grow first.
+export function nextVault(village) {
+  const have = extraVaults(village);
+  const cost = VILLAGE.vault.extra.costs[have];
+  if (cost === undefined) return null;
+  const locked = have >= cityLevel(village);
+  return { cost, city: have + 1, locked, affordable: !locked && village.leaves >= cost };
+}
+
+// Buys it, after paying what was earned under the old limit. The same village if
+// it can't be bought.
+export function buyVault(village, now) {
+  const paid = accrue(village, now);
+  const next = nextVault(paid);
+  if (!next?.affordable) return village;
+  return { ...paid, leaves: paid.leaves - next.cost, vaults: extraVaults(paid) + 1 };
 }
 
 // Pays the income earned since the last payment, at the current rate, for at
@@ -303,7 +354,7 @@ export function accrue(village, now) {
   const boosted = boostUntil ? Math.max(0, Math.min(since + ms, boostUntil) - since) : 0;
   const paidMinutes = (ms + boosted * (VILLAGE.incomeBoost.multiplier - 1)) / 60000;
   // The workshops' timers are brought up to date the same way.
-  return tendWorkshops({ ...village, coins: village.coins + incomePerMinute(village) * paidMinutes, paidUntil: now, boostUntil }, now);
+  return tendWorkshops({ ...village, coins: village.coins + Math.min(incomePerMinute(village) * paidMinutes, coinRoom(village)), paidUntil: now, boostUntil }, now);
 }
 
 const boostMs = () => VILLAGE.incomeBoost.minutes * 60000;

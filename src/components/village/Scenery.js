@@ -5,32 +5,34 @@ import { ART } from '../../village/art';
 
 const DOTS = ['#FFF4C2', '#FFD75E', '#BFE9F2'];
 const SKY_HEIGHT = 170;
+// Which of a map's four border pictures stands in for each plant.
+const SLOT = { mushroom: 0, bulbs: 1, crystal: 2, frond: 3 };
 
-function Scenery({ level }) {
+function Scenery({ level, map }) {
   const { edge, tufts } = useMemo(() => scenery(level), [level]);
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       {/* The sky is as wide as the biggest town; a smaller one shows its left part. */}
-      <View style={styles.sky}>
-        <Image source={ART.moon_sky} style={styles.skyArt} />
+      <View style={[styles.sky, map.sky && { backgroundColor: map.sky }]}>
+        {!map.sky && <Image source={ART.moon_sky} style={styles.skyArt} />}
       </View>
       {tufts.map(({ kind, x, y, hue }, i) => (kind === 'flower' ? (
         <View key={i} style={[styles.dot, { left: x, top: y, backgroundColor: DOTS[hue] }]} />
       ) : (
         <View key={i} style={[styles.tuft, { left: x, top: y }]}>
-          <View style={[styles.blade, styles.leftBlade]} />
-          <View style={[styles.blade, styles.midBlade]} />
-          <View style={[styles.blade, styles.rightBlade]} />
+          {[styles.leftBlade, styles.midBlade, styles.rightBlade].map((blade, n) => (
+            <View key={n} style={[styles.blade, blade, map.tuft && { backgroundColor: map.tuft }]} />
+          ))}
         </View>
       )))}
       {edge.map(({ kind, x, y, size }, i) => (
-        <Image key={i} source={ART[`moon_${kind}`]} style={{ position: 'absolute', left: x - size / 2, top: y - size * 0.9, width: size, height: size }} resizeMode="contain" />
+        <Image key={i} source={ART[map.edge?.[SLOT[kind]] ?? `moon_${kind}`]} style={{ position: 'absolute', left: x - size / 2, top: y - size * 0.9, width: size, height: size }} resizeMode="contain" />
       ))}
     </View>
   );
 }
 
-// Redrawn only when the town's size changes.
+// Redrawn only when the town's size or map changes.
 export default memo(Scenery);
 
 const styles = StyleSheet.create({

@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { View, Text, Image, Animated, Easing, PanResponder, Dimensions, StyleSheet } from 'react-native';
 import { colorForType } from '../animals';
 import { faceFor } from '../faces';
-import { findHint, swapCells } from '../gameLogic';
+import { findHint, hintCells, swapCells } from '../gameLogic';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useSway } from '../hooks/useSway';
 import MatchBurst, { MATCH_FX_LIFETIME_MS } from './MatchFX';
@@ -17,6 +17,8 @@ const SWAP_SETTLE_MS = 220;
 const POP_MS = 180;
 const FALL_SETTLE_MS = 260;
 const INVALID_REVERT_MS = 160;
+// After a move that matches nothing, the right one is shown almost at once.
+const HINT_AFTER_MISS_MS = 500;
 
 const WATER_MOVE_MS = 450;
 // Ice: a pale pane over the tile. Rock: a boulder that hides it.
@@ -55,7 +57,7 @@ function boardToTiles(board, enterRowMap) {
   return tiles;
 }
 
-function Tile({ id, type, special, log, ice, rock, row, col, tileSize, slowMo = 1, popping, shakeNonce, active, reduceMotion, enterFromRow, onSwipe, target, targetPulse, sway, featured, worried, nudge }) {
+function Tile({ id, type, special, log, ice, rock, row, col, tileSize, slowMo = 1, popping, shakeNonce, active, reduceMotion, enterFromRow, onSwipe, target, targetPulse, sway, featured, worried, nudge, blink }) {
   const pos = useRef(new Animated.ValueXY({ x: col * (tileSize + GAP), y: (enterFromRow ?? row) * (tileSize + GAP) })).current;
   const scale = useRef(new Animated.Value(1)).current;
   // Two tiles swapping places move in a straight line directly toward each
@@ -87,6 +89,18 @@ function Tile({ id, type, special, log, ice, rock, row, col, tileSize, slowMo = 
   }, [!!nudge, reduceMotion]);
   const leanX = lean.interpolate({ inputRange: [0, 1], outputRange: [0, (nudge?.x ?? 0) * tileSize * 0.22] });
   const leanY = lean.interpolate({ inputRange: [0, 1], outputRange: [0, (nudge?.y ?? 0) * tileSize * 0.22] });
+  // And the animals that will line up blink. Held steady with reduced motion.
+  const flash = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    flash.setValue(1);
+    if (!blink || reduceMotion) return;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(flash, { toValue: 0, duration: 380, useNativeDriver: true }),
+      Animated.timing(flash, { toValue: 1, duration: 380, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [blink, reduceMotion]);
   const activeRef = useRef(active);
   activeRef.current = active;
 
@@ -264,7 +278,7 @@ function Tile({ id, type, special, log, ice, rock, row, col, tileSize, slowMo = 
           style={[styles.featuredStar, { top: -tileSize * 0.06, right: -tileSize * 0.04 }]}
         />
       )}
-      {nudge && <View pointerEvents="none" style={[styles.hintRing, { width: tileSize, height: tileSize, borderRadius: tileSize * 0.26 }]} />}
+      {blink && <Animated.View pointerEvents="none" style={[styles.hintRing, { width: tileSize, height: tileSize, borderRadius: tileSize * 0.26, opacity: flash }]} />}
       {target && (
         <Animated.View
           pointerEvents="none"
@@ -361,7 +375,7 @@ function FloodLayer({ frozen, waterRows, animalRow, numRows, tileSize, width, sl
   );
 }
 
-export default function Board({ board, waterRows = null, frozen = false, animalRow = 0, slowMo = 1, phase, paused, pendingResolution, onSwap, onResolutionDone, onCascadeStep, maxWidth, maxHeight, highlightType = null, featuredType = null, calm = false, worried = false, hintAfter = 6000 }) {
+export default function Board({ board, waterRows = null, frozen = false, animalRow = 0, slowMo = 1, phase, paused, pendingResolution, onSwap, onResolutionDone, onCascadeStep, maxWidth, maxHeight, highlightType = null, featuredType = null, calm = false, worried = false, hintAfter = 4000 }) {
   const reduceMotion = useReduceMotion();
   // During the flood's last chance every board animation runs slower, so the
   // final move plays out dramatically.
@@ -421,13 +435,17 @@ export default function Board({ board, waterRows = null, frozen = false, animalR
 
   const displayBoard = optimisticBoard ?? board;
 
-  // After a while without a swipe, one move is pointed out.
+  // After a pause, or a swipe that matches nothing, one move is pointed out.
   const [hint, setHint] = useState(null);
-  const [swipes, setSwipes] = useState(0);
+  const [swipes, setSwipes] = useState({ n: 0, missed: false });
+  const swiped = (missed) => setSwipes(s => ({ n: s.n + 1, missed }));
   useEffect(() => {
     setHint(null);
     if (!active || !board) return;
-    const timer = setTimeout(() => setHint(findHint(board)), hintAfter);
+    const timer = setTimeout(() => {
+      const move = findHint(board);
+      setHint(move && { ...move, cells: hintCells(board, move) });
+    }, swipes.missed ? HINT_AFTER_MISS_MS : hintAfter);
     return () => clearTimeout(timer);
   }, [board, active, swipes, hintAfter]);
   // Which way the tile at (row, col) leans, if it is half of the hint.
@@ -441,13 +459,13 @@ export default function Board({ board, waterRows = null, frozen = false, animalR
 
   const trySwap = useCallback((row, col, dir) => {
     if (!active) return;
-    setSwipes(n => n + 1);
     const a = { row, col };
     const b = { row: row + dir[0], col: col + dir[1] };
-    if (b.row < 0 || b.row >= numRows || b.col < 0 || b.col >= numCols) return;
+    if (b.row < 0 || b.row >= numRows || b.col < 0 || b.col >= numCols) return swiped(true);
 
     setOptimisticBoard(swapCells(board, a, b));
     const valid = onSwap(a, b);
+    swiped(!valid);
     if (!valid) {
       shakeNonceRef.current += 1;
       setShakeInfo({ a: [a.row, a.col], b: [b.row, b.col], nonce: shakeNonceRef.current });
@@ -550,6 +568,7 @@ export default function Board({ board, waterRows = null, frozen = false, animalR
           featured={t.type === featuredType}
           worried={worried}
           nudge={nudgeAt(t.row, t.col)}
+          blink={!!hint?.cells.has(`${t.row},${t.col}`)}
           special={t.special}
           log={t.log}
           ice={t.ice}
@@ -615,7 +634,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.45)',
   },
-  hintRing: { position: 'absolute', borderWidth: 3, borderColor: '#FFFFFF' },
+  hintRing: { position: 'absolute', borderWidth: 4, borderColor: '#FFE14D', backgroundColor: 'rgba(255, 255, 255, 0.45)' },
   targetRing: {
     position: 'absolute',
     top: 0,

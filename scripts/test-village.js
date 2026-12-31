@@ -1,4 +1,4 @@
-import { setJob as staff, workersAt as staffOf } from '../src/village/logic.js';
+import { nextVault, buyVault, coinCapacity, setJob as staff, workersAt as staffOf } from '../src/village/logic.js';
 import { swapVillager } from '../src/village/logic.js';
 import { slotOf, typeIn } from '../src/village/homes.js';
 import { readFileSync } from 'node:fs';
@@ -30,7 +30,7 @@ import { bakeTime, collectBake, ovenCount, readyCount, speedBake, startBake, tim
 import { extraCells, withResearch, TRACKS, RESEARCH_COSTS } from '../src/research.js';
 import { resolveBoard } from '../src/gameLogic.js';
 import { PLAYERS, PROFILES, playAll, simulate } from './simulate-village.js';
-import { buyHouse, buyDecor, itemFor, ownedDecor, storeDecor, storedDecor, unstoreDecor, ITEMS, WORLD, cellNear, fits, footprint, inField, moveItem, placeItems, presentItems, settleTown, TOWN, land, SANCTUARY } from '../src/village/grid.js';
+import { canStore, buyHouse, buyDecor, itemFor, ownedDecor, storeDecor, storedDecor, unstoreDecor, ITEMS, WORLD, cellNear, fits, footprint, inField, moveItem, placeItems, presentItems, settleTown, TOWN, land, SANCTUARY } from '../src/village/grid.js';
 import { addUse, favourites, statOf } from '../src/villagers.js';
 import { addCharges } from '../src/gameLogic.js';
 import { chargeNeed, recommendTeam, teamTypes, traitsFor } from '../src/team.js';
@@ -51,6 +51,11 @@ function fakeStorage(initial = {}, { failRead = false, failWrite = false } = {})
     async setItem(key, value) { if (failWrite) throw new Error('write'); data[key] = value; },
   };
 }
+
+// The shop tests are about shops alone, so the fountain is switched off here;
+// the fountain and vault tests at the end switch it back on.
+const FOUNTAIN = VILLAGE.fountain.perMinute;
+VILLAGE.fountain.perMinute = [0, 0, 0];
 
 test('opens after clearing level 3', () => {
   assert.equal(isVillageUnlocked(2), false);
@@ -1545,7 +1550,7 @@ test('town requests open with the monument, pay once and renew each week', () =>
   assert.deepEqual(loaded.requests, next.requests);
 });
 
-import { findHint, findMatches, isPinned } from '../src/gameLogic.js';
+import { findHint, hintCells, findMatches, isPinned } from '../src/gameLogic.js';
 import { badgeProgress } from '../src/badges.js';
 import { twistOn } from '../src/constants.js';
 
@@ -1583,6 +1588,9 @@ test('the hint is a swipe that matches, biggest first', () => {
   const hint = findHint(rowsOf([1, 1, 2, 1], [3, 4, 1, 2], [2, 3, 4, 3]));
   assert.deepEqual(hint, { a: { row: 0, col: 2 }, b: { row: 1, col: 2 } });
   assert.equal(findHint(rowsOf([1, 2], [3, 4])), null);
+  // The blinking tiles are the matching animals where they sit before the swap.
+  const blinking = hintCells(rowsOf([1, 1, 2, 1], [3, 4, 1, 2], [2, 3, 4, 3]), hint);
+  assert.deepEqual([...blinking].sort(), ['0,0', '0,1', '0,3', '1,2']);
 });
 
 test('each power set off adds leaves to the level payment', () => {
@@ -1601,5 +1609,58 @@ test('every villager has a power the Library can preview', () => {
   const effects = ['freeze', 'float', 'feast', 'shield', 'drain', 'slow', 'double', 'stash'];
   for (const { kind } of ABILITIES) {
     assert.ok(effects.includes(kind) || shapeCells(kind, board, 3, 3).length > 0, kind);
+  }
+});
+
+test('the fountain pays on its own, and both stop when the vault is full', () => {
+  VILLAGE.fountain.perMinute = FOUNTAIN;
+  try {
+    const fresh = { ...newVillage(0), paidUntil: 0 };
+    assert.equal(incomePerMinute(fresh), 10);
+    assert.equal(incomePerMinute({ ...fresh, cityLevel: 3 }), 50);
+    assert.equal(accrue(fresh, 60 * MIN).coins, fresh.coins + 600);
+    const nearly = { ...fresh, coins: 1999900 };
+    assert.equal(accrue(nearly, 60 * MIN).coins, 2000000);
+    // Coins waiting to be collected take up room too.
+    assert.equal(accrue({ ...nearly, pending: 100 }, 60 * MIN).coins, 1999900);
+    // Rewards and older saves can be above the limit, and keep it.
+    assert.equal(accrue({ ...fresh, coins: 5000000 }, 60 * MIN).coins, 5000000);
+  } finally {
+    VILLAGE.fountain.perMinute = [0, 0, 0];
+  }
+});
+
+test('extra vaults cost leaves and are limited by City Hall', () => {
+  const v = { ...newVillage(0), leaves: 10000 };
+  assert.equal(coinCapacity(v), 2000000);
+  const one = buyVault(v, 0);
+  assert.deepEqual([one.vaults, one.leaves, coinCapacity(one)], [1, 9500, 2500000]);
+  assert.equal(nextVault(one).locked, true);
+  assert.equal(buyVault(one, 0), one);
+  const top = buyVault(buyVault({ ...one, cityLevel: 3 }, 0), 0);
+  assert.deepEqual([top.vaults, top.leaves, coinCapacity(top), nextVault(top)], [3, 4000, 35000000, null]);
+  const poor = { ...v, leaves: 499 };
+  assert.equal(buyVault(poor, 0), poor);
+  assert.equal(cleanVillage(one).vaults, 1);
+});
+
+test('every coin price fits in a vault the player can have by then', () => {
+  // What City Hall allows at a given account level.
+  const capAt = (account) => VILLAGE.vault.capacity[VILLAGE.cityLevels.filter(c => c.account <= account).length - 1];
+  const prices = [
+    ...VILLAGE.shops.flatMap(s => s.levels.map(l => [l.account, l.upgradeCost ?? 0])),
+    ...VILLAGE.cityLevels.map((c, i) => [c.account, i ? c.cost : 0]),
+    ...VILLAGE.libraryLevels.map(l => [l.account, l.cost]),
+  ];
+  for (const [account, cost] of prices) assert.ok(cost <= capAt(account), `${cost} at account ${account}`);
+  for (const r of VILLAGE.residents) assert.ok(r.house <= VILLAGE.vault.capacity[2]);
+});
+
+test('every town gets the fountain and vault, and they cannot be put away', () => {
+  const v = settleTown(newVillage(0));
+  for (const id of ['coin_fountain', 'coin_vault']) {
+    assert.ok(presentItems(v).includes(id));
+    assert.ok(v.layout[id]);
+    assert.equal(canStore(id), false);
   }
 });

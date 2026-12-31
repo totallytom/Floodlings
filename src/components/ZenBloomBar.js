@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useMemo } from 'react';
-import { View, Text, Animated, Easing, StyleSheet } from 'react-native';
+import { View, Text, Image, Animated, Easing, StyleSheet } from 'react-native';
 import { ZEN_BLOOM_POINTS } from '../constants';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useTheme } from '../hooks/useTheme';
@@ -53,7 +53,7 @@ export default function ZenBloomBar({ score }) {
       accessibilityLabel={t('zen.bloomA11y', { blooms, percent: Math.round(fraction * 100) })}
     >
       <Animated.View style={[styles.bloomCount, { transform: [{ scale: bloomPop }] }]}>
-        <Text style={styles.bloomIcon} allowFontScaling={false}>🌸</Text>
+        <Image source={require('../../assets/village/zen_logo.png')} style={{ width: 28, height: 28 }} resizeMode="contain" accessible={false} />
         <Text style={styles.bloomText} maxFontSizeMultiplier={1.3}>×{blooms}</Text>
       </Animated.View>
       <View style={styles.track}>
@@ -83,10 +83,6 @@ function createStyles(palette) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 2,
-    },
-    bloomIcon: {
-      fontSize: 18,
-      lineHeight: lineHeightFor(18),
     },
     // Panel fills are dark in both modes, so light text is fixed here.
     bloomText: {

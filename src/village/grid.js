@@ -54,6 +54,8 @@ export const ITEMS = {
   city_hall: { kind: 'town', cells: 3, at: [560, 300], art: 390, picture: 'city_hall_1' },
   library: { kind: 'town', cells: 3, at: [350, 760], art: 390, picture: 'library_1' },
   store: { kind: 'town', cells: 3, at: [650, 1100], art: 390, picture: 'store' },
+  coin_fountain: { kind: 'town', cells: 2, at: [500, 920], art: 290, picture: 'coin_fountain' },
+  coin_vault: { kind: 'town', cells: 2, at: [820, 580], art: 290, picture: 'coin_vault' },
   // Extra shops: on the field only once bought. Listed last, so they never push
   // anything else off its usual spot.
   bakery2: { kind: 'shop', cells: 3, at: [1200, 440], art: 390, copy: true },

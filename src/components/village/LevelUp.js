@@ -2,6 +2,7 @@
 // wreath with a friend peeking over it, an awning ribbon and falling leaves.
 import React, { useEffect, useRef } from 'react';
 import { AccessibilityInfo, Animated, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useAudioPlayer } from 'expo-audio';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ART } from '../../village/art';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
@@ -14,7 +15,8 @@ const WREATH = [55, 80, 105, 130, 155].flatMap(a => [a, -a]);
 // Falling bits: how far across (%), how far down (%), and which.
 const FALLING = [[6, 8, '🍃'], [18, 30, '🌸'], [88, 12, '🍂'], [76, 26, '🍃'], [10, 62, '🌼'], [90, 55, '🌸'], [30, 6, '🍂'], [64, 4, '🌼'], [82, 76, '🍃'], [14, 84, '🍂']];
 
-export default function LevelUp({ reward, friend = null, onCollect }) {
+export default function LevelUp({ reward, friend = null, sound = true, onCollect }) {
+  const chime = useAudioPlayer(require('../../../assets/sounds/levelup.mp3'));
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
   const enter = useRef(new Animated.Value(0)).current;
@@ -23,6 +25,8 @@ export default function LevelUp({ reward, friend = null, onCollect }) {
 
   useEffect(() => {
     AccessibilityInfo.announceForAccessibility?.(t('village.levelUp.a11y', { n: level }));
+    if (!sound) return;
+    try { chime.seekTo(0); chime.play(); } catch {}
   }, [level]);
 
   useEffect(() => {

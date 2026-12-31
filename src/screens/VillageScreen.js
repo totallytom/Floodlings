@@ -4,10 +4,10 @@ import { AccessibilityInfo, BackHandler, View, Text, Image, TouchableOpacity, St
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { VILLAGE } from '../village/config';
-import { isWorkshop, shopType, accrue, boostLeftMs, cityLevel, incomePerMinute, limits, nextRoad } from '../village/logic';
+import { isWorkshop, shopType, accrue, boostLeftMs, cityLevel, coinCapacity, incomePerMinute, limits, nextRoad } from '../village/logic';
 import { accountLevel, activeGoals, levelUpReward, nextMission } from '../village/account';
 import { canStore, placeItems, presentItems } from '../village/grid';
-import { pathKey } from '../village/paths';
+import { pathKey, TILES, newestTile, ownsTile } from '../village/paths';
 import { ART } from '../village/art';
 import { t } from '../i18n';
 import { track } from '../analytics';
@@ -17,7 +17,9 @@ import Guide from '../components/village/Guide';
 import TipCard from '../components/TipCard';
 import LevelUp from '../components/village/LevelUp';
 import MilestoneCard, { milestoneLine } from '../components/village/MilestoneCard';
-import { metMilestone, nextMilestone } from '../village/milestones';
+import MapPanel from '../components/village/MapPanel';
+import { shopName } from '../components/village/shopName';
+import { MILESTONE_SHOPS, metMilestone, nextMilestone } from '../village/milestones';
 import { weekRequests } from '../village/requests';
 import WelcomeBack from '../components/village/WelcomeBack';
 import StudentPicker from '../components/village/StudentPicker';
@@ -45,12 +47,13 @@ function SignFace({ styles, icon, tint, label }) {
   );
 }
 
-function Counter({ styles, icon, value, label }) {
+// Tapping a count says how it's earned.
+function Counter({ styles, icon, value, label, hint, onPress }) {
   return (
-    <View style={styles.counter} accessible accessibilityLabel={label}>
+    <TouchableOpacity style={styles.counter} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint}>
       <Image source={icon} style={styles.counterIcon} />
       <Text style={styles.counterValue} maxFontSizeMultiplier={1.3}>{value.toLocaleString()}</Text>
-    </View>
+    </TouchableOpacity>
   );
 }
 
@@ -65,7 +68,18 @@ function rewardText(reward) {
     .join(' ');
 }
 
-export default function VillageScreen({ village, failed, menu, onShown, onCollect, onBuy, canBuy, onAssign, onClaim, onOpenShop, onRemoveAds, onBuyHouse, onMove, onClaimGoal, onUnlockSpecial, onCollectLevelUp, onCollectMilestone, onClaimRequest, onPreviewRequests, onPickAvatar, onGuideDone, onUpgradeRoad, inventory = { moves: 0, shuffle: 0 }, onBuyItem, onOpenMission, onPlayMission, onBake, onTakeBake, onBrew, onTakeBrew, onUpgradeHouse, onSail, onTakeVoyage, onSkipVoyage, onCollectPlanks, onSellFood, onTakeLessons, onStudy, onSwapVillager, leafPacks = [], onBuyLeaves, canSkipBake = false, onSkipBake, onDrawPaths, onRestorePaths, onBuyDecor, onTakeOut, onPutAway, onUpgradeCity, onResearch, onUpgradeLibrary, packs = [], packProducts = {}, packsBusy = false, onBuyPack, onRestorePurchases, rescued = 0, adReady = false, onDoubleAd, onBoostAd, tips }) {
+export default function VillageScreen({ village, failed, menu, onShown, onCollect, onBuy, canBuy, onAssign, onClaim, soundEnabled = true, onOpenShop, onRemoveAds, onBuyHouse, onMove, onClaimGoal, onUnlockSpecial, onCollectLevelUp, onCollectMilestone, onClaimRequest, onPreviewRequests, onPickAvatar, onGuideDone, onUpgradeRoad, inventory = { moves: 0, shuffle: 0 }, onBuyItem, onOpenMission, onPlayMission, onBake, onTakeBake, onBrew, onTakeBrew, onUpgradeHouse, onSail, onTakeVoyage, onSkipVoyage, onCollectPlanks, onSellFood, onTakeLessons, onStudy, onSwapVillager, leafPacks = [], onBuyLeaves, canSkipBake = false, onSkipBake, onDrawPaths, onRestorePaths, onBuyDecor, onTakeOut, onPutAway, onUpgradeCity, onResearch, onUpgradeLibrary, onBuyVault, onBuyMap, onUseMap, packs = [], packProducts = {}, packsBusy = false, onBuyPack, onRestorePurchases, rescued = 0, adReady = false, onDoubleAd, onBoostAd, tips }) {
+  const [earning, setEarning] = useState(null); // 'leaves' | 'coins'
+  const explain = (what) => {
+    setEarning(v => (v === what ? null : what));
+    AccessibilityInfo.announceForAccessibility?.(t(`village.earn.${what}`));
+  };
+  // It puts itself away.
+  useEffect(() => {
+    if (!earning) return undefined;
+    const timer = setTimeout(() => setEarning(null), 5000);
+    return () => clearTimeout(timer);
+  }, [earning]);
   const styles = useMemo(createStyles, []);
 
   const win = useWindowDimensions();
@@ -115,6 +129,8 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
 
   // Drawing paths, inside arrange mode: null, 'lay' or 'erase'.
   const [pathTool, setPathTool] = useState(null);
+  // The tile being laid; null follows the newest road.
+  const [tile, setTile] = useState(null);
   // The paths as they were before each stroke, newest last.
   const [history, setHistory] = useState([]);
   useEffect(() => { if (!arranging) { setPathTool(null); setHistory([]); } }, [arranging]);
@@ -124,6 +140,7 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
 
   // Whether the decorations are open.
   const [decorating, setDecorating] = useState(false);
+  const [mapping, setMapping] = useState(false);
 
   // The city hall or library, when its panel is open.
   const [visiting, setVisiting] = useState(null);
@@ -198,13 +215,14 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
       else if (profile) setProfile(false);
       else if (shopOpen) setShopOpen(null);
       else if (decorating) setDecorating(false);
+      else if (mapping) setMapping(false);
       else if (storeOpen) setStoreOpen(false);
       else if (arranging) setArranging(false);
       else return false;
       return true;
     });
     return () => sub.remove();
-  }, [picking, staffing, baking, profile, meeting, visiting, shopOpen, decorating, storeOpen, arranging]);
+  }, [picking, staffing, baking, profile, meeting, visiting, shopOpen, decorating, mapping, storeOpen, arranging]);
 
   const ids = village ? presentItems(village) : [];
   // Something can be done for a resident right now.
@@ -234,6 +252,12 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
     AccessibilityInfo.announceForAccessibility(t('village.research.done', { name: t(`village.research.name.${id}`) }));
   };
 
+  const addVault = () => {
+    if (!onBuyVault()) return;
+    setNow(Date.now());
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
+
   const upgradeLibrary = () => {
     const level = onUpgradeLibrary();
     if (!level) return;
@@ -253,7 +277,7 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
   };
 
   const drawStroke = (cells) => {
-    const before = onDrawPaths(cells, pathTool === 'erase');
+    const before = onDrawPaths(cells, pathTool === 'erase', tile);
     if (before) {
       setHistory(h => [...h.slice(-19), before]);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -268,6 +292,19 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
   const undo = () => {
     onRestorePaths(history[history.length - 1]);
     setHistory(h => h.slice(0, -1));
+  };
+
+  const pickTile = (choice) => {
+    if (!ownsTile(village, choice.id)) {
+      const text = t('village.roads.locked', { n: VILLAGE.roads[choice.road - 1].account });
+      // Old enough for the upgrade but not bought yet: the button says the price.
+      const note = accountLevel(village) < VILLAGE.roads[choice.road - 1].account ? text : t('village.paths.tile.buy', { name: t(choice.name) });
+      setNotice(note);
+      AccessibilityInfo.announceForAccessibility(note);
+      return;
+    }
+    setTile(choice.id === newestTile(village) ? null : choice.id);
+    setPathTool('lay');
   };
 
   // A new or returning decoration lands in the middle of the view, selected and
@@ -345,11 +382,19 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
         )}
         {village && (
           <>
-            <Counter styles={styles} icon={ART.icon_leaf} value={village.leaves} label={t('village.leavesA11y', { n: village.leaves })} />
-            <Counter styles={styles} icon={ART.icon_coin} value={coins} label={t('village.coinsA11y', { n: coins })} />
+            <Counter styles={styles} icon={ART.icon_leaf} value={village.leaves} label={t('village.leavesA11y', { n: village.leaves })}
+              hint={t('village.earn.leaves')} onPress={() => explain('leaves')} />
+            <Counter styles={styles} icon={ART.icon_coin} value={coins} label={t('village.coinsA11y', { n: coins })}
+              hint={t('village.earn.coins')} onPress={() => explain('coins')} />
           </>
         )}
       </View>
+      {earning && village && (
+        <TouchableOpacity style={[styles.earnTip, { top: insets.top + 60 }]} onPress={() => setEarning(null)} accessibilityRole="button">
+          <Image source={ART[earning === 'leaves' ? 'icon_leaf' : 'icon_coin']} style={styles.counterIcon} />
+          <Text style={styles.earnText} maxFontSizeMultiplier={1.3}>{t(`village.earn.${earning}`)}{earning === 'coins' ? ` ${t('village.vault.holds', { cap: coinCapacity(village).toLocaleString() })}` : ''}</Text>
+        </TouchableOpacity>
+      )}
 
       {village && (
         <TouchableOpacity
@@ -421,6 +466,20 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
               </>
             )}
           </View>
+          {pathTool && (
+            <View style={styles.tools} pointerEvents="box-none">
+              {TILES.map(choice => {
+                const owned = ownsTile(village, choice.id);
+                const on = pathTool === 'lay' && (tile ?? newestTile(village)) === choice.id;
+                return (
+                  <TouchableOpacity key={choice.id} style={[styles.tile, on && styles.arrangeOn, !owned && styles.toolOff]} onPress={() => pickTile(choice)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={t(choice.name)}>
+                    <Image source={ART[`${choice.art}_15`]} style={styles.roadArt} />
+                    <Text style={styles.tileName} maxFontSizeMultiplier={1.2}>{!owned && <Icon name="lock" size={12} />} {t(choice.name)}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
           <View style={styles.heading} pointerEvents="none">
             <Text style={styles.story}>{pathTool ? t(pathTool === 'erase' ? 'village.paths.eraseHint' : 'village.paths.hint') : t('village.arrangeHint')}</Text>
             {pathTool && <Text style={styles.story}>{village.paths.length} / {limits(village).pathMax}</Text>}
@@ -439,6 +498,20 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
         {ahead && !failed && VILLAGE.shops.some(shop => village.shops[shop.id]?.level > 0) && (
           <View style={styles.heading} accessible>
             <Text style={styles.story} maxFontSizeMultiplier={1.2}><Icon name="target" size={16} /> {milestoneLine(ahead, ahead.have)}</Text>
+            {/* Which shops that counts, and which are still empty plots. */}
+            {ahead.kind === 'shops' && (
+              <View style={styles.shopRow}>
+                {MILESTONE_SHOPS.map(id => {
+                  const open = village.shops[id]?.level > 0;
+                  return (
+                    <View key={id} style={[styles.shopTag, open && styles.shopOpen]} accessible
+                      accessibilityLabel={t(open ? 'village.milestone.open' : 'village.milestone.closed', { name: shopName(id) })}>
+                      <Text style={styles.story} maxFontSizeMultiplier={1.2}>{open ? '✓ ' : <Icon name="lock" size={13} />}{open ? '' : ' '}{shopName(id)}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
           </View>
         )}
         {canBoost && (
@@ -461,11 +534,27 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
           inventory={inventory}
           onBuyItem={onBuyItem ? (id) => { onBuyItem(id); Haptics.selectionAsync?.(); } : null}
           onDecorations={() => { setStoreOpen(false); setDecorating(true); }}
+          onMaps={() => { setStoreOpen(false); setMapping(true); }}
           onShop={onOpenShop ? () => { setStoreOpen(false); onOpenShop(); } : null}
           onBuyShop={buy}
           leafPacks={leafPacks}
           onBuyLeaves={onBuyLeaves}
           onClose={() => setStoreOpen(false)}
+        />
+      )}
+
+      {mapping && village && (
+        <MapPanel
+          village={shown}
+          packs={packs}
+          products={packProducts}
+          busy={packsBusy}
+          onBuy={(id) => { if (onBuyMap(id)) { setNow(Date.now()); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } }}
+          onUse={(id) => onUseMap(id, packs)}
+          // A bought special map is put on straight away.
+          onBuyProduct={async (product, id) => { if (await onBuyPack(product) === 'ok') onUseMap(id, [...packs, product]); }}
+          onRestore={onRestorePurchases}
+          onClose={() => setMapping(false)}
         />
       )}
 
@@ -478,7 +567,7 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
         />
       )}
 
-      {visiting && village && <TownPanel id={visiting} village={shown} rescued={rescued} onUpgradeCity={upgradeCity} onResearch={research} onUpgradeLibrary={upgradeLibrary} onClose={() => setVisiting(null)} />}
+      {visiting && village && <TownPanel id={visiting} village={shown} rescued={rescued} onUpgradeCity={upgradeCity} onResearch={research} onUpgradeLibrary={upgradeLibrary} onBuyVault={addVault} onClose={() => setVisiting(null)} />}
 
       {shopOpen && !staffing && !picking && !baking && village && (
         <ShopPanel village={shown} shopId={shopOpen} canBuy={canBuy} onBuy={buy} onStaff={(id, worker = null) => { setStaffing(id); setReplacing(worker); }} onBake={() => setBaking(true)}
@@ -567,6 +656,7 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
         <LevelUp
           reward={levelUp}
           friend={avatarSource(village, rescued)}
+          sound={soundEnabled}
           onCollect={() => { onCollectLevelUp?.(); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }}
         />
       )}
@@ -600,11 +690,16 @@ function createStyles() {
     badgeDot: { position: 'absolute', top: 2, right: 2, width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: paper, backgroundColor: '#C4402C' },
     noAdsBtn: { flexShrink: 1, minHeight: 44, justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 14, borderWidth: 2, borderColor: '#6B3E26', borderBottomWidth: 4, backgroundColor: paper },
     noAdsText: { fontFamily: DISPLAY_FONT, fontSize: 12, lineHeight: lineHeightFor(12), color: ink, textAlign: 'center' },
+    earnTip: { position: 'absolute', right: 10, maxWidth: 260, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 16, borderWidth: 2, borderColor: '#6B3E26', backgroundColor: '#FFF8EC', zIndex: 5 },
+    earnText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 15, lineHeight: lineHeightFor(15), color: '#3C2D28' },
     counter: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: paper, borderRadius: 18, borderWidth: 2, borderColor: '#6B3E26', borderBottomWidth: 4, paddingHorizontal: 10, paddingVertical: 5 },
     counterIcon: { width: 22, height: 22 },
     counterValue: { fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: lineHeightFor(18), color: ink },
     footer: { position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: 6 },
     heading: { alignSelf: 'center', backgroundColor: paper, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 6, marginHorizontal: 16 },
+    shopRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 4 },
+    shopTag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12, borderWidth: 2, borderStyle: 'dashed', borderColor: '#A89684' },
+    shopOpen: { borderStyle: 'solid', borderColor: '#4F7A2E', backgroundColor: '#D8EEC4' },
     story: { fontFamily: DISPLAY_FONT, fontSize: 14, lineHeight: lineHeightFor(14), color: ink, textAlign: 'center' },
     arrangeBtn: { position: 'absolute', right: 8, minWidth: 124, minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 5, paddingRight: 14, borderRadius: 24, borderWidth: 2, borderColor: '#6B3E26', borderBottomWidth: 5, backgroundColor: '#FFF1D2' },
     disc: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: '#FFE7A8', alignItems: 'center', justifyContent: 'center' },
@@ -615,6 +710,8 @@ function createStyles() {
     tool: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 22, backgroundColor: paper },
     roadUp: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     roadArt: { width: 39, height: 20 },
+    tile: { minHeight: 52, minWidth: 76, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 16, backgroundColor: paper },
+    tileName: { fontFamily: DISPLAY_FONT, fontSize: 12, lineHeight: lineHeightFor(12), color: ink },
     toolOff: { opacity: 0.45 },
     boostBtn: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 16, backgroundColor: '#FFD36B', marginHorizontal: 16 },
     boostOn: { alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 6, borderRadius: 16, backgroundColor: paper },

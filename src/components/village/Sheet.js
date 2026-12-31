@@ -1,7 +1,9 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Awning } from '../Cozy';
+import { Pattern } from './Tactile';
 
 // A card over the village screen. A plain view rather than a Modal, so it can't
 // collide with the app's other modals.
@@ -14,7 +16,10 @@ export default function Sheet({ children, cardStyle, awning = false, full = fals
   const edges = { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8, paddingLeft: insets.left + 14, paddingRight: insets.right + 14 };
   return (
     <View style={[styles.backdrop, full ? styles.screen : safe]} accessibilityViewIsModal>
+      {/* The full screens are pale, so the clock and battery go dark. */}
+      {full && <StatusBar style="dark" />}
       <View style={[styles.card, awning && styles.shopfront, full && [styles.page, edges], cardStyle]}>
+        {full && <Pattern />}
         {awning && <View style={styles.awning}><Awning inset={20} /></View>}
         {children}
       </View>

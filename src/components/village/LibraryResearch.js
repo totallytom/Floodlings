@@ -3,6 +3,7 @@ import AbilityIcon from '../AbilityIcon';
 import React, { useMemo, useRef, useState } from 'react';
 import { ScrollView, View, Text, Image, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
 import PowerPreview from './PowerPreview';
+import { Chunky, LIFT, Trim } from './Tactile';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ANIMALS, BAKERS, rescueLevelFor } from '../../animals';
 import VillagerStats, { Favourites } from '../VillagerStats';
@@ -65,9 +66,10 @@ function Research({ styles, village, rescued, id, onResearch }) {
       <Text style={styles.note}>{level ? effect(id, level) : t('village.research.none')}</Text>
       {next && !next.lock && <Text style={styles.next}>➜ {effect(id, next.level)}</Text>}
       {!next && <Text style={styles.next}>{t('village.research.max')}</Text>}
+      {next && !next.lock && (village.spheres ?? 0) < next.spheres && <Text style={styles.note}>{t('village.brew.where')}</Text>}
       {next?.lock === 'library' && <Text style={styles.lock}><Icon name="lock" size={15} /> {t('village.research.needLibrary')}</Text>}
       {next && !next.lock && (
-        <TouchableOpacity
+        <Chunky
           style={[styles.unlock, !next.affordable && styles.off]}
           onPress={() => onResearch(id)}
           disabled={!next.affordable}
@@ -79,7 +81,7 @@ function Research({ styles, village, rescued, id, onResearch }) {
           <Image source={ART.icon_leaf} style={styles.coin} />
           <Text style={styles.unlockText}>{next.cost.toLocaleString()}</Text>
           <Text style={styles.unlockText}><Icon name="sphere" size={18} /> {next.spheres}</Text>
-        </TouchableOpacity>
+        </Chunky>
       )}
     </View>
   );
@@ -110,7 +112,7 @@ export default function LibraryResearch({ village, rescued, onResearch, onUpgrad
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   // As big a preview as leaves the whole slide on one screen.
-  const cell = Math.max(20, Math.min(34, Math.floor((window.height - insets.top - insets.bottom - 590) / 7)));
+  const cell = Math.max(20, Math.min(34, Math.floor((window.height - insets.top - insets.bottom - 600) / 7)));
   const [extras, setExtras] = useState(false); // the bucket and the Library itself
   // The sheet's inside, until it has been measured.
   const [width, setWidth] = useState(Math.min(600, window.width) - 28);
@@ -129,7 +131,7 @@ export default function LibraryResearch({ village, rescued, onResearch, onUpgrad
   };
   const settle = (e) => mark(Math.max(0, Math.min(last, Math.round(e.nativeEvent.contentOffset.x / width))));
   const arrow = (to, sign, label) => (
-    <TouchableOpacity
+    <Chunky
       style={[styles.arrow, (to < 0 || to > last) && styles.off]}
       onPress={() => go(to)}
       disabled={to < 0 || to > last}
@@ -137,7 +139,7 @@ export default function LibraryResearch({ village, rescued, onResearch, onUpgrad
       accessibilityLabel={label}
     >
       <Text style={styles.arrowSign} allowFontScaling={false}>{sign}</Text>
-    </TouchableOpacity>
+    </Chunky>
   );
 
   const slide = (i) => {
@@ -145,29 +147,39 @@ export default function LibraryResearch({ village, rescued, onResearch, onUpgrad
     const unlocked = i < rescued;
     const track = trackFor(kind);
     return (
-      <View style={[styles.card, { borderColor: ANIMALS[i].color }]}>
+      <View style={styles.card}>
+        <Trim radius={20} corners />
         <View style={styles.cardTop}>
           <Image source={ANIMALS[i].icon} style={[styles.portrait, !unlocked && styles.shaded]} resizeMode="contain" />
           <View style={styles.cardText}>
-            <Text style={styles.note}>{nameOf(i)}</Text>
-            <Text style={styles.title}><AbilityIcon kind={kind} size={26} /> {t(`powers.${kind}.name`)}</Text>
-            <Text style={styles.line}>{about(kind, village.research)}</Text>
+            <Text style={styles.who}>{nameOf(i)}</Text>
+            <View style={styles.powerRow}>
+              <AbilityIcon kind={kind} size={24} />
+              <Text style={styles.title}>{t(`powers.${kind}.name`)}</Text>
+            </View>
+            <Text style={styles.about}>{about(kind, village.research)}</Text>
           </View>
         </View>
         <PowerPreview type={i} research={village.research} cell={cell} />
+        <View style={styles.divider} />
         {unlocked && <VillagerStats villagers={village.villagers} type={i} compact />}
         {!unlocked && <Requirement styles={styles} index={i} />}
         {/* Only the slide in view can be bought from. */}
-        {unlocked && track && i === index && <Research styles={styles} village={village} rescued={rescued} id={track} onResearch={onResearch} />}
+        {unlocked && track && i === index && (
+          <>
+            <View style={styles.divider} />
+            <Research styles={styles} village={village} rescued={rescued} id={track} onResearch={onResearch} />
+          </>
+        )}
       </View>
     );
   };
 
   // Swaps between the villagers and everything else the Library sells.
   const toggle = (
-    <TouchableOpacity style={styles.toggle} onPress={() => setExtras(!extras)} accessibilityRole="button">
+    <Chunky style={styles.toggle} onPress={() => setExtras(!extras)} accessibilityRole="button">
       <Text style={styles.name}>{t(extras ? 'village.library.villagers' : 'village.library.extras')}</Text>
-    </TouchableOpacity>
+    </Chunky>
   );
 
   if (extras) {
@@ -190,7 +202,7 @@ export default function LibraryResearch({ village, rescued, onResearch, onUpgrad
             <View style={styles.upgrade}>
               <Text style={styles.note}>{t('village.research.opens', { n: next.researchMax })}</Text>
               {next.locked && <Text style={styles.lock}><Icon name="lock" size={15} /> {t('village.account.needs', { n: next.account })}</Text>}
-              <TouchableOpacity
+              <Chunky
                 style={[styles.button, !next.affordable && styles.off]}
                 onPress={onUpgrade}
                 disabled={!next.affordable}
@@ -201,7 +213,7 @@ export default function LibraryResearch({ village, rescued, onResearch, onUpgrad
                 <Text style={styles.name}>{t('village.research.upgrade')}</Text>
                 <Image source={ART.icon_coin} style={styles.coin} />
                 <Text style={styles.name}>{next.cost.toLocaleString()}</Text>
-              </TouchableOpacity>
+              </Chunky>
             </View>
           )}
         </ScrollView>
@@ -212,7 +224,7 @@ export default function LibraryResearch({ village, rescued, onResearch, onUpgrad
 
   return (
     <View style={styles.list}>
-      <Text style={styles.note}>{t('powers.step1')} {t('powers.step2')} {t('village.research.where')} {t('village.brew.where')}</Text>
+      <Text style={styles.note}>{t('village.library.how')}</Text>
 
       <View style={styles.grow} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         <ScrollView ref={pager} contentOffset={{ x: index * width, y: 0 }} horizontal pagingEnabled nestedScrollEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={settle}>
@@ -225,9 +237,11 @@ export default function LibraryResearch({ village, rescued, onResearch, onUpgrad
         </ScrollView>
       </View>
       <View style={styles.bar}>
-        {arrow(index - 1, '‹', t('village.showcase.previous'))}
-        <Text style={styles.count} accessibilityLiveRegion="polite">{index + 1} / {ANIMALS.length}</Text>
-        {arrow(index + 1, '›', t('village.showcase.next'))}
+        <View style={styles.pages}>
+          {arrow(index - 1, '‹', t('village.showcase.previous'))}
+          <Text style={styles.count} accessibilityLiveRegion="polite">{index + 1} / {ANIMALS.length}</Text>
+          {arrow(index + 1, '›', t('village.showcase.next'))}
+        </View>
         {toggle}
       </View>
 
@@ -267,32 +281,37 @@ function createStyles() {
     grow: { flex: 1 },
     fixed: { flexGrow: 0 },
     more: { gap: 14, paddingVertical: 4 },
-    toggle: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 14, borderWidth: 2, borderColor: timber, backgroundColor: '#FFF8EC' },
+    toggle: { flexShrink: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 14, borderWidth: 2, borderColor: timber, backgroundColor: '#FFF8EC' },
     name,
     line,
     note: { ...line, fontSize: 13, lineHeight: lineHeightFor(13), color: '#6B564C' },
     next: { ...line, color: '#4F7A2E' },
     lock: { ...line, color: '#A8392A' },
-    title: { ...line, fontSize: 20, lineHeight: lineHeightFor(20) },
+    title: { ...name, flexShrink: 1, fontSize: 20, lineHeight: lineHeightFor(20) },
     research: { alignItems: 'center', gap: 2 },
-    card: { gap: 8, padding: 10, borderRadius: 20, borderWidth: 3, borderColor: timber, backgroundColor: '#FFF8EC' },
+    card: { gap: 8, padding: 12, marginBottom: 6, borderRadius: 20, borderWidth: 2, borderColor: timber, backgroundColor: '#FFF8EC', ...LIFT },
     cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    cardText: { flex: 1 },
-    portrait: { width: 72, height: 72 },
+    cardText: { flex: 1, gap: 1 },
+    who: { ...name, fontSize: 13, lineHeight: lineHeightFor(13), color: '#6B564C' },
+    powerRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    about: { ...name, fontSize: 14, lineHeight: lineHeightFor(14) },
+    divider: { height: 2, borderRadius: 1, backgroundColor: 'rgba(107, 62, 38, 0.18)' },
+    portrait: { width: 64, height: 64 },
     shaded: { opacity: 0.3 },
     stars: { fontSize: 16, color: '#D89A1E' },
     page: { flexGrow: 1, paddingHorizontal: 2 },
-    bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16 },
+    bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    pages: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     arrow: { width: 48, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 2, borderColor: timber, backgroundColor: '#FFD36B' },
     arrowSign: { ...name, fontSize: 26, lineHeight: lineHeightFor(26) },
-    count: { ...name, minWidth: 64, textAlign: 'center' },
-    strip: { gap: 6 },
-    cell: { width: 56, height: 56, borderRadius: 14, borderWidth: 2, borderColor: 'rgba(107, 62, 38, 0.35)', backgroundColor: '#F7E6CC', alignItems: 'center', justifyContent: 'center' },
+    count: { ...name, minWidth: 54, textAlign: 'center' },
+    strip: { gap: 6, paddingTop: 6, paddingBottom: 6, paddingHorizontal: 4 },
+    cell: { width: 56, height: 56, borderRadius: 14, borderWidth: 2, borderColor: timber, backgroundColor: '#F7E6CC', alignItems: 'center', justifyContent: 'center' },
     cellLocked: { backgroundColor: '#CBBFB2' },
-    cellOn: { borderWidth: 4, borderColor: '#C4402C' },
+    cellOn: { borderWidth: 4, borderColor: '#C4402C', backgroundColor: '#FFF8EC', transform: [{ translateY: -4 }], shadowColor: '#FFD36B', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 1, shadowRadius: 7 },
     cellGold: { borderWidth: 4, borderColor: '#E0A100', backgroundColor: '#FFF3CF' },
-    cellLevel: { position: 'absolute', left: 4, top: 1, fontFamily: DISPLAY_FONT, fontSize: 12, lineHeight: lineHeightFor(12), color: ink },
-    thumb: { width: 44, height: 44 },
+    cellLevel: { position: 'absolute', left: 1, top: 1, minWidth: 17, textAlign: 'center', borderRadius: 8, borderWidth: 1.5, borderColor: timber, overflow: 'hidden', backgroundColor: '#FFF8EC', fontFamily: DISPLAY_FONT, fontSize: 12, lineHeight: lineHeightFor(12), color: ink },
+    thumb: { width: 40, height: 40 },
     badge: { position: 'absolute', right: 0, bottom: 0, fontSize: 14 },
     unlock: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 48, borderRadius: 16, borderWidth: 2, borderColor: timber, borderBottomWidth: 5, backgroundColor: '#C4402C' },
     unlockText: { ...name, fontSize: 19, lineHeight: lineHeightFor(19), color: '#FFFFFF' },

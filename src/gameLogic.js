@@ -95,6 +95,14 @@ export function findHint(board) {
   return best;
 }
 
+// The tiles to blink for a hint: the animals that will line up, where they are
+// now (the one being moved hasn't got there yet). Keys are "row,col".
+export function hintCells(board, { a, b }) {
+  const at = (cell) => `${cell.row},${cell.col}`;
+  const from = { [at(a)]: at(b), [at(b)]: at(a) };
+  return new Set([...findMatches(swapCells(board, a, b)).matchedSet].map(key => from[key] ?? key));
+}
+
 // Driftwood pins a tile: it can't be swiped (but can still be part of a match).
 // A rock can't be swiped either.
 export function isPinned(board, a, b) {

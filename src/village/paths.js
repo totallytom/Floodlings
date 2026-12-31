@@ -1,10 +1,25 @@
 // The paths a player lays: one grid square each, saved as "i,j" strings. Plain
 // functions, so they run under Node.
 import { canPave, inField, itemFor } from './grid.js';
-import { cityLevel, limits } from './logic.js';
+import { cityLevel, limits, roadLevel } from './logic.js';
 
 export const pathKey = ([i, j]) => `${i},${j}`;
 export const pathCell = (key) => key.split(',').map(Number);
+
+// The tiles a path can be laid with. Moonstone and earth are free; the others
+// come with their road upgrade. `art` is the picture's prefix in ART.
+export const TILES = [
+  { id: 'moon', art: 'path', road: 1, name: 'village.paths.tile.moon' },
+  { id: 'earth', art: 'earth', road: 1, name: 'village.paths.tile.earth' },
+  { id: 'cobble', art: 'path2', road: 2, name: 'village.roads.2' },
+  { id: 'brick', art: 'path3', road: 3, name: 'village.roads.3' },
+];
+
+// The tile of the best road bought. Squares laid with it store no tile of their
+// own, so the next upgrade carries them along.
+export const newestTile = (village) => ['moon', 'cobble', 'brick'][roadLevel(village) - 1] ?? 'moon';
+
+export const ownsTile = (village, id) => TILES.some(t => t.id === id && roadLevel(village) >= t.road);
 
 // Which neighbours a square joins, as bits: 1 up-left, 2 up-right,
 // 4 down-right, 8 down-left. It picks the square's picture.
@@ -26,17 +41,33 @@ export function between([i, j], [toI, toJ]) {
 }
 
 // Lays or erases one stroke of squares. Squares off the land are skipped, and
-// laying stops at City Hall's limit. Returns the same village if nothing changed.
-export function drawPaths(village, cells, erase = false) {
+// laying stops at City Hall's limit. Laying over a path changes its tile; no
+// tile means the newest one. Returns the same village if nothing changed.
+export function drawPaths(village, cells, erase = false, tile = null) {
   const paths = new Set(village.paths);
-  const before = paths.size;
+  const pathStyles = { ...village.pathStyles };
+  const own = tile && tile !== newestTile(village) && ownsTile(village, tile) ? tile : null;
+  let changed = false;
   const { pathMax } = limits(village);
   const level = cityLevel(village);
   for (const cell of cells) {
-    if (erase) paths.delete(pathKey(cell));
-    else if (paths.size < pathMax && canPave(cell, level)) paths.add(pathKey(cell));
+    const key = pathKey(cell);
+    if (erase) {
+      if (paths.delete(key)) { delete pathStyles[key]; changed = true; }
+      continue;
+    }
+    if (!paths.has(key)) {
+      if (paths.size >= pathMax || !canPave(cell, level)) continue;
+      paths.add(key);
+      changed = true;
+    }
+    if ((pathStyles[key] ?? null) !== own) {
+      if (own) pathStyles[key] = own;
+      else delete pathStyles[key];
+      changed = true;
+    }
   }
-  return paths.size === before ? village : { ...village, paths: [...paths] };
+  return changed ? { ...village, paths: [...paths], pathStyles } : village;
 }
 
 // The shortest way between two squares that goes round every footprint, or null.

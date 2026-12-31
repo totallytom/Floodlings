@@ -11,9 +11,12 @@ export function useGameSounds(soundEnabled) {
   const ambienceRef = useRef({ on: false, intensity: 0 });
 
   const swap     = useAudioPlayer(require('../../assets/audio/match.mp3'));
-  const combo    = useAudioPlayer(require('../../assets/sounds/combo.mp3'));
-  const clear    = useAudioPlayer(require('../../assets/sounds/clear.mp3'));
+  const combo    = useAudioPlayer(require('../../assets/sounds/correct.mp3'));
+  const clear    = useAudioPlayer(require('../../assets/sounds/levelup.mp3'));
   const failed   = useAudioPlayer(require('../../assets/sounds/timeup.mp3'));
+  const correct  = useAudioPlayer(require('../../assets/sounds/correct.mp3'));
+  const wrong    = useAudioPlayer(require('../../assets/sounds/wrong.mp3'));
+  const zen      = useAudioPlayer(require('../../assets/sounds/zen.mp3'));
   const lowMoves = useAudioPlayer(require('../../assets/sounds/tick.mp3'));
   const rise     = useAudioPlayer(require('../../assets/audio/water_rise.mp3'));
   const drain    = useAudioPlayer(require('../../assets/audio/water_drain.mp3'));
@@ -67,6 +70,9 @@ export function useGameSounds(soundEnabled) {
     playCombo:    () => fire(combo),
     playClear:    () => fire(clear),
     playFailed:   () => fire(failed),
+    playWrong:    () => fire(wrong),
+    playZen:      () => fire(zen),
+    playCorrect:  () => fire(correct),
     playLowMoves: () => fire(lowMoves),
     // Water / flood
     playWaterRise:  () => fire(rise),

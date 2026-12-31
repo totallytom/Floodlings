@@ -21,6 +21,8 @@ export default function CityHallPanel({ village, onUpgrade, onClose }) {
     [<Icon name="residents" size={22} />, t('village.city.residents', { n: next.residents })],
     ['🌷', t('village.city.decor', { n: next.decorMax })],
     ['⏰', t('village.city.offline', { n: next.offlineHours })],
+    [<Image source={ART.coin_vault} style={styles.sealArt} />, t('village.city.vault', { n: VILLAGE.vault.capacity[next.level - 1].toLocaleString() })],
+    [<Image source={ART.coin_fountain} style={styles.sealArt} />, t('village.city.fountain', { n: VILLAGE.fountain.perMinute[next.level - 1] })],
   ] : [];
 
   return (
@@ -61,7 +63,7 @@ export default function CityHallPanel({ village, onUpgrade, onClose }) {
             <Text style={styles.heading}>{t('village.city.next', { n: next.level })}</Text>
             {brings.map(([icon, line]) => (
               <View key={line} style={styles.row}>
-                <View style={styles.seal}><Text style={styles.sealIcon} allowFontScaling={false}>{icon}</Text></View>
+                <View style={styles.seal}>{icon.type === Image ? icon : <Text style={styles.sealIcon} allowFontScaling={false}>{icon}</Text>}</View>
                 <Text style={styles.line}>{line}</Text>
               </View>
             ))}
@@ -123,6 +125,7 @@ function createStyles() {
     row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     seal: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: gold, backgroundColor: '#FBE8C8' },
     sealIcon: { fontSize: 17 },
+    sealArt: { width: 28, height: 28 },
     line: { ...text(14), flex: 1, textAlign: 'left' },
     locked: text(14, '#C4402C'),
     body: text(16),

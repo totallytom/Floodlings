@@ -58,7 +58,7 @@ Agreed and set in `config.js`, aiming at day 60 to 180 for a casual player:
 | Pet | New goal | Casual | Regular | Keen |
 |---|---|---|---|---|
 | Uyu | keep 500 games | 103 | 39 | 16 |
-| Kkami | 200,000,000 coins | 120 | 114 | 111 |
+| Kkami | 140,000,000 coins (lowered for the Coin Vault limit) | 114 | 105 | 106 |
 | Louie | 60,000 leaves | 154 | 60 | 25 |
 | Dooyoo | keep | 105 | 40 | 16 |
 

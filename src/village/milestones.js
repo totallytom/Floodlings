@@ -4,10 +4,13 @@ import { VILLAGE } from './config.js';
 import { ITEMS, cellNear, setDown } from './grid.js';
 import { cityLevel } from './logic.js';
 
+// The shops the shop milestone counts.
+export const MILESTONE_SHOPS = ['bakery', 'teahouse', 'dock'];
+
 export const MILESTONE_REWARDS = VILLAGE.milestones.map(m => m.reward);
 
 export function milestoneProgress(village, rescued, { kind, target }) {
-  const have = kind === 'shops' ? ['bakery', 'teahouse', 'dock'].filter(id => village.shops[id]?.level > 0).length
+  const have = kind === 'shops' ? MILESTONE_SHOPS.filter(id => village.shops[id]?.level > 0).length
     : kind === 'city' ? cityLevel(village)
     : rescued;
   return { have: Math.min(target, have), target };

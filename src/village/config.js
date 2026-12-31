@@ -229,7 +229,7 @@ export const VILLAGE = {
   // games finished, coins earned, leaves earned, or villagers at level 10.
   specials: [
     { id: 'uyu', name: 'Uyu', goal: { kind: 'games', target: 500 } },
-    { id: 'kkami', name: 'Kkami', goal: { kind: 'coins', target: 200000000 } },
+    { id: 'kkami', name: 'Kkami', goal: { kind: 'coins', target: 140000000 } },
     { id: 'louie', name: 'Louie', goal: { kind: 'leaves', target: 80000 } },
     { id: 'dooyoo', name: 'Dooyoo', goal: { kind: 'maxed', target: 10 } },
   ],
@@ -249,6 +249,15 @@ export const VILLAGE = {
     { account: 8, cost: 800000, residents: 8, decorMax: 30, pathMax: 250, offlineHours: 10 },
     { account: 18, cost: 8000000, residents: 10, decorMax: 40, pathMax: 350, offlineHours: 12 },
   ],
+
+  // The Coin Fountain stands in every town and makes coins on top of the shops.
+  // Per City Hall level.
+  fountain: { perMinute: [10, 25, 50] },
+
+  // The Coin Vault holds what the fountain and shops make: `capacity` per City
+  // Hall level. Each extra vault, bought with leaves, adds `share` more room, and
+  // there can be as many extras as City Hall's level.
+  vault: { capacity: [2000000, 10000000, 20000000], extra: { share: 0.25, costs: [500, 1500, 4000] } },
 
   // The Library's own levels: how far research can go (see research.js), and
   // what it costs in coins to get there.

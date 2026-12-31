@@ -58,7 +58,7 @@ function announceIOS(message) {
 }
 
 export default function useGame({ soundEnabled = true, adsReady = false, adsRemoved = false, rewards = null, onLeaves = null, onPlayReward = null, onGamePlayed = null, getResearch = null, getPerks = null, getVillagers = null, onVillagerUse = null, getTeam = null, resultScreen = false, puzzleOnly = false } = {}) {
-  const { playSwap, playCombo, playClear, playFailed, playLowMoves, playWaterRise, playDrain, playLastChance, playHeartbeat, setWaterAmbience } = useGameSounds(soundEnabled);
+  const { playSwap, playCombo, playClear, playFailed, playWrong, playCorrect, playZen, playLowMoves, playWaterRise, playDrain, playLastChance, playHeartbeat, setWaterAmbience } = useGameSounds(soundEnabled);
   const { trackLevelClear, showInterstitial, showRewarded, rewLoaded, interstitialsShown } = useAds({ adsReady, adsRemoved });
   const [screen, setScreen] = useState('home');
   const [mode, setMode] = useState('levels'); // levels | free | zen | rescue
@@ -587,7 +587,8 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     setPendingResolution(null);
     setPaused(false);
     setScreen('game');
-  }, [applyConfig, resetFlood]);
+    playZen();
+  }, [applyConfig, resetFlood, playZen]);
 
   const startRescueLevel = useCallback((lvl, runScore = scoreRef.current) => {
     const base = getRescueLevelConfig(lvl);
@@ -1344,7 +1345,7 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
     }
 
     if (!wouldMatch(currentBoard, a, b)) {
-      playFailed();
+      playWrong();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       const m = modeRef.current;
       const raisesWater = floodRef.current != null;
@@ -1446,12 +1447,12 @@ export default function useGame({ soundEnabled = true, adsReady = false, adsRemo
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
       announceIOS(t(`combo.label.${comboTier}`));
     } else {
-      playSwap();
+      playCorrect();
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
 
     return true;
-  }, [phase, paused, playSwap, playCombo, playFailed, playWaterRise, setWater, setFloodState, failFlooded, fillRewardMeter, floatSaves, resetChain, emitRush]);
+  }, [phase, paused, playCorrect, playCombo, playWrong, playWaterRise, setWater, setFloodState, failFlooded, fillRewardMeter, floatSaves, resetChain, emitRush]);
 
   return {
     screen, setScreen,
