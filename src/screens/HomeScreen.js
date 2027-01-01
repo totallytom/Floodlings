@@ -1,4 +1,5 @@
-import AbilityIcon from '../components/AbilityIcon';
+import AbilityIcon from '../components/AbilityIcon';
+import { DEV_TOOLS } from '../shots';
 import Icon from '../components/Icon';
 import React, { useRef, useEffect, useState, useMemo } from 'react';
 import { View, Text, Image, StyleSheet, Animated, Easing, ScrollView, Alert, Linking, Modal, DevSettings } from 'react-native';
@@ -396,12 +397,12 @@ export default function HomeScreen({ onReplayTips, puzzleOnly = false, onToggleP
           {row('🏆', t('home.stats'), () => setStatsVisible(true))}
           {onOpenShop && row('🛒', t('home.shopA11y'), onOpenShop)}
           {row('⚙️', t('home.settings'), () => setSettingsOpen(true))}
-          {__DEV__ && row('🧪', held ? 'Restore my progress' : 'Try as a new player', swapProgress)}
-          {__DEV__ && row('🛠️', 'DEV NOTES', () => setNotesOpen(true))}
+          {DEV_TOOLS && row('🧪', held ? 'Restore my progress' : 'Try as a new player', swapProgress)}
+          {DEV_TOOLS && row('🛠️', 'DEV NOTES', () => setNotesOpen(true))}
         </View>
       )}
 
-      {__DEV__ && (
+      {DEV_TOOLS && (
         <>
           <Modal visible={notesOpen} transparent animationType="fade" onRequestClose={() => setNotesOpen(false)}>
             <View style={[styles.modesBackdrop, safe]}>

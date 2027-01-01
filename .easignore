@@ -56,3 +56,7 @@ yarn-error.*
 # source art and marketing videos
 art-source/
 marketing/
+
+# store screenshots and text, and screen recordings
+store-listing/
+*.mov

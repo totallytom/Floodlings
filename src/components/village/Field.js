@@ -24,6 +24,7 @@ import { ANIMALS } from '../../animals';
 import Scenery from './Scenery';
 import { scenery } from '../../village/scenery';
 import { mapOf } from '../../village/maps';
+import { FULL_CASTLE } from '../../shots';
 import Night from './Night';
 import { useThemeMode } from '../../hooks/useTheme';
 import { SanctuaryAnimals, SanctuaryGround } from './Sanctuary';
@@ -162,7 +163,7 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, rescued, onShop
     // say when there's something to buy.
     const picture = what === 'city_hall' ? `city_hall_${cityLevel(village)}`
       : what === 'library' ? `library_${libraryLevel(village)}`
-      : what === 'castle' ? `castle_${castleStage(village)}`
+      : what === 'castle' ? `castle_${FULL_CASTLE ? VILLAGE.castle.repairs.length : castleStage(village)}`
       : item.picture;
     const full = (what === 'coin_vault' || what === 'coin_fountain') && vaultFull(village);
     const ready = what === 'city_hall' ? !!nextCity(village)?.affordable

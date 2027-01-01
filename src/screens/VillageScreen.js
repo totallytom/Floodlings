@@ -11,6 +11,7 @@ import { canStore, placeItems, presentItems } from '../village/grid';
 import { pathKey, TILES, newestTile, ownsTile } from '../village/paths';
 import { ART } from '../village/art';
 import { MAPS } from '../village/maps';
+import { DEV_TOOLS } from '../shots';
 import { t } from '../i18n';
 import { track } from '../analytics';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
@@ -511,7 +512,7 @@ export default function VillageScreen({ village, failed, menu, onShown, onCollec
             <Text style={styles.story} maxFontSizeMultiplier={1.2}><Icon name="target" size={16} /> {milestoneLine(ahead, ahead.have)}</Text>
           </View>
         )}
-        {__DEV__ && village && (
+        {DEV_TOOLS && village && (
           <TouchableOpacity style={styles.boostBtn} accessibilityRole="button" onPress={() => setPeek(i => (i + 1 >= MAPS.length ? -1 : i + 1))}>
             <Text style={styles.buyText}>DEV map: {peek < 0 ? 'yours (tap to preview)' : `${t(`village.map.${MAPS[peek].id}`)} ${peek + 1}/${MAPS.length}`}</Text>
           </TouchableOpacity>

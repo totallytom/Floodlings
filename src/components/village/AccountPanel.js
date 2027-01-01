@@ -1,4 +1,5 @@
 import Icon from '../Icon';
+import { DEV_TOOLS } from '../../shots';
 import React, { useMemo } from 'react';
 import { ScrollView, View, Text, Image, StyleSheet } from 'react-native';
 import { TouchableOpacity } from '../Tap';
@@ -137,7 +138,7 @@ export default function AccountPanel({ village, rescued, onPickAvatar, onClaim, 
             ))}
           </>
         )}
-        {__DEV__ && !requests.length && (
+        {DEV_TOOLS && !requests.length && (
           <TouchableOpacity style={styles.button} onPress={onPreviewRequests} accessibilityRole="button">
             <Text style={styles.buttonText}>Preview town requests (debug)</Text>
           </TouchableOpacity>
