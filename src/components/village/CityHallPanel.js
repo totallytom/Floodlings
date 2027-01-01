@@ -2,7 +2,8 @@
 // hall on its lawn between stone columns, and what the next level brings.
 import Icon from '../Icon';
 import React, { useMemo } from 'react';
-import { ScrollView, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { ScrollView, View, Text, Image, StyleSheet } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import Sheet from './Sheet';
 import { VILLAGE } from '../../village/config';
 import { ART } from '../../village/art';
@@ -80,7 +81,7 @@ export default function CityHallPanel({ village, onUpgrade, onClose }) {
           accessibilityState={{ disabled: !next.affordable }}
           accessibilityLabel={t('village.city.upgradeA11y', { n: next.cost })}
         >
-          <Text style={styles.buttonText}>{t('village.city.upgrade')}</Text>
+          <Text style={styles.buttonText}>{t('village.upgradeCost')}</Text>
           <View style={styles.price}>
             <Image source={ART.icon_coin} style={styles.coin} />
             <Text style={styles.body}>{next.cost.toLocaleString()}</Text>

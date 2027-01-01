@@ -1,7 +1,8 @@
 import { BOOSTER_ART } from '../boosterArt';
 import Icon from '../components/Icon';
 import React, { useRef, useEffect, useMemo } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, AccessibilityInfo, Platform, findNodeHandle, ScrollView } from 'react-native';
+import { View, Text, Image, StyleSheet, AccessibilityInfo, Platform, findNodeHandle, ScrollView } from 'react-native';
+import { TouchableOpacity } from '../components/Tap';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { t } from '../i18n';
 import { FLOOD } from '../constants';

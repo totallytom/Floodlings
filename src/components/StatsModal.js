@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, View, Text, Image, TouchableOpacity, StyleSheet, ScrollView, Animated, Easing, Platform } from 'react-native';
+import { Modal, View, Text, Image, StyleSheet, ScrollView, Animated, Easing, Platform } from 'react-native';
+import { TouchableOpacity } from './Tap';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { usePopIn } from '../hooks/usePopIn';

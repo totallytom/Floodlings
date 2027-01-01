@@ -1,6 +1,7 @@
 // One thing at a time, side by side: swipe, or use the arrows, for the next.
 import React, { useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import { t } from '../../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 

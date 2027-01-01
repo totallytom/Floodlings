@@ -6,14 +6,16 @@ import { Chunky, LIFT, STROKE } from './Tactile';
 import LibraryResearch from './LibraryResearch';
 import CityHallPanel from './CityHallPanel';
 import VaultPanel from './VaultPanel';
+import CastlePanel from './CastlePanel';
 import { ART } from '../../village/art';
 import { libraryLevel } from '../../village/logic';
 import { t } from '../../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
 // The city hall, the library, and the coin fountain and vault.
-export default function TownPanel({ id, village, rescued, onUpgradeCity, onResearch, onUpgradeLibrary, onBuyVault, onClose }) {
+export default function TownPanel({ id, village, rescued, onUpgradeCity, onResearch, onUpgradeLibrary, onBuyVault, onRepairCastle, onClose }) {
   const styles = useMemo(createStyles, []);
+  if (id === 'castle') return <CastlePanel village={village} onRepair={onRepairCastle} onClose={onClose} />;
   if (id === 'city_hall') return <CityHallPanel village={village} onUpgrade={onUpgradeCity} onClose={onClose} />;
   if (id === 'coin_fountain' || id === 'coin_vault') return <VaultPanel id={id} village={village} onBuyVault={onBuyVault} onClose={onClose} />;
   const level = libraryLevel(village);

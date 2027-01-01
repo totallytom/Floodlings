@@ -1,7 +1,8 @@
 // The town hub, a full screen in three parts: the homes and who lives in them,
 // the villagers waiting for a home, and the special friends.
 import React, { useMemo, useState } from 'react';
-import { ScrollView, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { ScrollView, View, Text, Image, StyleSheet } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import Sheet from './Sheet';
 import { Chunky, LIFT, STROKE, Trim } from './Tactile';
 import Icon from '../Icon';
@@ -156,7 +157,7 @@ export default function ResidentsPanel({ village, rescued = 0, onBuyHouse, onUpg
           )}
           {up && (
             <Price styles={styles} costs={[[ART.icon_plank, up.planks], [ART.icon_coin, up.coins]]} enabled={up.affordable} onPress={() => onUpgradeHouse(id)}
-              text={t('village.house.upgrade')} label={t('village.house.upgradeA11y', { name, level: up.level, planks: up.planks, coins: up.coins })} />
+              text={t('village.upgradeCost')} label={t('village.house.upgradeA11y', { name, level: up.level, planks: up.planks, coins: up.coins })} />
           )}
           {!!short && <Text style={styles.small}>{short}</Text>}
           <Chunky style={[styles.button, styles.secondary]} onPress={() => setSwapping(id)}

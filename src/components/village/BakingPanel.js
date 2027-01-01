@@ -1,6 +1,7 @@
 import Icon from '../Icon';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { ScrollView, View, Text, Image, StyleSheet } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import Sheet from './Sheet';
 import PantryPanel from './PantryPanel';
 import { Awning } from '../Cozy';

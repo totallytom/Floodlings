@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { View, Image, Text, TouchableOpacity, Modal, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
+import { View, Image, Text, Modal, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
+import { TouchableOpacity } from './Tap';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Awning } from './Cozy';
 import { ART } from '../village/art';

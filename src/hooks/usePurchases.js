@@ -39,10 +39,8 @@ export const PRODUCTS = {
   // restore it on any device. Items are granted on the purchase only, never on
   // a restore or a launch-time check.
   starter_pack_v2: { kind: 'items', items: { moves: 8, shuffle: 3 }, once: true },
-  // Village decorations (VILLAGE.packs). Non-consumable: owning it is all that
+  // Special town maps (village/maps.js). Non-consumable: owning one is all that
   // matters, so a restore brings it back.
-  winter_pack_v1: { kind: 'pack' },
-  // Special town maps (village/maps.js), non-consumable like the packs.
   map_crystal_v1: { kind: 'pack' },
   map_kingdom_v1: { kind: 'pack' },
   map_carnival_v1: { kind: 'pack' },

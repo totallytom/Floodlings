@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, Image, StyleSheet } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import Sheet from './Sheet';
 import Showcase from './Showcase';
 import { Board, Scene } from './Fancy';
@@ -15,14 +16,14 @@ import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 export const decorName = (kind) => t(`village.decor.${kind}`);
 
 // A decoration's page: what it looks like, how many there are, and buying it or
-// putting a stored one back. Nothing here is sold for real money; items of a
-// pack the village already has, and milestone rewards, can still be placed.
+// putting a stored one back. Nothing here is sold for real money; milestone
+// rewards and items no longer sold can still be placed.
 export default function DecorPanel({ village, onBuy, onPlace, onClose }) {
   const styles = useMemo(createStyles, []);
   const max = limits(village).decorMax;
   const costs = new Map(VILLAGE.decorations.list.map(d => [d.id, d.cost]));
-  const owned = [...MILESTONE_REWARDS, ...REQUEST_REWARDS, ...VILLAGE.packs.flatMap(p => p.items)].filter(id => ownedDecor(village, id).length > 0);
-  const kinds = [...costs.keys(), ...owned];
+  const owned = [...MILESTONE_REWARDS, ...REQUEST_REWARDS, ...VILLAGE.decorations.retired].filter(id => ownedDecor(village, id).length > 0);
+  const kinds = [...new Set([...costs.keys(), ...owned])];
 
   const page = (id) => {
     const name = decorName(id);

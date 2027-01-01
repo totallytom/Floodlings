@@ -1,7 +1,8 @@
 // The Tea House's kettles: brew magic spheres for the Library, then collect them.
 import Icon from '../Icon';
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import { brewLeft, brewMs, brewSlots, spheresReady } from '../../village/brewing';
 import { duration } from './BakingPanel';
 import { t } from '../../i18n';

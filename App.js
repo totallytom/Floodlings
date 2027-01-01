@@ -18,6 +18,8 @@ import { applyRemoteConfig, FLAGS } from './src/remoteConfig';
 import { FLOOD } from './src/constants';
 import { track } from './src/analytics';
 import ShopModal from './src/components/ShopModal';import useGame from './src/hooks/useGame';
+import { useBackgroundMusic } from './src/hooks/useBackgroundMusic';
+import { setGains } from './src/sound';
 import { useAdCaps } from './src/hooks/useAdCaps';
 import { useTips } from './src/hooks/useTips';
 import { useVillage } from './src/hooks/useVillage';
@@ -40,7 +42,6 @@ const DEV_PRODUCTS = {
   buckets_small: { priceString: '$0.99' },
   buckets_large: { priceString: '$2.99' },
   starter_pack_v2: { priceString: '$1.99' },
-  winter_pack_v1: { priceString: '$1.99' },
   map_crystal_v1: { priceString: '$1.99' },
   map_kingdom_v1: { priceString: '$1.99' },
   map_carnival_v1: { priceString: '$1.99' },
@@ -121,13 +122,14 @@ export default function App() {
     getVillagers: () => villagersRef.current,
     getTeam: () => teamRef.current,
     onVillagerUse: (tiles, fired) => useVillagersRef.current?.(tiles, fired),
-    soundEnabled: settings.soundEnabled,
     adsReady,
     adsRemoved: purchases.adsRemoved,
     rewards,
     resultScreen: true,
     puzzleOnly: !!settings.puzzleOnly,
   });
+  useEffect(() => { setGains(settings.musicGain, settings.sfxGain); }, [settings.musicGain, settings.sfxGain]);
+  useBackgroundMusic({ volume: settings.musicGain, screen: game.screen, phase: game.phase, panic: game.panic });
   const featuredAnimal = featuredAnimalFor(rewards.today, game.zoo.rescued);
   const village = useVillage({ completedLevels: game.completedLevels, cleared: game.cleared, rescued: game.zoo.rescued });
   creditRef.current = village.addBought;
@@ -285,8 +287,8 @@ export default function App() {
       rescueProgress={game.rescueProgress}
       rescueStars={game.rescueStars}
       villagers={village.village?.villagers}
-      soundEnabled={settings.soundEnabled}
-      toggleSound={settings.toggleSound}
+      audio={settings.audio}
+      changeAudio={settings.changeAudio}
       settingsOpen={settingsOpen}
       setSettingsOpen={setSettingsOpen}
       languageChoice={language.choice}
@@ -354,7 +356,6 @@ export default function App() {
         {game.screen === 'home' && !cardOpen && !settings.puzzleOnly && (
           <VillageScreen
             tips={tips}
-            soundEnabled={settings.soundEnabled}
             village={village.village}
             failed={village.failed}
             onShown={village.markOpened}
@@ -404,7 +405,8 @@ export default function App() {
             onBrew={village.brew}
             onTakeBrew={village.takeBrew}
             onUpgradeHouse={village.betterHouse}
-            onBuyVault={village.addVault}
+            onBuyExtra={village.addExtra}
+            onRepairCastle={village.fixCastle}
             onBuyMap={village.purchaseMap}
             onUseMap={village.chooseMap}
             onSwapVillager={(slot, type) => village.swap(slot, type, game.zoo.rescued)}
@@ -438,7 +440,7 @@ export default function App() {
             onBuyLeaves={purchases.buy}
             onRestorePurchases={shopVisible ? purchases.restore : null}
             onBuyDecor={(kind, near) => {
-              const id = village.buyDecoration(kind, near, purchases.packs);
+              const id = village.buyDecoration(kind, near);
               if (id) track.decorBought(kind);
               return id;
             }}

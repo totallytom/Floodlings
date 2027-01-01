@@ -66,6 +66,8 @@ export function newVillage(completedLevels = 0) {
     milestones: [], // ids of the milestones collected
     totals: { coins: 0, leaves: 0, games: 0 }, // ever earned and played
     roadLevel: 1, // see VILLAGE.roads
+    castle: 0, // repairs done, see VILLAGE.castle
+    fountains: 0, // extra coin fountains
     pathStyles: {}, // tiles picked for single squares, "i,j" to id (see paths.js)
   };
 }
@@ -235,6 +237,8 @@ export function cleanVillage(saved) {
     // Before there were several, `special: true` meant Dooyoo.
     specials: VILLAGE.specials.map(f => f.id).filter(id => (Array.isArray(saved.specials) && saved.specials.includes(id)) || (id === 'dooyoo' && saved.special === true)),
     roadLevel: roadLevel(saved),
+    castle: castleStage(saved),
+    fountains: extraFountains(saved),
     paths: [...new Set(Array.isArray(saved.paths) ? saved.paths.filter(k => typeof k === 'string' && /^-?\d+,-?\d+$/.test(k)) : [])],
     pathStyles: Object.fromEntries(Object.entries(saved.pathStyles ?? {}).filter(([key, id]) => /^-?\d+,-?\d+$/.test(key) && ['moon', 'earth', 'cobble', 'brick'].includes(id))),
     // Spots are checked when they're drawn (see grid.js).
@@ -254,7 +258,7 @@ export function shopPerks(village) {
   const tea = shopsOwned(village, 'teahouse');
   const docks = shopsOwned(village, 'dock');
   return {
-    water: 1 - tea * PERKS.teaSlow - lifeguardSlow(village),
+    water: 1 - tea * PERKS.teaSlow - lifeguardSlow(village) - (castleStage(village) >= 3 ? VILLAGE.castle.waterSlow : 0),
     bucketRows: docks * PERKS.dockRows,
     startBuckets: docks >= PERKS.docksForBucket ? 1 : 0,
   };
@@ -295,13 +299,19 @@ export function workersAt(village, shopId) {
 
 // What one shop earns a minute, cheerful workers included.
 export const shopRate = (village, shopId) =>
-  shopIncome(shopId, village.shops[shopId]?.level ?? 0, workersAt(village, shopId).length) * (1 + cheerBonus(village, shopId));
+  shopIncome(shopId, village.shops[shopId]?.level ?? 0, workersAt(village, shopId).length) * (1 + cheerBonus(village, shopId))
+    * (castleStage(village) >= 2 ? 1 + VILLAGE.castle.shopIncome : 1);
 
 export const fountainRate = (village) => VILLAGE.fountain.perMinute[cityLevel(village) - 1];
 
-// The fountain's coins and every shop's.
+export const extraFountains = (village) => Math.min(VILLAGE.fountain.extra.costs.length, Math.floor(count(village?.fountains)));
+
+// Every fountain's coins together.
+export const fountainsRate = (village) => fountainRate(village) * (1 + extraFountains(village));
+
+// The fountains' coins and every shop's.
 export function incomePerMinute(village) {
-  return VILLAGE.shops.reduce((sum, s) => sum + shopRate(village, s.id), fountainRate(village));
+  return VILLAGE.shops.reduce((sum, s) => sum + shopRate(village, s.id), fountainsRate(village));
 }
 
 export const extraVaults = (village) => Math.min(VILLAGE.vault.extra.costs.length, Math.floor(count(village.vaults)));
@@ -313,6 +323,21 @@ export const coinCapacity = (village) => VILLAGE.vault.capacity[cityLevel(villag
 export const coinRoom = (village) => Math.max(0, coinCapacity(village) - village.coins - (village.pending ?? 0));
 
 export const vaultFull = (village) => coinRoom(village) < 1;
+
+export function nextFountain(village) {
+  const have = extraFountains(village);
+  const cost = VILLAGE.fountain.extra.costs[have];
+  if (cost === undefined) return null;
+  const locked = have >= cityLevel(village);
+  return { cost, city: have + 1, locked, affordable: !locked && village.leaves >= cost };
+}
+
+export function buyFountain(village, now) {
+  const paid = accrue(village, now);
+  const next = nextFountain(paid);
+  if (!next?.affordable) return village;
+  return { ...paid, leaves: paid.leaves - next.cost, fountains: extraFountains(paid) + 1 };
+}
 
 // Buys a coin or leaf map and puts it on. The same village if it can't be.
 export function buyMap(village, id, now) {
@@ -348,13 +373,33 @@ export function buyVault(village, now) {
 // count restarts from the new time. Call it before anything changes the rate.
 export function accrue(village, now) {
   const since = village.paidUntil ?? now;
-  const ms = Math.max(0, Math.min(now - since, limits(village).offlineHours * 3600000));
+  const ms = Math.max(0, Math.min(now - since, offlineHours(village) * 3600000));
   // A boost can never have longer left than a fresh one, whatever the clock says.
   const boostUntil = village.boostUntil && Math.min(village.boostUntil, now + boostMs());
   const boosted = boostUntil ? Math.max(0, Math.min(since + ms, boostUntil) - since) : 0;
   const paidMinutes = (ms + boosted * (VILLAGE.incomeBoost.multiplier - 1)) / 60000;
   // The workshops' timers are brought up to date the same way.
   return tendWorkshops({ ...village, coins: village.coins + Math.min(incomePerMinute(village) * paidMinutes, coinRoom(village)), paidUntil: now, boostUntil }, now);
+}
+
+export const castleStage = (village) => Math.min(VILLAGE.castle.repairs.length, Math.max(0, Math.floor(count(village?.castle))));
+
+// How long the village keeps earning with nobody there.
+export const offlineHours = (village) => limits(village).offlineHours + (castleStage(village) >= 1 ? VILLAGE.castle.offlineHours : 0);
+
+// The castle's next repair, or null once it's whole.
+export function nextCastle(village) {
+  const repair = VILLAGE.castle.repairs[castleStage(village)];
+  if (!repair) return null;
+  return { stage: castleStage(village) + 1, ...repair, affordable: village.coins >= repair.coins && (village.planks ?? 0) >= repair.planks };
+}
+
+// Pays for the next repair. The same village if it can't be.
+export function repairCastle(village, now) {
+  const paid = accrue(village, now);
+  const next = nextCastle(paid);
+  if (!next?.affordable) return village;
+  return { ...paid, coins: paid.coins - next.coins, planks: paid.planks - next.planks, castle: next.stage };
 }
 
 const boostMs = () => VILLAGE.incomeBoost.minutes * 60000;

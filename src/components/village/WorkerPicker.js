@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { ScrollView, Text, Image, View, TouchableOpacity, StyleSheet } from 'react-native';
+import { ScrollView, Text, Image, View, StyleSheet } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import Sheet from './Sheet';
 import { VILLAGE } from '../../village/config';
 import { isWorkshop, jobOf, jobSlots, workerIds, workersAt } from '../../village/logic';

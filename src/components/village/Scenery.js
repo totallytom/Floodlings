@@ -14,7 +14,7 @@ function Scenery({ level, map }) {
     <View style={StyleSheet.absoluteFill} pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       {/* The sky is as wide as the biggest town; a smaller one shows its left part. */}
       <View style={[styles.sky, map.sky && { backgroundColor: map.sky }]}>
-        {!map.sky && <Image source={ART.moon_sky} style={styles.skyArt} />}
+        {(map.pictures || !map.sky) && <Image source={ART[map.pictures ? `${map.id}_sky` : 'moon_sky']} style={styles.skyArt} />}
       </View>
       {tufts.map(({ kind, x, y, hue }, i) => (kind === 'flower' ? (
         <View key={i} style={[styles.dot, { left: x, top: y, backgroundColor: DOTS[hue] }]} />

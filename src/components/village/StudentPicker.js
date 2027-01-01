@@ -1,6 +1,7 @@
 // Chooses who studies at the School, among the animals the player has unlocked.
 import React, { useMemo } from 'react';
-import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import Sheet from './Sheet';
 import { ANIMALS } from '../../animals';
 import { slotOf } from '../../village/homes';

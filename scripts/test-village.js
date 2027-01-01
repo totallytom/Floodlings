@@ -648,27 +648,6 @@ test('a researched blast clears further on the board', () => {
   assert.equal(cleared({ blast: 3 }).includes('4,6'), true);
 });
 
-test('pack items are free with the pack, not for sale without it, and limited', () => {
-  const near = [500, 800];
-  const v = rich({ coins: 0 });
-  assert.equal(buyDecor(v, 'snowman', near, 0).id, null);
-  const owned = ['winter_pack_v1'];
-  let next = v;
-  for (let i = 0; i < limits(v).decorMax; i++) {
-    const result = buyDecor(next, 'snowman', near, 0, owned);
-    assert.equal(result.id, `snowman_${i + 1}`);
-    next = result.village;
-  }
-  assert.equal(next.coins, 0);
-  assert.equal(buyDecor(next, 'snowman', near, 0, owned).id, null);
-  // Placed items stay, can be put away, and survive a reload.
-  assert.ok(presentItems(next).includes('snowman_1'));
-  const stored = cleanVillage(storeDecor(next, 'snowman_1'));
-  assert.equal(unstoreDecor(stored, 'snowman', near).id, 'snowman_1');
-  // Owning the pack doesn't make coin decorations free.
-  assert.equal(buyDecor(v, 'bench', near, 0, owned).id, null);
-});
-
 test('a stroke has no gaps', () => {
   const cells = between([0, 0], [3, -2]);
   assert.deepEqual(cells[0], [0, 0]);

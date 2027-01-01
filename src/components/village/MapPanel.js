@@ -26,11 +26,15 @@ export default function MapPanel({ village, packs = [], products = {}, busy, onB
     return (
       <View style={styles.card}>
         <View style={[styles.preview, { backgroundColor: map.ground }]} accessible={false}>
-          <View style={[styles.sky, { backgroundColor: map.sky ?? '#5B4B8A' }]} />
+          <View style={[styles.sky, { backgroundColor: map.sky ?? '#5B4B8A' }]}>
+            {map.pictures && <Image source={ART[`${id}_sky`]} style={styles.picture} resizeMode="cover" />}
+          </View>
           <View style={styles.plants}>
             {(map.edge ?? MOON).map((art, i) => <Image key={i} source={ART[art]} style={styles.plant} resizeMode="contain" />)}
           </View>
-          <View style={[styles.river, { backgroundColor: map.water ?? '#9ED8F5', borderColor: map.bank ?? '#E8C9D6' }]} />
+          <View style={[styles.river, { backgroundColor: map.water ?? '#9ED8F5', borderColor: map.bank ?? '#E8C9D6' }]}>
+            {map.pictures && <Image source={ART[`${id}_water`]} style={styles.picture} resizeMode="cover" />}
+          </View>
         </View>
         <Board>{name}</Board>
         {map.product && <Text style={styles.special}>{t('village.maps.special')}</Text>}
@@ -75,7 +79,8 @@ function createStyles() {
   return StyleSheet.create({
     card: { gap: 8, padding: 10, borderRadius: 18, borderWidth: 2, borderColor: STROKE, backgroundColor: '#F7E6CC' },
     preview: { height: 180, borderRadius: 14, borderWidth: 2, borderColor: STROKE, overflow: 'hidden', justifyContent: 'space-between' },
-    sky: { height: 40 },
+    sky: { height: 40, overflow: 'hidden' },
+    picture: { width: '100%', height: '100%' },
     plants: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'flex-end' },
     plant: { width: 62, height: 62 },
     river: { height: 34, borderTopWidth: 5, borderBottomWidth: 5 },

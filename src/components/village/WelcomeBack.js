@@ -1,6 +1,7 @@
 import Icon from '../Icon';
 import React, { useEffect, useMemo, useRef } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, Image, StyleSheet } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import Sheet from './Sheet';
 import { ART } from '../../village/art';
 import { t } from '../../i18n';

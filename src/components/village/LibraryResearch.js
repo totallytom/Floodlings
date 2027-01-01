@@ -1,7 +1,8 @@
 import Icon from '../Icon';
 import AbilityIcon from '../AbilityIcon';
 import React, { useMemo, useRef, useState } from 'react';
-import { ScrollView, View, Text, Image, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { ScrollView, View, Text, Image, StyleSheet, useWindowDimensions } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import PowerPreview from './PowerPreview';
 import { Chunky, LIFT, Trim } from './Tactile';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -77,7 +78,7 @@ function Research({ styles, village, rescued, id, onResearch }) {
           accessibilityState={{ disabled: !next.affordable }}
           accessibilityLabel={`${t('village.research.buyA11y', { name, effect: effect(id, next.level), n: next.cost })} ${t('village.brew.count', { n: next.spheres })}`}
         >
-          <Text style={styles.unlockText}>{t(level ? 'village.research.improve' : 'village.research.unlock')}</Text>
+          <Text style={styles.unlockText}>{t(level ? 'village.upgradeCost' : 'village.research.unlock')}</Text>
           <Image source={ART.icon_leaf} style={styles.coin} />
           <Text style={styles.unlockText}>{next.cost.toLocaleString()}</Text>
           <Text style={styles.unlockText}><Icon name="sphere" size={18} /> {next.spheres}</Text>
@@ -210,7 +211,7 @@ export default function LibraryResearch({ village, rescued, onResearch, onUpgrad
                 accessibilityState={{ disabled: !next.affordable }}
                 accessibilityLabel={t('village.research.upgradeA11y', { n: next.cost })}
               >
-                <Text style={styles.name}>{t('village.research.upgrade')}</Text>
+                <Text style={styles.name}>{t('village.upgradeCost')}</Text>
                 <Image source={ART.icon_coin} style={styles.coin} />
                 <Text style={styles.name}>{next.cost.toLocaleString()}</Text>
               </Chunky>

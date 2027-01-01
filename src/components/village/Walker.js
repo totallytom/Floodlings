@@ -2,8 +2,10 @@
 // again, with a gentle bob. Tapping one stops them to say who they are. With
 // Reduce Motion they stand still.
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import { useLoop } from './Effects';
+import { playVoice } from '../../sound';
 import { WALK, nextRoute, startSpot } from '../../village/walk';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
@@ -84,7 +86,8 @@ export default function Walker({ source, name, doing, positions, anchor, index, 
       )}
       <TouchableOpacity
         style={styles.body}
-        onPress={() => setTalking(true)}
+        sound={null}
+        onPress={() => { playVoice(); setTalking(true); }}
         accessibilityRole="button"
         accessibilityLabel={doing ? `${name}. ${doing}` : name}
       >

@@ -1,7 +1,8 @@
 // A dock's boat: pick a voyage, wait, and collect the planks.
 import Icon from '../Icon';
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import { VILLAGE } from '../../village/config';
 import { voyageLeft, voyageMs, voyagePlanks } from '../../village/voyages';
 import { duration } from './BakingPanel';

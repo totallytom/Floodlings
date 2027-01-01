@@ -1,7 +1,8 @@
 import AbilityIcon from '../components/AbilityIcon';
 import Icon from '../components/Icon';
 import React, { useRef, useEffect, useState, useMemo } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, Animated, Easing, ScrollView, Alert, Linking, Modal, DevSettings } from 'react-native';
+import { View, Text, Image, StyleSheet, Animated, Easing, ScrollView, Alert, Linking, Modal, DevSettings } from 'react-native';
+import { TouchableOpacity } from '../components/Tap';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SettingsModal, { LanguageModal } from '../components/SettingsModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -64,7 +65,7 @@ export default function HomeScreen({ onReplayTips, puzzleOnly = false, onToggleP
   freeBestScore, onPlayFree,
   zenBestScore, onPlayZen,
   rescueBestScore, onPlayRescue, onRestartRescue, rescueBestLevel, rescueProgress, rescueStars,
-  soundEnabled, toggleSound, villagers,
+  audio, changeAudio, villagers,
   settingsOpen, setSettingsOpen, languageChoice, onChangeLanguage,
   zooRescued, zooTotal, puzzleAt, levelsCleared = 0,
   rewards, giftAutoShown, onGiftAutoShown, adBoost,
@@ -478,8 +479,8 @@ export default function HomeScreen({ onReplayTips, puzzleOnly = false, onToggleP
       <SettingsModal
         visible={settingsOpen}
         onClose={() => setSettingsOpen(false)}
-        soundEnabled={soundEnabled}
-        toggleSound={toggleSound}
+        audio={audio}
+        changeAudio={changeAudio}
         languageChoice={languageChoice}
         onChangeLanguage={onChangeLanguage}
         reminders={reminders}

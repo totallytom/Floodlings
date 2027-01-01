@@ -1,7 +1,9 @@
 import Icon from './Icon';
 import VillagerStats, { Favourites } from './VillagerStats';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, View, Text, Image, TouchableOpacity, Pressable, StyleSheet, ScrollView, Animated, Easing, Platform } from 'react-native';
+import { Modal, View, Text, Image, Pressable, StyleSheet, ScrollView, Animated, Easing, Platform } from 'react-native';
+import { TouchableOpacity } from './Tap';
+import { play } from '../sound';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../hooks/useReduceMotion';
@@ -100,7 +102,7 @@ function AnimalDetail({ styles, villagers, index, rescued, featured, sway, reduc
   return (
     <Pressable
       style={styles.detailScrim}
-      onPress={onClose}
+      onPress={() => { play('tap'); onClose(); }}
       accessibilityViewIsModal
       accessibilityRole="button"
       accessibilityLabel={t('zoo.detailClose')}
@@ -117,7 +119,7 @@ function AnimalDetail({ styles, villagers, index, rescued, featured, sway, reduc
           </View>
         )}
         <Pressable
-          onPress={bounce}
+          onPress={() => { play('tap'); bounce(); }}
           accessible
           accessibilityRole={rescued ? 'button' : 'image'}
           accessibilityLabel={rescued ? `${name}. ${caption}` : t('zoo.lockedA11y', { n: unlockLevel })}

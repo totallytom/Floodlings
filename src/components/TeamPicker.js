@@ -3,7 +3,8 @@
 import Icon from './Icon';
 import AbilityIcon from './AbilityIcon';
 import React, { useMemo } from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from './Tap';
 import { ANIMALS } from '../animals';
 import { abilityFor } from '../abilities';
 import { HELPERS } from '../team';

@@ -3,7 +3,8 @@
 import Icon from './Icon';
 import { POWER } from '../abilities';
 import React, { useState } from 'react';
-import { Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from './Tap';
 import Sheet from './village/Sheet';
 import { PERKS, VILLAGE } from '../village/config';
 import { ART } from '../village/art';

@@ -1,41 +1,57 @@
 # Floodlings — English (en-US)
 
 ## App Store
-**Name:** Floodlings: Zoo Match 3
-**Subtitle:** Beat the rising water!
-**Keywords:** puzzle,cute,animals,flood,rescue,combo,cascade,offline,endless,zen,casual,brain,tiger,panda,swap
-**Promotional text:** The water is rising! Match fast, unleash animal powers, survive Endless Flood and explore four wild worlds.
+**Name:** Floodlings
+**Subtitle:** Match 3 & Cozy Village Builder
+**Keywords:** puzzle,animals,cute,town,bakery,zoo,flood,rescue,idle,tycoon,decorate,castle,offline,relax,casual
+**Promotional text:** Your animals have a village! Build cozy shops, restore a moonlit castle and beat the rising water in match 3 puzzles.
 
 **Description:**
-The water is rising and your animals need you! Swap cute zoo animals, match three or more, and win the level before the flood reaches the top.
+The water is rising, and your animals need a home!
+
+Swap and match to hold back the flood, then use your winnings to build a cozy village for the friends you rescue.
+
+BUILD YOUR VILLAGE
+• Open a Bakery, Tea House, Boat Dock and more
+• Shops earn coins, even while you're away
+• Place decorations, lay paths and arrange your town your way
+• Restore the broken Moonshroom Castle, one repair at a time
+• Change the look with new town maps
+
+CARE FOR YOUR VILLAGERS
+• Bake treats and complete missions to rescue animal friends
+• Give them homes and jobs
+• Send your boat on voyages for planks
+• Brew magic spheres and research stronger powers
 
 BEAT THE FLOOD
-• The water climbs while you play, and a wrong swipe makes it jump
-• Fill your bucket by making matches, then pour it to drain the water
-• Later levels bring surge waves and driftwood that pins your tiles
-• Cut it close and feel your heart race
+• Match 3 or more before the water reaches the top
+• Match 4 or more to make a power tile
+• Fill your bucket, then pour it to push the water back
 
-ANIMAL POWERS
-Match 4 or more to make a power tile.
-• Lion - clears a whole row
-• Penguin - freezes the water
-• Capybara - floats you to safety once
-• Everyone else - blasts the tiles around them
-
-FOUR WAYS TO PLAY
-• Levels - reach the target score before you flood, and earn up to 3 stars
-• Species Rescue - collect the animal in need before the water gets there
-• Endless Flood - the water only gets faster. How long can you last?
-• Zen Mode - no water, no clock, no way to lose. Just relax
-
-BUILD YOUR ZOO
-• Rescue 22 animals, with a new friend every 3 levels
-• Travel the level map through Meadow, Arctic, Savanna and Jungle
+WAYS TO PLAY
+• Levels: beat the water and earn up to 3 stars
+• Species Rescue: save the animal in need
+• Endless Flood: how long can you last?
+• Zen Mode: no water, no clock, just relax
+• Prefer only puzzles? Switch to puzzle-only at any time
 
 ALSO
-• No lives and no waiting - play as long as you like
 • Plays offline
 • Free to play, with ads and optional purchases
+
+## What's New (1.2.0)
+Floodlings now has a village!
+
+• Build and upgrade shops that earn coins while you're away
+• Rescue villagers, then give them homes and jobs
+• Restore the Moonshroom Castle
+• Decorate, lay paths and try new town maps
+• New music and sounds, with separate volume controls
+
+Your puzzle progress carries over.
+
+Category: Games. Subcategories: Puzzle, Simulation.
 
 ## Google Play
 **Title:** Floodlings: Zoo Match 3

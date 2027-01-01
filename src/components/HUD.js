@@ -1,7 +1,8 @@
 import AbilityIcon from './AbilityIcon';
 import Icon from './Icon';
 import React, { useMemo, useEffect, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Animated, Easing } from 'react-native';
+import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
+import { TouchableOpacity } from './Tap';
 import { FLOOD, floodHeadroom } from '../constants';
 import { t } from '../i18n';
 import { useTheme } from '../hooks/useTheme';

@@ -1,7 +1,8 @@
 // The storybook finish shared by the full screens: a faint pattern, stitched
 // card trim, warm shadows and buttons that sink when pressed.
 import React, { useState } from 'react';
-import { Image, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 
 export const STROKE = '#6B3E26';
 // A hard, warm shadow under a card. Needs a solid background on the same view.

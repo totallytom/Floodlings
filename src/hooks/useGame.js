@@ -57,8 +57,8 @@ function announceIOS(message) {
   if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
 }
 
-export default function useGame({ soundEnabled = true, adsReady = false, adsRemoved = false, rewards = null, onLeaves = null, onPlayReward = null, onGamePlayed = null, getResearch = null, getPerks = null, getVillagers = null, onVillagerUse = null, getTeam = null, resultScreen = false, puzzleOnly = false } = {}) {
-  const { playSwap, playCombo, playClear, playFailed, playWrong, playCorrect, playZen, playLowMoves, playWaterRise, playDrain, playLastChance, playHeartbeat, setWaterAmbience } = useGameSounds(soundEnabled);
+export default function useGame({ adsReady = false, adsRemoved = false, rewards = null, onLeaves = null, onPlayReward = null, onGamePlayed = null, getResearch = null, getPerks = null, getVillagers = null, onVillagerUse = null, getTeam = null, resultScreen = false, puzzleOnly = false } = {}) {
+  const { playSwap, playCombo, playClear, playFailed, playWrong, playCorrect, playZen, playLowMoves, playWaterRise, playDrain, playLastChance, playHeartbeat, setWaterAmbience } = useGameSounds();
   const { trackLevelClear, showInterstitial, showRewarded, rewLoaded, interstitialsShown } = useAds({ adsReady, adsRemoved });
   const [screen, setScreen] = useState('home');
   const [mode, setMode] = useState('levels'); // levels | free | zen | rescue

@@ -1,6 +1,7 @@
 // What a job building is doing right now.
 import React from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import Icon from '../Icon';
 import { VILLAGE } from '../../village/config';
 import { carpentryAt, gardenCut, lessonXp, lifeguardSlow, marketPrice, marketToday, schoolAt } from '../../village/workshops';

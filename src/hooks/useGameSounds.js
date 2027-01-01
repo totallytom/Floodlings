@@ -1,28 +1,26 @@
 import { useRef, useEffect } from 'react';
 import { AppState } from 'react-native';
 import { useAudioPlayer } from 'expo-audio';
+import { onSoundChange, play, replay, sfxGain } from '../sound';
 
 // Water ambience volume range: quiet when the flood is low, a bit louder when it is high.
 const AMBIENCE_MIN = 0.05;
 const AMBIENCE_MAX = 0.2;
 
-export function useGameSounds(soundEnabled) {
-  const soundEnabledRef = useRef(soundEnabled);
+export function useGameSounds() {
   const ambienceRef = useRef({ on: false, intensity: 0 });
 
-  const swap     = useAudioPlayer(require('../../assets/audio/match.mp3'));
-  const combo    = useAudioPlayer(require('../../assets/sounds/correct.mp3'));
-  const clear    = useAudioPlayer(require('../../assets/sounds/levelup.mp3'));
-  const failed   = useAudioPlayer(require('../../assets/sounds/timeup.mp3'));
-  const correct  = useAudioPlayer(require('../../assets/sounds/correct.mp3'));
-  const wrong    = useAudioPlayer(require('../../assets/sounds/wrong.mp3'));
-  const zen      = useAudioPlayer(require('../../assets/sounds/zen.mp3'));
-  const lowMoves = useAudioPlayer(require('../../assets/sounds/tick.mp3'));
-  const rise     = useAudioPlayer(require('../../assets/audio/water_rise.mp3'));
-  const drain    = useAudioPlayer(require('../../assets/audio/water_drain.mp3'));
-  const alarm    = useAudioPlayer(require('../../assets/audio/water_alarm.mp3'));
-  const heartbeat = useAudioPlayer(require('../../assets/audio/heartbeat.mp3'));
-  const ambience = useAudioPlayer(require('../../assets/audio/water_ambience.mp3'));
+  const swap     = useAudioPlayer(require('../../assets/audio/match.mp3'), { keepAudioSessionActive: true });
+  const clear    = useAudioPlayer(require('../../assets/sounds/levelup.mp3'), { keepAudioSessionActive: true });
+  const failed   = useAudioPlayer(require('../../assets/sounds/timeup.mp3'), { keepAudioSessionActive: true });
+  const wrong    = useAudioPlayer(require('../../assets/sounds/wrong.mp3'), { keepAudioSessionActive: true });
+  const zen      = useAudioPlayer(require('../../assets/sounds/zen.mp3'), { keepAudioSessionActive: true });
+  const lowMoves = useAudioPlayer(require('../../assets/sounds/tick.mp3'), { keepAudioSessionActive: true });
+  const rise     = useAudioPlayer(require('../../assets/audio/water_rise.mp3'), { keepAudioSessionActive: true });
+  const drain    = useAudioPlayer(require('../../assets/audio/water_drain.mp3'), { keepAudioSessionActive: true });
+  const alarm    = useAudioPlayer(require('../../assets/audio/water_alarm.mp3'), { keepAudioSessionActive: true });
+  const heartbeat = useAudioPlayer(require('../../assets/audio/heartbeat.mp3'), { keepAudioSessionActive: true });
+  const ambience = useAudioPlayer(require('../../assets/audio/water_ambience.mp3'), { keepAudioSessionActive: true });
 
   useEffect(() => {
     try { ambience.loop = true; } catch {}
@@ -38,11 +36,11 @@ export function useGameSounds(soundEnabled) {
   // sound setting and the app being in the background.
   function syncAmbience() {
     const { on, intensity } = ambienceRef.current;
-    const shouldPlay = on && soundEnabledRef.current && AppState.currentState === 'active';
+    const shouldPlay = on && AppState.currentState === 'active' && (sfxGain() > 0 || ambience.playing);
     try {
       if (shouldPlay) {
         const k = Math.max(0, Math.min(1, intensity));
-        ambience.volume = AMBIENCE_MIN + (AMBIENCE_MAX - AMBIENCE_MIN) * k;
+        ambience.volume = Math.min(1, (AMBIENCE_MIN + (AMBIENCE_MAX - AMBIENCE_MIN) * k) * sfxGain());
         if (!ambience.playing) ambience.play();
       } else if (ambience.playing) {
         ambience.pause();
@@ -50,10 +48,7 @@ export function useGameSounds(soundEnabled) {
     } catch {}
   }
 
-  useEffect(() => {
-    soundEnabledRef.current = soundEnabled;
-    syncAmbience();
-  }, [soundEnabled]);
+  useEffect(() => onSoundChange(syncAmbience), []);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', syncAmbience);
@@ -61,18 +56,18 @@ export function useGameSounds(soundEnabled) {
   }, []);
 
   function fire(player) {
-    if (!soundEnabledRef.current) return;
-    try { player.seekTo(0); player.play(); } catch {}
+    if (!sfxGain()) return;
+    try { player.volume = Math.min(1, sfxGain()); replay(player); } catch {}
   }
 
   return {
     playSwap:     () => fire(swap),
-    playCombo:    () => fire(combo),
+    playCombo:    () => play('tap'),
     playClear:    () => fire(clear),
     playFailed:   () => fire(failed),
     playWrong:    () => fire(wrong),
     playZen:      () => fire(zen),
-    playCorrect:  () => fire(correct),
+    playCorrect:  () => play('tap'), // the same tick as a button
     playLowMoves: () => fire(lowMoves),
     // Water / flood
     playWaterRise:  () => fire(rise),

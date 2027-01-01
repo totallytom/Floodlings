@@ -2,7 +2,8 @@
 // what it talks about. Shown until finished or skipped.
 import Icon from '../Icon';
 import React, { useEffect, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';

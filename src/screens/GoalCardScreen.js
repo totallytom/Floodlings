@@ -4,7 +4,8 @@
 import AbilityIcon from '../components/AbilityIcon';
 import Icon from '../components/Icon';
 import React, { useMemo, useState } from 'react';
-import { ImageBackground, ScrollView, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { ImageBackground, ScrollView, View, Text, Image, StyleSheet } from 'react-native';
+import { TouchableOpacity } from '../components/Tap';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ANIMALS, BAKERS, puzzleLevelFor, rescueLevelFor } from '../animals';
 import { FLOOD, floodHeadroom, getLevelConfig, isHardLevel, twistOn } from '../constants';

@@ -3,7 +3,7 @@
 // Distances are in world units; the screen scales the whole field.
 
 import { VILLAGE } from './config.js';
-import { buyNext, accrue, cityLevel, limits } from './logic.js';
+import { buyNext, accrue, cityLevel, limits, buyVault, buyFountain } from './logic.js';
 
 export const WORLD = {
   originX: 500, // where cell [0, 0] is; land added later never moves it
@@ -56,6 +56,17 @@ export const ITEMS = {
   store: { kind: 'town', cells: 3, at: [650, 1100], art: 390, picture: 'store' },
   coin_fountain: { kind: 'town', cells: 2, at: [500, 920], art: 290, picture: 'coin_fountain' },
   coin_vault: { kind: 'town', cells: 2, at: [820, 580], art: 290, picture: 'coin_vault' },
+  // Its picture changes with each repair (see Field). `art` and `anchor` put the
+  // moat in the pictures exactly on its footprint.
+  castle: { kind: 'town', cells: 5, at: [1150, 900], art: 652, anchor: 0.995, picture: 'castle_0' },
+  // Extra fountains and vaults: on the field once bought. `base` is what they're
+  // a copy of, and `have` the village's count that brings them out.
+  coin_fountain2: { kind: 'town', cells: 2, at: [300, 920], art: 290, picture: 'coin_fountain', copy: true, base: 'coin_fountain', have: ['fountains', 1] },
+  coin_fountain3: { kind: 'town', cells: 2, at: [900, 920], art: 290, picture: 'coin_fountain', copy: true, base: 'coin_fountain', have: ['fountains', 2] },
+  coin_fountain4: { kind: 'town', cells: 2, at: [1000, 700], art: 290, picture: 'coin_fountain', copy: true, base: 'coin_fountain', have: ['fountains', 3] },
+  coin_vault2: { kind: 'town', cells: 2, at: [1000, 500], art: 290, picture: 'coin_vault', copy: true, base: 'coin_vault', have: ['vaults', 1] },
+  coin_vault3: { kind: 'town', cells: 2, at: [950, 350], art: 290, picture: 'coin_vault', copy: true, base: 'coin_vault', have: ['vaults', 2] },
+  coin_vault4: { kind: 'town', cells: 2, at: [200, 600], art: 290, picture: 'coin_vault', copy: true, base: 'coin_vault', have: ['vaults', 3] },
   // Extra shops: on the field only once bought. Listed last, so they never push
   // anything else off its usual spot.
   bakery2: { kind: 'shop', cells: 3, at: [1200, 440], art: 390, copy: true },
@@ -72,10 +83,10 @@ export const ITEMS = {
   school: { kind: 'shop', cells: 3, at: [500, 1400], art: 390, copy: true },
 };
 
-export const TOWN = Object.keys(ITEMS).filter(id => ITEMS[id].kind === 'town');
+export const TOWN = Object.keys(ITEMS).filter(id => ITEMS[id].kind === 'town' && !ITEMS[id].copy);
 
 // Picture size of each decoration the player can buy.
-const DECOR_ART = { flowers: 130, fence: 120, tree: 190, lantern: 130, bench: 130, mailbox: 110, picnic: 140, fountain: 150, banner: 140, well: 150, clock: 190, monument: 200, windmill: 200, swing: 150, arch: 160, pond: 170, snowman: 140, snowpine: 190, sled: 130, igloo: 160 };
+const DECOR_ART = { flowers: 130, fence: 120, tree: 190, lantern: 130, bench: 130, mailbox: 110, picnic: 140, fountain: 150, fridge: 130, tv: 130, banner: 140, well: 150, clock: 190, monument: 200, windmill: 200, swing: 150, arch: 160, pond: 170, snowman: 140, snowpine: 190, sled: 130, igloo: 160 };
 
 // Where residents wait until they have a house.
 const GUEST_SPOTS = [[500, 620], [780, 940], [660, 1330], [200, 960], [720, 480], [600, 1000]];
@@ -169,7 +180,8 @@ export function presentItems(village) {
   const houses = Array.from({ length: village.residents.arrived }, (_, i) => i + 1)
     .filter(n => village.residents.housed.includes(`resident_${n}`))
     .map(n => `house_${n}`);
-  const fixed = Object.keys(ITEMS).filter(id => !ITEMS[id].copy || village.shops?.[id]?.level > 0);
+  const owns = ({ have }, id) => (have ? (village[have[0]] ?? 0) >= have[1] : village.shops?.[id]?.level > 0);
+  const fixed = Object.keys(ITEMS).filter(id => !ITEMS[id].copy || owns(ITEMS[id], id));
   return [...fixed, ...bought, ...houses].filter(id => !village.decor.stored.includes(id));
 }
 
@@ -253,17 +265,21 @@ export function buyShop(village, id, now) {
   return placed ? { ...result, village: placed } : { village, bought: false, reward: null, full: true };
 }
 
-// What a decoration costs: its coin price, or nothing for an item of an owned
-// pack. Null if it isn't for sale. `packs` lists the owned product ids.
-function priceOf(kind, packs) {
-  if (VILLAGE.packs.some(p => packs.includes(p.product) && p.items.includes(kind))) return 0;
-  return VILLAGE.decorations.list.find(d => d.id === kind)?.cost ?? null;
+// Buys an extra coin fountain or vault and gives it a place. With no room for
+// it, nothing is bought and `full` says so.
+export function buyExtra(village, base, now) {
+  const next = (base === 'coin_vault' ? buyVault : buyFountain)(village, now);
+  if (next === village) return { village, bought: false };
+  const key = base === 'coin_vault' ? 'vaults' : 'fountains';
+  const id = `${base}${next[key] + 1}`;
+  const placed = setDown(next, id, ITEMS[id].at);
+  return placed ? { village: placed, bought: true } : { village, bought: false, full: true };
 }
 
 // Buys a decoration and stands it near `near`. `id` is null if it wasn't bought.
-export function buyDecor(village, kind, near, now, packs = []) {
+export function buyDecor(village, kind, near, now) {
   const paid = accrue(village, now);
-  const cost = priceOf(kind, packs);
+  const cost = VILLAGE.decorations.list.find(d => d.id === kind)?.cost; // unset if not for sale
   if (cost == null || paid.coins < cost || ownedDecor(paid, kind).length >= limits(paid).decorMax) return { village: paid, id: null };
   const n = (paid.decor.bought[kind] ?? 0) + 1;
   const id = `${kind}_${n}`;

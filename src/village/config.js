@@ -235,6 +235,15 @@ export const VILLAGE = {
   ],
 
 
+  // The Moonshroom Castle: a ruin from the start, repaired in order with coins
+  // and planks. Each repair's bonus is kept.
+  castle: {
+    repairs: [{ coins: 2000000, planks: 50 }, { coins: 10000000, planks: 150 }, { coins: 20000000, planks: 300 }],
+    offlineHours: 2, // repair 1: earns this much longer while away
+    shopIncome: 0.1, // repair 2: shops earn this much more
+    waterSlow: 0.05, // repair 3: the puzzle's water rises this much slower
+  },
+
   // Road upgrades, for every square at once: dirt, cobblestone, brick.
   roads: [
     { account: 1, cost: 0 },
@@ -252,7 +261,9 @@ export const VILLAGE = {
 
   // The Coin Fountain stands in every town and makes coins on top of the shops.
   // Per City Hall level.
-  fountain: { perMinute: [10, 25, 50] },
+  // Extra fountains and vaults are bought with leaves, one more per City Hall
+  // level.
+  fountain: { perMinute: [10, 25, 50], extra: { costs: [500, 1500, 4000] } },
 
   // The Coin Vault holds what the fountain and shops make: `capacity` per City
   // Hall level. Each extra vault, bought with leaves, adds `share` more room, and
@@ -333,16 +344,15 @@ export const VILLAGE = {
       { id: 'lantern', cost: 2500 },
       { id: 'bench', cost: 10000 },
       { id: 'mailbox', cost: 30000 },
+      { id: 'fridge', cost: 60000 },
       { id: 'picnic', cost: 120000 },
-      { id: 'fountain', cost: 500000 },
+      // The first is also a milestone reward.
+      { id: 'well', cost: 150000 },
+      { id: 'tv', cost: 250000 },
     ],
+    // No longer sold, but anyone who has one keeps it.
+    retired: ['fountain', 'snowman', 'snowpine', 'sled', 'igloo'],
   },
-  // Themed decoration sets sold for real money (see usePurchases). Each is
-  // bought once; its items then cost no coins and are limited like any other
-  // decoration. Cosmetic only.
-  packs: [
-    { id: 'winter', product: 'winter_pack_v1', items: ['snowman', 'snowpine', 'sled', 'igloo'] },
-  ],
   // Away for less than this and the coins are simply added, with no
   // "Welcome back" screen.
   welcomeBackAfterMinutes: 5,

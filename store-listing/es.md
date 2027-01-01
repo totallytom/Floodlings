@@ -1,41 +1,57 @@
 # Floodlings — Español (es-MX / es-ES)
 
 ## App Store
-**Name:** Floodlings: Zoo Match 3
-**Subtitle:** ¡Gánale a la inundación!
-**Keywords:** puzzle,combinar,animales,lindos,rescate,combo,sin conexion,infinito,zen,casual,panda,tigre
-**Promotional text:** ¡El agua sube! Combina rápido, desata poderes animales, sobrevive a la Inundación sin fin y explora cuatro mundos salvajes.
+**Name:** Floodlings
+**Subtitle:** Combina 3 y crea tu aldea
+**Keywords:** puzzle,animales,lindos,pueblo,panaderia,zoo,rescate,idle,tycoon,decorar,castillo,offline,casual
+**Promotional text:** ¡Tus animales tienen una aldea! Construye tiendas, restaura un castillo lunar y vence a la inundación en puzles de combinar 3.
 
 **Description:**
-¡El agua sube y tus animales te necesitan! Intercambia animales del zoo, junta tres o más y supera el nivel antes de que la inundación llegue arriba.
+¡El agua sube y tus animales necesitan un hogar!
 
-GÁNALE AL AGUA
-• El agua sube mientras juegas, y un mal movimiento la hace saltar
-• Llena tu cubo haciendo combinaciones y úsalo para bajar el agua
-• Más adelante llegan olas y troncos que atascan tus fichas
-• Cuando falte poco, sentirás el corazón a mil
+Intercambia y combina para frenar la inundación, y usa lo que ganes para construir una aldea acogedora para los amigos que rescates.
 
-PODERES ANIMALES
-Junta 4 o más para crear una ficha con poder.
-• León - limpia una fila entera
-• Pingüino - congela el agua
-• Capibara - te salva una vez de la inundación
-• Los demás - explotan las fichas de alrededor
+CONSTRUYE TU ALDEA
+• Abre una panadería, una casa de té, un muelle y más
+• Las tiendas ganan monedas, incluso cuando no estás
+• Coloca adornos, traza caminos y organiza la aldea a tu gusto
+• Restaura el Castillo Lunaseta, reparación a reparación
+• Cambia el aspecto con mapas nuevos
 
-CUATRO FORMAS DE JUGAR
-• Niveles - alcanza la puntuación antes de inundarte y gana hasta 3 estrellas
-• Rescate de especies - reúne al animal en peligro antes de que llegue el agua
-• Inundación sin fin - el agua va cada vez más rápido. ¿Cuánto aguantas?
-• Modo zen - sin agua, sin reloj y sin perder. Solo relájate
+CUIDA DE TUS ALDEANOS
+• Hornea dulces y completa misiones para rescatar animales
+• Dales casa y trabajo
+• Envía tu barco de viaje a por tablones
+• Prepara esferas mágicas e investiga poderes más fuertes
 
-CREA TU ZOO
-• Rescata 22 animales, un amigo nuevo cada 3 niveles
-• Recorre el mapa por la pradera, el Ártico, la sabana y la jungla
+VENCE A LA INUNDACIÓN
+• Junta 3 o más antes de que el agua llegue arriba
+• Junta 4 o más para crear una ficha de poder
+• Llena el cubo y úsalo para hacer retroceder el agua
+
+FORMAS DE JUGAR
+• Niveles: vence al agua y gana hasta 3 estrellas
+• Rescate de especies: salva al animal en apuros
+• Inundación sin fin: ¿cuánto aguantarás?
+• Modo zen: sin agua, sin reloj, solo relax
+• ¿Prefieres solo puzles? Cambia a Solo puzle cuando quieras
 
 ADEMÁS
-• Sin vidas ni esperas: juega todo lo que quieras
-• Funciona sin conexión
+• Se juega sin conexión
 • Gratis, con anuncios y compras opcionales
+
+## Novedades (1.2.0)
+¡Floodlings ahora tiene una aldea!
+
+• Construye y mejora tiendas que ganan monedas cuando no estás
+• Rescata aldeanos y dales casa y trabajo
+• Restaura el Castillo Lunaseta
+• Decora, traza caminos y prueba mapas nuevos
+• Música y sonidos nuevos, con volumen por separado
+
+Tu progreso en los puzles se conserva.
+
+Category: Games. Subcategories: Puzzle, Simulation.
 
 ## Google Play
 **Title:** Floodlings: Zoo Match 3

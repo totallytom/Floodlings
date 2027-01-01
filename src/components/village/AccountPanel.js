@@ -1,6 +1,7 @@
 import Icon from '../Icon';
 import React, { useMemo } from 'react';
-import { ScrollView, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { ScrollView, View, Text, Image, StyleSheet } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import Sheet from './Sheet';
 import { VILLAGE } from '../../village/config';
 import { requestPay, ticketsToNext, weekRequests } from '../../village/requests';

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, Animated, Easing, AccessibilityInfo, findNodeHandle } from 'react-native';
+import { View, Text, Image, StyleSheet, Animated, Easing, AccessibilityInfo, findNodeHandle } from 'react-native';
+import { TouchableOpacity } from './Tap';
 import { ANIMALS, colorForType } from '../animals';
 import { faceFor } from '../faces';
 import { useReduceMotion } from '../hooks/useReduceMotion';

@@ -1,6 +1,7 @@
 // The pantry: a wooden cupboard with each baked item in its own jar.
 import React, { useMemo } from 'react';
-import { ScrollView, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { ScrollView, View, Text, Image, StyleSheet } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import Sheet from './Sheet';
 import { VILLAGE } from '../../village/config';
 import { ART } from '../../village/art';

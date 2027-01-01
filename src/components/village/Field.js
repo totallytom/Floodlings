@@ -5,9 +5,11 @@ import Icon from '../Icon';
 import { brewsReady } from '../../village/brewing';
 import { voyageLeft } from '../../village/voyages';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, Image, PanResponder, StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from '../Tap';
+import { useVillageAmbience } from '../../sound';
 import { Shimmer, Smoke, FloatingCoin } from './Effects';
-import { houseLevel, vaultFull, cityLevel, jobOf, nextCity, nextPurchase, shopArtName, isWorkshop, libraryLevel, nextLibrary, nextResearch } from '../../village/logic';
+import { houseLevel, vaultFull, cityLevel, jobOf, nextCity, nextPurchase, shopArtName, castleStage, nextCastle, shopRate, fountainRate, isWorkshop, libraryLevel, nextLibrary, nextResearch } from '../../village/logic';
 import { TRACKS } from '../../research';
 import { carpentryAt, schoolAt } from '../../village/workshops';
 import { VILLAGE } from '../../village/config';
@@ -53,10 +55,10 @@ export function viewCentre(width, height) {
 
 // The square a picture is drawn in: standing on its footprint.
 function pictureBox(id, cell) {
-  const { cells, art: listed, kind } = itemFor(id);
+  const { cells, art: listed, kind, anchor } = itemFor(id);
   const art = listed * ART_SCALE;
   const f = footprint(cell, cells);
-  return { left: f.x - art / 2, top: f.bottom - art * (kind === 'shop' || kind === 'town' ? 0.86 : 0.85), width: art, height: art };
+  return { left: f.x - art / 2, top: f.bottom - art * (anchor ?? (kind === 'shop' || kind === 'town' ? 0.86 : 0.85)), width: art, height: art };
 }
 
 // A diamond covering a footprint: a square turned 45 degrees and squashed.
@@ -106,6 +108,16 @@ const Paths = React.memo(function Paths({ paths, styles: picked, newest }) {
   });
 });
 
+// What a building earns, under its name.
+function Rate({ perMinute }) {
+  return (
+    <View style={styles.rate}>
+      <Image source={ART.icon_coin} style={styles.rateIcon} />
+      <Text style={styles.rateText} allowFontScaling={false}>{t('village.perMin', { n: Math.round(perMinute).toLocaleString() })}</Text>
+    </View>
+  );
+}
+
 function Item({ id, cell, village, arranging, lifted, coinDelay, rescued, onShop, onResidents, onTown }) {
   const item = itemFor(id);
   // Depth: further down the field is in front, and a lifted item above all.
@@ -124,6 +136,7 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, rescued, onShop
       <TouchableOpacity
         style={[styles.abs, box]}
         activeOpacity={0.85}
+        sound="building"
         onPress={() => onResidents(item.resident)}
         disabled={arranging}
         accessibilityRole="button"
@@ -143,33 +156,38 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, rescued, onShop
 
   // The city hall, library and store.
   if (item.kind === 'town') {
-    const name = t(`village.town.${id}`);
+    const what = item.base ?? id; // a copy looks and opens like the first
+    const name = t(`village.town.${what}`);
     // City Hall's and the Library's pictures grow with their level, and they
     // say when there's something to buy.
-    const picture = id === 'city_hall' ? `city_hall_${cityLevel(village)}`
-      : id === 'library' ? `library_${libraryLevel(village)}`
+    const picture = what === 'city_hall' ? `city_hall_${cityLevel(village)}`
+      : what === 'library' ? `library_${libraryLevel(village)}`
+      : what === 'castle' ? `castle_${castleStage(village)}`
       : item.picture;
-    const full = (id === 'coin_vault' || id === 'coin_fountain') && vaultFull(village);
-    const ready = id === 'city_hall' ? !!nextCity(village)?.affordable
-      : id === 'coin_vault' ? full
-      : id === 'library' && (!!nextLibrary(village)?.affordable
+    const full = (what === 'coin_vault' || what === 'coin_fountain') && vaultFull(village);
+    const ready = what === 'city_hall' ? !!nextCity(village)?.affordable
+      : what === 'castle' ? !!nextCastle(village)?.affordable
+      : what === 'coin_vault' ? full
+      : what === 'library' && (!!nextLibrary(village)?.affordable
         || TRACKS.some(track => nextResearch(village, track.id, rescued)?.affordable));
     return (
       <TouchableOpacity
         style={[styles.abs, box]}
         activeOpacity={0.85}
-        onPress={() => onTown(id)}
+        sound="building"
+        onPress={() => onTown(what)}
         disabled={arranging}
         accessibilityRole="button"
         accessibilityLabel={name}
       >
         <Image source={ART[picture]} style={styles.fill} resizeMode="contain" />
-        {id === 'coin_fountain' && !full && !arranging && <FloatingCoin delay={coinDelay} size={box.width} />}
+        {what === 'coin_fountain' && !full && !arranging && <FloatingCoin delay={coinDelay} size={box.width} />}
         <View style={styles.chipRow}>
           <View style={[styles.chip, ready && styles.chipReady]}>
-            <Text style={styles.chipName} allowFontScaling={false}>{name}{id === 'coin_vault' && full ? ` · ${t('village.vault.full')}` : ''}</Text>
-            {ready && id !== 'coin_vault' && <Text style={styles.chipName} allowFontScaling={false}><Icon name="upgrade" size={30} /></Text>}
+            <Text style={styles.chipName} allowFontScaling={false}>{name}{what === 'coin_vault' && full ? ` · ${t('village.vault.full')}` : ''}</Text>
+            {ready && what !== 'coin_vault' && <Text style={styles.chipName} allowFontScaling={false}><Icon name="upgrade" size={30} /></Text>}
           </View>
+          {what === 'coin_fountain' && !arranging && <Rate perMinute={fountainRate(village)} />}
         </View>
       </TouchableOpacity>
     );
@@ -189,6 +207,7 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, rescued, onShop
     <TouchableOpacity
       style={[styles.abs, box]}
       activeOpacity={0.85}
+      sound="building"
       onPress={() => onShop(id)}
       disabled={arranging}
       accessibilityRole="button"
@@ -213,17 +232,19 @@ function Item({ id, cell, village, arranging, lifted, coinDelay, rescued, onShop
           {planked && <Text style={styles.chipName} allowFontScaling={false}><Icon name="plank" size={30} /></Text>}
           {taught && <Text style={styles.chipName} allowFontScaling={false}><Icon name="star" size={30} /></Text>}
         </View>
+        {art && !arranging && !isWorkshop(id) && <Rate perMinute={shopRate(village, id)} />}
       </View>
     </TouchableOpacity>
   );
 }
 
-export default function Field({ village, rescued = 0, positions, arranging, selected, width, height, onShop, onResidents, onTown, onMove, onSelect, pathTool = null, onStroke }) {
+export default function Field({ village, rescued = 0, positions, arranging, selected, width, height, onShop, onResidents, onTown, onMove, onSelect, pathTool = null, onStroke, preview = null }) {
   const level = village ? cityLevel(village) : 1;
   const roaming = village ? strollers(village, rescued, level) : { town: [], meadow: [] };
   const world = land(level);
-  const map = mapOf(village?.map);
+  const map = mapOf(preview ?? village?.map);
   const night = useThemeMode().mode === 'dark';
+  useVillageAmbience(night);
   const minZoom = Math.max(width / world.width, height / world.height);
   const maxZoom = Math.max(MAX_ZOOM, minZoom);
   // The camera: a world point p is on screen at p * zoom + (x, y).
@@ -389,7 +410,7 @@ export default function Field({ village, rescued = 0, positions, arranging, sele
         style={[styles.world, { backgroundColor: map.ground, width: world.width, height: world.height, transform: [{ translateX: anim.x }, { translateY: anim.y }, { scale: anim.zoom }] }]}
       >
         <View style={[styles.river, { top: riverTop(level) }, map.water && { backgroundColor: map.water, borderColor: map.bank }]} pointerEvents="none">
-          {!map.water && <Image source={ART.moon_water} style={styles.fill} resizeMode="repeat" />}
+          {(map.pictures || !map.water) && <Image source={ART[map.pictures ? `${map.id}_water` : 'moon_water']} style={styles.fill} resizeMode="repeat" />}
         </View>
         <Shimmer points={(level >= 2 ? WIDE_RIVER : RIVER).map(([x, y]) => [x, riverTop(level) + y])} />
         {level >= 3 && (
@@ -481,4 +502,7 @@ const styles = StyleSheet.create({
   tagJob: { fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: lineHeightFor(18), color: ink },
   chipName: { fontFamily: DISPLAY_FONT, fontSize: 28, lineHeight: lineHeightFor(28), color: ink },
   chipIcon: { width: 28, height: 28 },
+  rate: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2, backgroundColor: '#FFF1C4', borderRadius: 16, borderWidth: 2, borderColor: '#E0A100', paddingHorizontal: 10 },
+  rateIcon: { width: 22, height: 22 },
+  rateText: { fontFamily: DISPLAY_FONT, fontSize: 22, lineHeight: lineHeightFor(22), color: ink },
 });

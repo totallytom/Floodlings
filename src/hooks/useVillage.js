@@ -5,8 +5,8 @@ import { addUse } from '../villagers';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { accrue, buyMap, buyVault, buyCity, buyLibrary, buyResearch, researchLevel, collectPending, comeBack, welcomeHome, isVillageUnlocked, setJob, startBoost, unlockSpecial, jobOf, swapVillager, creditLeaves, countGame, tally, payPlay, buyItem, buyRoad, upgradeHouse } from '../village/logic';
-import { buyShop, buyDecor, buyHouse, moveItem, presentItems, storeDecor, unstoreDecor } from '../village/grid';
+import { accrue, buyMap, repairCastle, buyCity, buyLibrary, buyResearch, researchLevel, collectPending, comeBack, welcomeHome, isVillageUnlocked, setJob, startBoost, unlockSpecial, jobOf, swapVillager, creditLeaves, countGame, tally, payPlay, buyItem, buyRoad, upgradeHouse } from '../village/logic';
+import { buyShop, buyDecor, buyHouse, moveItem, presentItems, storeDecor, unstoreDecor, buyExtra } from '../village/grid';
 import { collectLessons, collectPlanks, sellFood, setStudent } from '../village/workshops';
 import { slotOf } from '../village/homes';
 import { dayNumber } from './useRewards';
@@ -290,13 +290,25 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
     update(v => wearMap(v, id, packs));
   }, [update]);
 
-  // Spends leaves on an extra coin vault. Returns true if it was bought.
-  const addVault = useCallback(() => {
+  // Pays for the castle's next repair. Returns true if it was done.
+  const fixCastle = useCallback(() => {
+    let done = false;
+    update(v => {
+      const next = repairCastle(v, Date.now());
+      done = next !== v;
+      return next;
+    });
+    return done;
+  }, [update]);
+
+  // Spends leaves on an extra coin fountain or vault. Returns true if it was
+  // bought.
+  const addExtra = useCallback((base) => {
     let bought = false;
     update(v => {
-      const next = buyVault(v, Date.now());
-      bought = next !== v;
-      return next;
+      const result = buyExtra(v, base, Date.now());
+      bought = result.bought;
+      return result.bought ? result.village : v;
     });
     return bought;
   }, [update]);
@@ -366,10 +378,10 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
 
   // Buys a decoration and stands it near a point on the field. Returns the new
   // item's id, or null if it wasn't bought.
-  const buyDecoration = useCallback((kind, near, packs) => {
+  const buyDecoration = useCallback((kind, near) => {
     let id = null;
     update(v => {
-      const result = buyDecor(v, kind, near, Date.now(), packs);
+      const result = buyDecor(v, kind, near, Date.now());
       id = result.id;
       return id ? result.village : v;
     });
@@ -407,5 +419,5 @@ export function useVillage({ completedLevels, cleared = null, rescued = null }) 
   // Once opened it stays open, even after "Start over".
   const unlocked = village?.opened === true || isVillageUnlocked(completedLevels);
 
-  return { village, failed, purchaseMap, chooseMap, addVault, unlocked, swap, addBought, playedGame, upgradeCity, research, upgradeLibrary, markOpened, collect, buy, addLeaves, earn, takeGoal, startRescue, unlockFriend, takeMilestone, takeRequest, previewRequests, takeLevelUp, pickAvatar, endGuide, upgradeRoad, rewardPlay, useVillagers, pickTeam, payItem, bake, takeBake, skipBake, brew, takeBrew, sail, takeVoyage, takePlanks, sell, takeLessons, study, skipVoyage, betterHouse, assign, claimPending, boost, move, house, buyDecoration, paint, restorePaths, takeOut, putAway };
+  return { village, failed, purchaseMap, chooseMap, fixCastle, addExtra, unlocked, swap, addBought, playedGame, upgradeCity, research, upgradeLibrary, markOpened, collect, buy, addLeaves, earn, takeGoal, startRescue, unlockFriend, takeMilestone, takeRequest, previewRequests, takeLevelUp, pickAvatar, endGuide, upgradeRoad, rewardPlay, useVillagers, pickTeam, payItem, bake, takeBake, skipBake, brew, takeBrew, sail, takeVoyage, takePlanks, sell, takeLessons, study, skipVoyage, betterHouse, assign, claimPending, boost, move, house, buyDecoration, paint, restorePaths, takeOut, putAway };
 }

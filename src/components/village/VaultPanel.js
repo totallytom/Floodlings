@@ -6,7 +6,7 @@ import Sheet from './Sheet';
 import { Chunky, STROKE } from './Tactile';
 import { VILLAGE } from '../../village/config';
 import { ART } from '../../village/art';
-import { cityLevel, coinCapacity, extraVaults, fountainRate, nextVault, vaultFull } from '../../village/logic';
+import { cityLevel, coinCapacity, extraVaults, fountainsRate, nextVault, vaultFull } from '../../village/logic';
 import { t } from '../../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../../fonts';
 
@@ -27,7 +27,7 @@ export default function VaultPanel({ id, village, onBuyVault, onClose }) {
         <Text style={styles.body} maxFontSizeMultiplier={1.2}>{amount}</Text>
       </View>
       <Text style={styles.note}>{full ? `${t('village.vault.full')}. ` : ''}{t('village.vault.note')}</Text>
-      <Text style={styles.body}>{t('village.vault.fountain', { n: fountainRate(village) })}</Text>
+      <Text style={styles.body}>{t('village.vault.fountain', { n: fountainsRate(village) })}</Text>
       <Text style={styles.body}>{t('village.vault.extra', { n: extraVaults(village), max: cityLevel(village) })}</Text>
       {next?.locked && <Text style={styles.note}>{t('village.vault.needCity', { level: next.city })}</Text>}
       {next && !next.locked && (

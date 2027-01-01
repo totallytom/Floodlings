@@ -4,7 +4,8 @@ import Voyage from './Voyage';
 import Workshop from './Workshop';
 import { bakeSpeed } from '../../village/workshops';
 import React, { useMemo } from 'react';
-import { Text, Image, View, TouchableOpacity, StyleSheet } from 'react-native';
+import { ScrollView, Text, Image, View, StyleSheet } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import Sheet from './Sheet';
 import { jobSlots, nextPurchase, shopArtName, shopRate, workersAt, shopType, isWorkshop } from '../../village/logic';
 import { workerArt, workerName } from './names';
@@ -31,12 +32,16 @@ export default function ShopPanel({ village, shopId, canBuy, onBuy, onStaff, onB
 
   return (
     <Sheet>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <Image source={ART[shopArtName(shopId, level) ?? 'plot_empty']} style={styles.art} resizeMode="contain" />
       <Text style={styles.title} accessibilityRole="header">{name}</Text>
-      {level > 0 && (
-        <Text style={styles.body}>
-          {t('common.levelN', { n: level })}{!workshop && ` · ${t('village.perMin', { n: shopRate(village, shopId).toLocaleString() })}`}
-        </Text>
+      <Text style={styles.lore}>{t(`village.lore.${type}`)}</Text>
+      {level > 0 && <Text style={styles.body}>{t('common.levelN', { n: level })}</Text>}
+      {level > 0 && !workshop && (
+        <View style={styles.rate} accessible>
+          <Image source={ART.icon_coin} style={styles.icon} />
+          <Text style={styles.name}>{t('village.perMin', { n: Math.round(shopRate(village, shopId)).toLocaleString() })}</Text>
+        </View>
       )}
       {workshop && <Text style={styles.body}>{t(`village.shops.perk.${shopId}`)}</Text>}
       {level > 0 && !workshop && speed > 0 && (
@@ -63,7 +68,7 @@ export default function ShopPanel({ village, shopId, canBuy, onBuy, onStaff, onB
             ? t('village.unlockA11y', { name, n: next.cost })
             : t('village.upgradeA11y', { name, level: next.level, n: next.cost })}
         >
-          <Text style={styles.name}>{next.unlock ? t('village.unlock') : t('village.upgrade')}</Text>
+          <Text style={styles.name}>{next.unlock ? t('village.unlock') : t('village.upgradeCost')}</Text>
           <Image source={next.unlock ? ART.icon_leaf : ART.icon_coin} style={styles.icon} />
           <Text style={styles.name}>{next.cost.toLocaleString()}</Text>
           {next.reward && <Text style={styles.name} allowFontScaling={false}><Icon name="gift" size={22} /></Text>}
@@ -97,6 +102,7 @@ export default function ShopPanel({ village, shopId, canBuy, onBuy, onStaff, onB
       <TouchableOpacity style={styles.plain} onPress={onClose} accessibilityRole="button">
         <Text style={styles.name}>{t('modes.close')}</Text>
       </TouchableOpacity>
+      </ScrollView>
     </Sheet>
   );
 }
@@ -104,6 +110,8 @@ export default function ShopPanel({ village, shopId, canBuy, onBuy, onStaff, onB
 function createStyles() {
   const ink = '#3C2D28';
   return StyleSheet.create({
+    scroll: { flexGrow: 0, flexShrink: 1 },
+    content: { gap: 10 },
     art: { width: 120, height: 120, alignSelf: 'center' },
     title: { fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: lineHeightFor(24), color: ink, textAlign: 'center' },
     body: { fontFamily: DISPLAY_FONT, fontSize: 15, lineHeight: lineHeightFor(15), color: ink, textAlign: 'center' },
@@ -113,6 +121,8 @@ function createStyles() {
     bakeText: { fontFamily: DISPLAY_FONT, fontSize: 22, lineHeight: lineHeightFor(22), color: '#FFFFFF' },
     name: { fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: lineHeightFor(18), color: ink },
     icon: { width: 20, height: 20 },
+    lore: { fontFamily: DISPLAY_FONT, fontSize: 14, lineHeight: lineHeightFor(14), color: '#6B3E26', textAlign: 'center', paddingHorizontal: 8 },
+    rate: { flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 4, borderRadius: 14, backgroundColor: '#FFF1C4', borderWidth: 2, borderColor: '#E0A100' },
     workers: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
     worker: { width: 60, height: 60, borderRadius: 30, borderWidth: 2, borderColor: '#E0A100', alignItems: 'center', justifyContent: 'center' },
     workerArt: { width: 50, height: 50 },

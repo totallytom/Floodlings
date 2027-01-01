@@ -1,14 +1,15 @@
 import Icon from '../Icon';
 import React, { useMemo, useState } from 'react';
-import { ScrollView, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { ScrollView, View, Text, Image, StyleSheet } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import Sheet from './Sheet';
 import Showcase from './Showcase';
 import { Board, Scene } from './Fancy';
 import { ABOUT, each } from './buildingAbout';
 import { GIVES } from './buildingGives';
 import { PERKS, VILLAGE } from '../../village/config';
-import { cityLevel, jobSlots, nextPurchase, shopArtName, shopsOwned, shopType } from '../../village/logic';
-import { buyShop } from '../../village/grid';
+import { cityLevel, jobSlots, nextPurchase, shopArtName, shopsOwned, shopType, extraFountains, extraVaults, fountainRate, fountainsRate, nextFountain, nextVault } from '../../village/logic';
+import { buyExtra, buyShop } from '../../village/grid';
 import { ART } from '../../village/art';
 import { BOOSTER_ART } from '../../boosterArt';
 import { t } from '../../i18n';
@@ -23,6 +24,7 @@ const ITEMS = {
 // What can be built again and again (City Hall, the Library and the Store are
 // one of a kind), and what owning each one does.
 const TYPES = ['bakery', 'teahouse', 'dock', 'garden', 'market', 'carpenter', 'lifeguard', 'school'];
+const MONUMENTS = ['coin_fountain', 'coin_vault'];
 const PERK = {
   bakery: {},
   teahouse: { n: Math.round(PERKS.teaSlow * 100) },
@@ -64,6 +66,7 @@ function Building({ styles, village, type, onBuy }) {
       </View>
       <View style={styles.costs} accessible accessibilityLabel={t('village.shops.upgrades', { n: each(levels.slice(1).map(l => l.upgradeCost)) })}>
         <Image source={ART.icon_upgrade} style={styles.coin} />
+        <Text style={styles.note}>{t('village.upgradeCost')}</Text>
         <Image source={ART.icon_coin} style={styles.coin} />
         <Text style={styles.note}>{each(levels.slice(1).map(l => l.upgradeCost))}</Text>
       </View>
@@ -89,8 +92,47 @@ function Building({ styles, village, type, onBuy }) {
   );
 }
 
+// The coin fountain or vault: how many there are and building another.
+function Monument({ styles, village, base, onBuy }) {
+  const vault = base === 'coin_vault';
+  const costs = VILLAGE[vault ? 'vault' : 'fountain'].extra.costs;
+  const owned = 1 + (vault ? extraVaults : extraFountains)(village);
+  const next = (vault ? nextVault : nextFountain)(village);
+  const full = !!next?.affordable && !!buyExtra(village, base, Date.now()).full;
+  const enabled = !!next?.affordable && !full;
+  const name = t(`village.town.${base}`);
+  return (
+    <View style={styles.building}>
+      <Scene source={ART[base]} />
+      <Board>{name}</Board>
+      <View style={styles.gives}>
+        <Gift styles={styles} art={ART.icon_coin} value={vault ? `+${VILLAGE.vault.extra.share * 100}%` : `${fountainRate(village)}/min`} />
+      </View>
+      <Text style={styles.note}>{vault ? t('village.vault.note') : t('village.vault.fountain', { n: fountainsRate(village) })}</Text>
+      <Text style={styles.note}>{t('village.shops.owned', { n: owned, max: costs.length + 1 })}</Text>
+      {!next && <Text style={styles.note}>{t('village.shops.max')}</Text>}
+      {next?.locked && <Text style={styles.lock}><Icon name="lock" size={15} /> {t('village.vault.needCity', { level: next.city })}</Text>}
+      {full && <Text style={styles.lock}>{t('village.shops.noRoom')}</Text>}
+      {next && (
+        <TouchableOpacity
+          style={[styles.buy, styles.build, !enabled && styles.off]}
+          onPress={() => onBuy(base)}
+          disabled={!enabled}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !enabled }}
+          accessibilityLabel={t('village.shops.buyA11y', { name, n: next.cost })}
+        >
+          <Text style={styles.name}>{t('village.shops.buy')}</Text>
+          <Image source={ART.icon_leaf} style={styles.coin} />
+          <Text style={styles.name}>{next.cost.toLocaleString()}</Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}
+
 // The store: a way to everything without finding it on the field.
-export default function StoreMenu({ village, inventory, onBuyItem, onDecorations, onMaps, onShop, onBuyShop, onClose, leafPacks = [], onBuyLeaves, startPage = null }) {
+export default function StoreMenu({ village, inventory, onBuyItem, onDecorations, onMaps, onShop, onBuyShop, onBuyExtra, onClose, leafPacks = [], onBuyLeaves, startPage = null }) {
   const [message, setMessage] = useState(null); // how the last leaf purchase went
   const [buying, setBuying] = useState(false);
   const buyLeaves = async (id) => {
@@ -120,7 +162,9 @@ export default function StoreMenu({ village, inventory, onBuyItem, onDecorations
     <Sheet awning>
       <Board size={24}>{t(listing ? 'village.store.buildings' : page === 'items' ? 'village.store.items' : 'village.town.store')}</Board>
       {listing ? (
-        <Showcase keys={TYPES} renderPage={type => <Building styles={styles} village={village} type={type} onBuy={onBuyShop} />} />
+        <Showcase keys={[...TYPES, ...MONUMENTS]} renderPage={type => (MONUMENTS.includes(type)
+          ? <Monument styles={styles} village={village} base={type} onBuy={onBuyExtra} />
+          : <Building styles={styles} village={village} type={type} onBuy={onBuyShop} />)} />
       ) : (
       <ScrollView style={styles.scroll} contentContainerStyle={styles.list}>
         {page === 'items' ? (

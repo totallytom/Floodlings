@@ -1,7 +1,8 @@
 // One villager's home: who lives there, what they do, and what an upgrade
 // gives and costs.
 import React, { useMemo } from 'react';
-import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from '../Tap';
 import Sheet from './Sheet';
 import Icon from '../Icon';
 import { Board, Scene } from './Fancy';

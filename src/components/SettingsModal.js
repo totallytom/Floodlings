@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import {
-  Modal, View, Text, Image, TouchableOpacity, Animated,
-  StyleSheet, Linking, ScrollView, Platform
-} from 'react-native';
+import { Modal, View, Text, Image, Animated, StyleSheet, Linking, ScrollView, Platform } from 'react-native';
+import { TouchableOpacity } from './Tap';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { CROSS_PROMO_GAMES, SOCIAL_LINKS, storeUrlFor } from '../crossPromo';
@@ -12,6 +10,7 @@ import { useTheme, useThemeMode } from '../hooks/useTheme';
 import { Awning, COZY_THEME } from './Cozy';
 import { t, SUPPORTED_LANGUAGES, deviceLanguage } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
+import { VOLUME_STEPS } from '../hooks/useSettings';
 
 const KNOB_TRAVEL = 22;
 
@@ -77,6 +76,39 @@ function ToggleTile({ styles, label, value, onToggle, on, off, index, visible, r
         </View>
       </TouchableOpacity>
     </Animated.View>
+  );
+}
+
+// The level for music or effects: one step quieter or louder at a time.
+function VolumeRow({ styles, name, level, on, onChange }) {
+  const step = (by, label, sign) => {
+    const stuck = !on || level + by < 1 || level + by > VOLUME_STEPS;
+    return (
+      <TouchableOpacity
+        style={[styles.volumeStep, stuck && styles.volumeOff]}
+        onPress={() => { Haptics.selectionAsync(); onChange(level + by); }}
+        disabled={stuck}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: stuck }}
+        accessibilityLabel={label}
+      >
+        <Text style={styles.volumeSign} allowFontScaling={false}>{sign}</Text>
+      </TouchableOpacity>
+    );
+  };
+  return (
+    <View style={styles.volumeRow}>
+      <Text style={styles.volumeName} maxFontSizeMultiplier={1.3}>{t('settings.volume', { name })}</Text>
+      <View style={styles.volumeControls}>
+        {step(-1, t('settings.quieter', { name }), '−')}
+        <View style={[styles.volumeBars, !on && styles.volumeOff]} accessible accessibilityLabel={`${t('settings.volume', { name })}: ${level}/${VOLUME_STEPS}`}>
+          {Array.from({ length: VOLUME_STEPS }, (_, i) => (
+            <View key={i} style={[styles.volumeBar, { height: 10 + i * 5 }, i < level && styles.volumeBarOn]} />
+          ))}
+        </View>
+        {step(1, t('settings.louder', { name }), '+')}
+      </View>
+    </View>
   );
 }
 
@@ -227,7 +259,7 @@ export function LanguageModal({ visible, onClose, choice, onChange }) {
   );
 }
 
-export default function SettingsModal({ visible, onClose, soundEnabled, toggleSound, languageChoice, onChangeLanguage, reminders }) {
+export default function SettingsModal({ visible, onClose, audio, changeAudio, languageChoice, onChangeLanguage, reminders }) {
   const { mode, toggleTheme } = useThemeMode();
   const styles = useMemo(() => createStyles(COZY_THEME), []);
   // Padded from the provider's insets rather than a SafeAreaView: inside a
@@ -267,23 +299,49 @@ export default function SettingsModal({ visible, onClose, soundEnabled, toggleSo
           <View style={styles.toggleGrid}>
             <ToggleTile
               styles={styles}
-              label={t('settings.darkMode')}
-              value={mode === 'dark'}
-              onToggle={toggleTheme}
-              on={{ icon: '🌙', caption: t('settings.on'), color: '#3E4A73', lip: '#272F4C' }}
-              off={{ icon: '☀️', caption: t('settings.off'), color: '#8A5A1F', lip: '#5C3B12' }}
+              label={t('settings.music')}
+              value={audio.musicOn}
+              onToggle={() => changeAudio('musicOn', !audio.musicOn)}
+              on={{ icon: '🎵', caption: t('settings.on'), color: '#1F6F69', lip: '#134844' }}
+              off={{ icon: '🔇', caption: t('settings.off'), color: '#7A665A', lip: '#54453C' }}
               index={0}
               visible={visible}
               reduceMotion={reduceMotion}
             />
             <ToggleTile
               styles={styles}
-              label={t('settings.sound')}
-              value={soundEnabled}
-              onToggle={toggleSound}
-              on={{ icon: '🔊', caption: t('settings.on'), color: '#1F6F69', lip: '#134844' }}
+              label={t('settings.effects')}
+              value={audio.sfxOn}
+              onToggle={() => changeAudio('sfxOn', !audio.sfxOn)}
+              on={{ icon: '🔊', caption: t('settings.on'), color: '#2F5D8A', lip: '#1E3D5C' }}
               off={{ icon: '🔇', caption: t('settings.off'), color: '#7A665A', lip: '#54453C' }}
               index={1}
+              visible={visible}
+              reduceMotion={reduceMotion}
+            />
+            <VolumeRow
+              styles={styles}
+              name={t('settings.music')}
+              level={audio.musicLevel}
+              on={audio.musicOn}
+              onChange={level => changeAudio('musicLevel', level)}
+            />
+            <VolumeRow
+              styles={styles}
+              name={t('settings.effects')}
+              level={audio.sfxLevel}
+              on={audio.sfxOn}
+              onChange={level => changeAudio('sfxLevel', level)}
+            />
+            <ToggleTile
+              styles={styles}
+              label={t('settings.darkMode')}
+              value={mode === 'dark'}
+              onToggle={toggleTheme}
+              on={{ icon: '🌙', caption: t('settings.on'), color: '#3E4A73', lip: '#272F4C' }}
+              off={{ icon: '☀️', caption: t('settings.off'), color: '#8A5A1F', lip: '#5C3B12' }}
+              index={2}
+              wide
               visible={visible}
               reduceMotion={reduceMotion}
             />
@@ -486,6 +544,29 @@ function createStyles(theme) {
     elevation: 2,
   },
 
+  volumeRow: {
+    width: '100%',
+    padding: 12,
+    gap: 8,
+    borderRadius: 18,
+    backgroundColor: theme.card,
+    borderWidth: 1,
+    borderColor: theme.border,
+  },
+  volumeName: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 16,
+    lineHeight: lineHeightFor(16),
+    color: theme.textOnCard,
+    letterSpacing: 2,
+  },
+  volumeControls: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  volumeStep: { width: 48, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1F6F69' },
+  volumeSign: { fontSize: 26, fontWeight: '700', color: '#FFFFFF' },
+  volumeBars: { flex: 1, height: 30, flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
+  volumeBar: { flex: 1, borderRadius: 4, backgroundColor: theme.border },
+  volumeBarOn: { backgroundColor: '#30D158' },
+  volumeOff: { opacity: 0.4 },
   socialRow: {
     flexDirection: 'row',
     gap: 10,

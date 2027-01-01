@@ -1,6 +1,7 @@
 import Icon from './Icon';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, View, Text, Image, TouchableOpacity, StyleSheet, Animated, Easing, ScrollView } from 'react-native';
+import { Modal, View, Text, Image, StyleSheet, Animated, Easing, ScrollView } from 'react-native';
+import { TouchableOpacity } from './Tap';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { useReduceMotion } from '../hooks/useReduceMotion';

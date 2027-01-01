@@ -1,6 +1,7 @@
 // One first-time tip over whatever it is about.
 import React, { useEffect, useMemo } from 'react';
-import { AccessibilityInfo, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { AccessibilityInfo, Image, StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from './Tap';
 import { ART } from '../village/art';
 import { t } from '../i18n';
 import { DISPLAY_FONT, lineHeightFor } from '../fonts';
